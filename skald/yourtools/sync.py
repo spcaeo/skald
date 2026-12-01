@@ -17,7 +17,13 @@ one site after another under each site's lock. For each tool that is on:
      with the tool (conn.py `audit`);
   5. its freshness: last_ok, or the failure in plain words. A failure keeps the
      last good figures, shown with their age, and sends one mail per run of
-     failures to the site's mail recipients.
+     failures to the site's mail recipients. The scheduler's sync exits 1 for a
+     failure, except a known one (SKALD-84): the tool's own refusal (a key it
+     refused, or an HTTP error from it), word for word, for KNOWN_AFTER_DAYS
+     days. A failure on Skald's side (an answer it cannot read, a secrets file
+     others can read, no answer at all) always counts. That one is still asked every time, still shown
+     failing on the site's Leads & tools, and logged as "STILL FAILING", but
+     exit 1 is kept for something that newly broke.
 
 A sync never touches the log's figures or history.sqlite.
 
@@ -46,6 +52,7 @@ from .base import BadKey, Unreachable
 
 EVERY_HOURS = conn.EVERY_HOURS
 SLACK_HOURS = 1                         # a once-a-day tool is due an hour early (timer drift)
+KNOWN_AFTER_DAYS = 3                    # the same refusal this long: known, not counted (SKALD-84)
 
 
 @dataclass
@@ -61,6 +68,7 @@ class Job:
     sleep: object = time.sleep
     send: object = None                 # mail sender (failmail.send); tests hand one in
     due_only: bool = False              # the scheduler's sync: skip a tool not yet due
+    known_not_counted: bool = False     # the scheduler's sync: a known refusal exits 0 (SKALD-84)
 
 
 def run(job: Job, tools=None) -> int:
@@ -113,7 +121,9 @@ def run_tool(job: Job, tool: str) -> int:
         answers = [adapter.scrub(a, policy) for a in answers]
         read = [(a, adapter.figures(a)) for a in answers]
     except (Unreachable, BadKey) as why:
-        return _failed(job, adapter, str(why))
+        # The tool's own refusal can become known; no answer at all (code 0) cannot.
+        refused = isinstance(why, BadKey) or (getattr(why, "code", 0) or 0) >= 400
+        return _failed(job, adapter, str(why), refused=refused)
     except Exception as why:            # noqa: BLE001 - one tool never stops the others
         return _failed(job, adapter, f"Skald could not read {adapter.name}'s answer "
                                      f"({type(why).__name__}). Tell whoever runs Skald.")
@@ -130,7 +140,8 @@ def run_tool(job: Job, tool: str) -> int:
         {"ok": True, "problems": [], "answers": 0, "figures": 0, "checked": ""}
     ended = conn.now_text()
     conn.update(job.folder, job.site, tool, ok=True, last_try=ended, last_ok=ended,
-                error=None, error_since=None, error_mailed=None, answers=len(read),
+                error=None, error_since=None, error_mailed=None, same_error_since=None,
+                answers=len(read),
                 audit={**audit, "at": ended})
     shown = sum(len(f) for _, f in read)
     job.out(f"{adapter.name} {job.site}: {len(read)} answer{'' if len(read) == 1 else 's'}, "
@@ -190,15 +201,43 @@ def people_policy(job: Job) -> dict:
             "keep_days": policy.keep_days(job.config), "now": job.now}
 
 
-def _failed(job: Job, adapter, why: str) -> int:
-    job.err(f"{adapter.name} {job.site}: FAILED: {why}")
+def _failed(job: Job, adapter, why: str, refused: bool = False) -> int:
     before = conn.load(job.folder, job.site).get(adapter.id) or {}
     ended = conn.now_text()
+    error = why[:600]
+    # When the tool's same refusal first came back (None for a failure on Skald's side, which
+    # never becomes known). A file from before SKALD-84 has no such time: it starts now, so a
+    # refusal is known only after KNOWN_AFTER_DAYS more days. It is the job's time, as is the
+    # check (known_since), so the two never disagree; error_since and last_try stay the clock's.
+    same = None
+    if refused:
+        same = (before.get("same_error_since") if before.get("ok") is False
+                and before.get("error") == error else None) or conn.now_text(job.now)
     part = conn.update(job.folder, job.site, adapter.id, ok=False, last_try=ended,
-                       error=why[:600], error_since=before.get("error_since") or ended)
+                       error=error, error_since=before.get("error_since") or ended,
+                       same_error_since=same)
     if not part.get("error_mailed") and _mail(job, adapter, why):
         conn.update(job.folder, job.site, adapter.id, error_mailed=conn.now_text())
+    since = known_since(part, job.now) if job.known_not_counted else None
+    if since is not None:
+        job.err(f"{adapter.name} {job.site}: STILL FAILING since {since:%Y-%m-%d} with the same "
+                f"refusal (known; not counted in the exit code): {why}")
+        return 0
+    job.err(f"{adapter.name} {job.site}: FAILED: {why}")
     return 1
+
+
+def known_since(part: dict | None, now: datetime) -> datetime | None:
+    """When a tool's refusal became known: the same words for KNOWN_AFTER_DAYS (SKALD-84).
+    None while it is new, after a good answer, for a failure on Skald's side, or for a
+    paused tool (not asked at all)."""
+    part = part or {}
+    if part.get("ok") is not False or not part.get("on"):
+        return None
+    since = conn.parse(part.get("same_error_since"))
+    if since is None or now - since < timedelta(days=KNOWN_AFTER_DAYS):
+        return None
+    return since
 
 
 def _mail(job: Job, adapter, why: str) -> bool:
@@ -261,7 +300,8 @@ def connect(config: dict, folder, site: str, tool: str, options: dict | None, wh
         if clean.get("key") == keys.SHARED:     # its own key now, not the shared one
             clean.pop("key")
     now = conn.now_text()
-    fields = dict(on=True, options=clean, paused_at=None)
+    # A connection made again starts its failures afresh: a refusal after it counts (SKALD-84).
+    fields = dict(on=True, options=clean, paused_at=None, same_error_since=None)
     if not before.get("on"):
         fields.update(connected_at=now, connected_by=str(who))
     conn.update(folder, site, tool, **fields)
@@ -296,6 +336,8 @@ def _status(ctx) -> int:
                    if key.get("set") else "; no key")
                 + (f"; last answer {st['last_ok']}" if st.get("last_ok") else "")
                 + (f"; {st['error']}" if st.get("error") and st["state"] != "answering" else "")
+                + (f"; known since {known:%Y-%m-%d} (the same refusal; not counted in the "
+                   f"scheduler's exit code)" if (known := known_since(part, ctx.now)) else "")
                 + (f"; key problem: {key['problem']}" if key.get("problem") else ""))
     return 0
 
@@ -328,6 +370,7 @@ def cmd(ctx) -> int:
     if a.action == "sync":
         job = _job(ctx)
         job.due_only = not a.tool               # the scheduler's sync: each tool when due
+        job.known_not_counted = not a.tool      # and a known refusal does not fail it (SKALD-84)
         return run(job, [a.tool] if a.tool else None)
     if not a.tool:
         raise SystemExit(f"{a.action} needs the tool: {', '.join(adapters())}")

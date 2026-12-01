@@ -16,10 +16,14 @@
     rotate      at 00:05: the in-image nginx's beacon log, Debian style
                 (.1, then .2.gz ... .14.gz), then nginx reopens it
     search      `search sync` every SKALD_SEARCH_HOURS hours (6; 0 turns it off)
-                from SKALD_SEARCH_AT (01:40): 01:40, 07:40, 13:40, 19:40, clear of
-                the daily run. Each connected site in turn, under its own lock
-                (search/sync.py); a site with nothing connected is skipped at
-                once. Its failures mail once by themselves, so no failure mail here.
+                from SKALD_SEARCH_AT (01:40): 01:40, 07:40, 13:40, 19:40. The 07:40
+                sync runs while a long daily run is still going (on a busy install the
+                run lasts past 08:40): both use the history file, and the run's batch
+                steps wait up to 30 s for it (db_wait.py, SKALD-76; the sync itself
+                keeps 5 s and mails if it gives up). Each connected
+                site in turn, under its own lock (search/sync.py); a site with
+                nothing connected is skipped at once. Its failures mail once by
+                themselves, so no failure mail here.
     tools       `tools sync` every SKALD_TOOLS_HOURS hours (6; 0 turns it off) from
                 SKALD_TOOLS_AT (02:10): the figures from each site's own tools (Google
                 Analytics...; yourtools/sync.py), at an even lower priority than the

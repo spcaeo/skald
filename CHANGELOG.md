@@ -4,6 +4,308 @@ All notable changes to Skald. Dates are UTC. Versions follow [Semantic Versionin
 
 ## Unreleased
 
+## 2.62.0 (2026-12-01)
+
+A page's drawer tells one story: its figure equals its row and follows Traffic's filter, and
+its Google Search part follows the period and draws unknown days honestly (SKALD-81,
+SKALD-77); searches written with search operators are marked likely automated (SKALD-77);
+"More countries" is one searchable list (SKALD-78); the live round is about three times faster
+and "Today" is never yesterday after midnight (SKALD-80); a busy history file no longer stops a
+site's morning run (SKALD-76); page update marks are page updates, not a sitemap re-dating
+hundreds of pages (SKALD-82); robots.txt and the sitemap are read from the site's other host
+when www cannot be reached (SKALD-85); and Data quality, the tools sync and four screens stop
+giving false alarms (SKALD-79, SKALD-84, SKALD-86).
+
+### Upgrade
+
+- **Back up first** (`docker exec skald skald backup`). **No schema change, no recount.**
+- From the next Search Console sync on, every page Google gives is kept for the days it
+  fetches (it was each day's 300 most clicked): about 7 MB a month more across 14 sites. Days
+  already stored keep their 300.
+- Nothing else to do: no setting, no nginx change.
+
+### Fixed
+
+- **A busy history file no longer stops a site's morning run (SKALD-76).** On one install
+  the history file had grown to 1.4 GB, and on 30 Nov the morning run lost three sites to
+  "database is locked": the live count, the reports and the dashboard helper were reading
+  the file while the run wrote, and Skald gave up after SQLite's default 5 seconds. On two
+  sites the prune of old journeys, at the start of the day's collect, failed and nothing
+  caught it, so the whole run stopped: no recount of the day with its late lines, no audit,
+  no daily mail. On the third the day's in-page events were not stored and the retention
+  recount could not read its stores. The day itself was safe, stored by the midnight
+  close-day.
+  - **Changed:** the jobs that store a day (`run-daily`, `close-day`, `collect`, `backfill`)
+    wait up to 30 seconds for the history file, their leads audit too; everything else
+    (the dashboard helper, the live count, the search sync) keeps 5 seconds, so a page
+    never hangs. While a day's job waits to write, a dashboard page can fail for a few
+    seconds and needs a reload, where before the morning run failed. A prune that still
+    finds the file locked or busy is skipped with one line ("prune journeys: ... skipped,
+    the next run prunes") and the collect goes on; any other error (disk full, a read-only
+    file, a missing table) still stops the run and mails. The ingest helper's failure line
+    now gives the error's message, not only its type.
+  - **Who:** every install, most of all a large one. **Do:** nothing. Nothing is
+    recounted; a day hit before the upgrade can be collected again by hand.
+  - **Checked:** tests (a real lock held by another connection skips the prune and leaves
+    the file usable; the day is still stored and verified; a broken file or another error is
+    not hidden; the waits per command, the leads audit's too; the ingest line), and a local run against a lock held for 8 seconds:
+    the old code stops the collect, the new one waits and stores the day.
+
+- **Data quality: no more false alarms from jobs that are off, or from a daily backup read as
+  "every 23 minutes" (SKALD-79).** Seen on 1 Dec 2026 on every live site: Site › Data quality's
+  **Scheduled jobs** showed Page speed and Heartbeat in red as "never ran", and the line above
+  the days always said "2 scheduled jobs are late, failed or never ran", though no site has
+  either one set up; so a real failure, such as a failed daily run, sat among two that were
+  only off, and the warning was easy to ignore. Both jobs are optional. Now one the site's
+  config does not ask for reads **off: not set up** in grey, with how to turn it on under the
+  table, and is not counted in that line. One that is set up and has never run still reads
+  "never ran". Page speed is set up when `pagespeed.enabled` is on, or unset with a
+  `pagespeed.base_url` (the daily run's own rule, now shared); the heartbeat when `ours` has
+  an entry labelled `report.heartbeat_label` (the weekly mail's uptime rule). The same
+  **History backup** row read "every 23 minutes (measured)" for a job that runs once a day:
+  a gap over six hours counted as a stopped server and was dropped, so every real day-long gap
+  was lost and only backups run by hand minutes apart during deploys were measured (Crawler
+  address lists measured 190 minutes the same way, in the CSV and over MCP). Now a gap counts up
+  to three times the job's plan (at least six hours), and a gap shorter than half the plan is an
+  extra run, not the job's rhythm: both read **daily**. "Late" is unchanged: a job planned daily
+  is late after two days without a success, and only a plan under an hour (the live count, the
+  alert check) is widened by its measured round. Site › Speed no longer says page speed is on
+  by default when the site's hosts are set: the daily run tests only with `pagespeed.enabled`
+  (or a `pagespeed.base_url`). The MCP's `site_health` lists an
+  off job as `runs_off`, apart from `runs_never_ok`. `skald doctor` reads only the daily run
+  and needed no change. Affects every site; nothing to do, and nothing stored changes (old
+  short gaps in `runs.json` are left out when read). Checked with tests
+  (`tests/test_quality_jobs_off.py`, `tests/js/quality-jobs-off.mjs`) and on a local copy.
+
+- **The tools sync no longer exits 1 on every run because of one long-known refusal
+  (SKALD-84).** The scheduler's `tools sync` (every 6 hours) ended with exit 1 on every run (every
+  run in the container log kept, 28 Nov to 1 Dec, and likely since 15 Nov). The cause was two
+  site connections that the tool itself refused, one since 15 Nov and one since 23 Nov: Web Analytics switched off in a Vercel project, and a Google
+  Analytics property its robot could not read. So a new, real failure would have looked the
+  same as every other run. Now the tool's own refusal (a key it refused, or an HTTP error from it) with the same
+  words for 3 days is **known**: it no
+  longer counts in the scheduler's exit code, and its log line says `STILL FAILING since <day>
+  ... (known; not counted in the exit code)`. Skald still asks it every time, so it recovers by
+  itself once the owner fixes the tool. Settings › Leads & tools still shows it failing, and
+  `tools status` adds "known since". A different refusal, a good answer, or connecting the tool
+  again starts the count afresh. A failure on Skald's side never becomes known: an answer Skald
+  cannot read, a secrets file others can read, or no answer at all. Asking for one tool by hand (`tools sync <tool>`) still exits 1
+  on any failure. The mails are unchanged: one per run of failures. This affects installs with a
+  connected tool that keeps failing. Nothing to do: a failure already running when this is
+  installed becomes known 3 days after its next try. Checked with tests
+  (`tests/test_yourtools_known.py`) and in a local container on a copy of the live data, with
+  Vercel's real "not enabled" answer replayed through the real Vercel code (no network): exit 1
+  for 3 days, then 0 with the STILL FAILING line, and the site's Leads & tools still showing
+  the tool as Failing.
+
+- **The live round is much faster, and "Today" is never yesterday after midnight (SKALD-80).**
+  The live count is planned every 2 minutes, but on the live install a round of its 23 sites
+  took 8 minutes on 28 Nov, 10 on 30 Nov and 12 on 1 Dec, slower each day. So "Right now" and
+  today's figures were up to 12 minutes old for the sites late in a round, and just after
+  midnight those sites still showed yesterday as "Today" (on 1 Dec at 00:12 New York, one
+  site's Overview said "Today, 30 Nov, 00:00 to 23:56" and its Leads "Mon 30 Nov (today, so
+  far)"). Timed step by step on a copy of the live data (26 Nov) with today's logs at their real
+  size, **one query took over half the round**: the second count of the conversions page
+  (`audit_conversions_page.py`) joined every finished lead with every visit's form times, and
+  SQLite worked those form times out again for each lead. On the site with the most visits that
+  was 45 seconds on every live run, and it grew with each day's visits. The form times are now
+  worked out once (`MATERIALIZED`, SQLite 3.35 and later, which the Docker image has; older
+  SQLite runs the query as before): 0.03 seconds, the very same counts. Also:
+  - **One line per site in `live.log`** says where its run's time went: `live time
+    shop.example: 11.3 s; snapshot 4.6, save 0.2, after 0.0, redraw 6.4 (todos 0.9,
+    insights 0.5, search 0.5)` (the log read, the files saved, the checks after it with their
+    slow parts, and the redraw with its three slowest data files). The next slow round shows
+    its cause.
+  - **Each site counts up to the start of its own turn**, not of the round: the last site of a
+    round no longer reads "now" as of minutes ago.
+  - **search.json's Search Console part is kept between live runs** (`search-part.json` in each
+    site's state folder) while the stored Search Console days are the same; the six-hourly
+    sync that stores any day makes it again. It was a sixth of the redraw; the file is the same
+    byte for byte.
+  - **After the site's midnight, before its first count of the new day**, the pages say "No
+    count yet for today (1 Dec); yesterday's last count was at 23:56" instead of calling
+    yesterday "Today", and a Leads & sales period ending yesterday no longer says "today, so
+    far". It is said from 5 minutes past the site's midnight (a reader's clock a few minutes fast
+    does not end the day early), and only for a site with a live count that day (a paused site, or
+    an install drawn only by the morning run, has none coming). The public demo, whose figures
+    stay on the day it was built, never says it.
+
+  Who it affects: every install, most those with many sites or many leads. Nothing to do; the
+  first live run after the upgrade writes `search-part.json` beside each site's state.
+  Checked on a copy of the live data (26 Nov, 23 sites, today's logs at their real size): a
+  full round went from 157-160 seconds (the code before) to 52-59 seconds on a laptop, about
+  three times faster (the live server is about four times slower than the laptop: about 12
+  minutes before, about 4 expected now; the new `live time` lines will say). The code before and
+  after drew the same 1,098 data files with the same figures (only run times and the measured
+  live interval differ); `audit --live` matched on all 23 sites (529,018 figures); the
+  conversions page recount gave identical counts with and without the change. New tests:
+  `tests/test_live_speed.py`, `tests/js/day-over.mjs`.
+
+- **robots.txt and the sitemap are read from the site's other host when the www one cannot be
+  reached, and a web page at /sitemap.xml is said plainly (SKALD-85).** Skald asked only the www
+  host. On a site whose www name has an HTTPS certificate that does not cover it, robots.txt and
+  /sitemap.xml both failed, so Crawl health, Crawler rules and page dates stayed empty, although
+  the bare name answered fine. Now the www host is tried first, then its bare twin, then the
+  site's other hosts (at most three), but only when a host cannot be reached at all (a bad
+  certificate, no answer, a name that does not resolve): a 404 or a web page is the site's own
+  answer. A host found unreachable is not asked again in the same read: a sitemap that
+  robots.txt names on it is read from the next host at the same address. The tab names the host
+  that answered, and page dates read the pages from the bare host only when the www one could
+  not be reached. A missing robots.txt (a 404) still reads as "no robots.txt, every crawler may
+  read" on AI-ready: the HTTP code is now kept as data beside the words. A site
+  that answers /sitemap.xml with its home page used to show "a DOCTYPE or ENTITY, refused",
+  twice, with Python type names; it now says "/sitemap.xml answers with a web page, not a
+  sitemap: the site has no sitemap there". Every robots.txt and sitemap error is shown once,
+  in words. A real XML DOCTYPE or ENTITY is still refused. Affects sites whose www name fails;
+  nobody needs to do anything: the next hourly try reads them. Checked with tests
+  (`tests/test_site_hosts.py`), an independent review (all findings fixed), and on a local copy
+  of real data against the two live sites, with the sitemap's pages counted again by hand.
+
+- **A page's "updated" marks are its updates, not the sitemap re-dating every page
+  (SKALD-82).** On one site a page's Google Search chart showed 8 update marks in a month,
+  7 of them only the sitemap's. The site's sitemap plug-in re-dated 160 to 330 of its 370
+  pages on one day, several times a month (a theme or cache rebuild), and the first day
+  Skald read the sitemap counted as an update for every page. The charts said "the page was
+  updated" on those days, and the drawers' "before and after each update" measured them.
+  - **Changed:** the first sitemap date Skald saw for a page is where its history starts,
+    never a mark, and a later sitemap date older than it is no update either. A day on
+    which the sitemap changed at least 10 pages, and at least 5% of the pages it dates or
+    100 pages, is one "re-dated many pages at once" day for the site: no page is
+    marked for it, and the page drawer says it once under the chart. A date the page itself
+    gives (structured data, meta tags, a date tag) is always a mark, the sitemap joining
+    it on the same day. A day only the sitemap gives is now a lighter mark whose hover
+    says "sitemap only" and how many other pages changed that day. One rule
+    (`redates.py`) for every source: the page dates' rows (the sitemap history copied in
+    and every later read) and the sitemap history alone (a site without page dates; new
+    `lastmod_marks` in page_index.json, and `meta.redates`). Nothing kept is changed or
+    dropped: Pages by publish date still shows the sitemap's latest date.
+  - **Who:** every site with a sitemap, most of all one whose sitemap plug-in re-dates
+    pages in bulk. **Do:** nothing; page_index.json is rebuilt by the next dashboard run,
+    and the drawers read the stored dates when opened.
+  - **Checked:** new tests (`tests/test_redates.py`: the baseline, the thresholds, a cut
+    history, both sources, the drawers' update days, page_index's re-dated days, and both
+    audits catching a mark on a re-dated day), the browser test of the marks and their
+    words, and the second roads (`audit_page_dates.py`, `audit_lastmod.py`) re-deriving the
+    marks and the re-dated days by their own code, sharing only the thresholds. On a
+    copy of real sitemap histories the rule leaves the bulk days unmarked and keeps edits
+    of a handful of pages.
+
+- **Four small display bugs (SKALD-86).** Seen in a read-only sweep of the live dashboard on
+  1 Dec 2026. Who is affected: anyone reading these screens. What to do: nothing. Checked with
+  unit tests for each, and on a local copy of the live data in Chrome.
+  - **Security › Is anything exposed?:** the Checked column printed the word "null" on every
+    "Can't tell" row for owners and admins. It is now empty there; rows that can be marked keep
+    their button.
+  - **Traffic › Visitors:** "Typical visit (the median): 1 page over under 1 s" now reads
+    "1 page in under 1 s".
+  - **Leads never connected:** on a site no lead has ever reached (no first day in the
+    conversions data), the site picker said "not recorded for today yet" every day, and
+    Overview's Leads tile said "covers 0 of 7 days (the others not checked)". Both now say
+    "No lead has reached Skald yet", and so do the Today and Live tiles. Days before a site's
+    first lead read "recorded from <day>". A day not checked yet keeps the old words.
+    `sites.json`'s `today` gains `leads_note`.
+  - **Overview › From your tools › Calendly:** the headline put "Canceled" for the whole 150-day
+    window (90 days back to 60 ahead) beside "Booked, last 7 days", so 22 cancellations read
+    against 4 bookings. A new count, **Canceled, last 7 days** (`canceled_7d`, by when the
+    meeting was canceled, the same days as `booked_7d`), takes its place in the headline. The
+    window's count stays in the drawer. It is counted a second way in the tools' recheck. It is
+    NULL, never 0, when a canceled meeting does not say when it was canceled. It appears from
+    each site's next tools sync.
+
+- **A drawer's figure now equals its row, follows Traffic's filter, and never shows an uncounted
+  day as 0 (SKALD-81).** On Traffic › Pages with 7 days and a country picked, one page's row said
+  2 visitors (that country only) while its drawer said 4 under "Per day" and 5 under "Over the
+  period" (both every country: the drawer ignored the filter), and the three numbers came from
+  three different counts. Just after midnight, with Yesterday not counted yet, the drawer said
+  "0 Visitors" with an empty chart and the country chip said 0. Now:
+  - the drawer opens on the value's figure, **the same number as its row** on Pages, Places &
+    devices, Sources and AI & bots › Assistants, from the row's own count: the period's totals,
+    or with the filter on the same crossed figures the tab shows (Compare's B in the same
+    answer). Opened from a list that counts something else, it says which tab lists the
+    figure. A value below a folded or cut list is "not known", never 0;
+  - the filter holds only on its four tabs (not a page's story or another section, though the
+    address keeps it); there, the period's crossed visits, the visits and the requests keep
+    only the matching ones. "Per day" (history keeps each breakdown on its own), Google Search and
+    Microsoft Clarity say on the part that they are every visitor's. A page read has no
+    filtered figure (page views are not kept by country, source or device), and says so;
+  - "Per day" is labelled a trend; when the period's crossed figures count a few more visits
+    than the headline, the drawer says why;
+  - a period with no counted day shows the tab's own "not counted yet" words and **Show today so
+    far**, never a 0 or an empty chart; the filter's chips show "-" and "not counted yet for this
+    period";
+  - Today with the filter on no longer adds an unfiltered "Visitors, today so far" line;
+  - wording: one day reads "Mon 30 Nov", not "30 Nov to 30 Nov"; "not counted yet" (or
+    "withheld", "a partial day", "before history begins") instead of "0 whole days recorded,
+    1 not"; "this day is not whole and verified yet" instead of
+    "only 0 of this period's 1 days".
+  Affects everyone. Nothing to do. Checked: a JS test drawing the real tabs and the real drawer
+  (row = headline, filter off and on; Places, assistants, Today with the filter, a tab and a
+  page story the filter does not hold on; folded and cut lists; Yesterday not counted; the
+  chip), an independent code review, the full test suite, and a local copy of production data
+  in Chrome.
+
+### Changed
+
+- **Traffic's shared filter: "More countries" is one searchable list, not a wall of chips
+  (SKALD-78).** On a site with many countries, "More countries (116)" opened all of them as chips,
+  about 14 rows that pushed the tabs far down, and most had no visits in the period (101 of 116
+  on one site), listed A to Z among the few that did. Now the button opens a panel under the
+  Country row, over the page and with its own scroll: a search box that finds a country by name
+  or code ("ger", "DEU", "United K"), then the countries with visits in the period, most first,
+  then the ones with none, apart and A to Z, still pickable. Where a day's list folded its tail
+  into "(all others)" (each day keeps its top 25 countries by name), that second group says
+  "not counted by name", never "no visits". The button says what it holds ("More countries (15
+  with visits)"). A pick sets the filter as a chip does. Arrow keys, Enter, Esc and Tab work, a
+  screen reader hears each country with its visits, and on a phone the panel is full width.
+  Affects everyone who uses the Traffic filter; nobody needs to do anything. Checked with tests
+  (`tests/js/more-countries.mjs`), a headless-Chrome audit on a local copy of real data (two
+  sites, light, dark and 390 px), and the list's counts recounted from the history database.
+
+- **A page's Google Search figures follow the period, and a day not known is drawn as such
+  (SKALD-77).** On Traffic › Pages, a page's drawer showed its Google figures over 28 days
+  whatever the period bar said (Today, Yesterday and 7 days too), and for a small page most
+  days were missing (15 of 28 on one site's page): the chart showed scattered bars and pieces
+  of the position line, and the KPIs were sums over the known days with only a note under the
+  chart. Cause: the search sync kept each day's 300 most-clicked pages; a small page fell
+  below that on most days. Now:
+  - the sync keeps **every page** Google gives each day (up to 25,000). Measured on a copy of
+    the production data: nothing more for a site with under 300 pages, up to about 90 KB a
+    day for a site with about 1,300; about 7 MB a month over the 14 sites. Days synced before
+    keep their 300, and no backfill is run;
+  - the section follows the period bar. When the period ends after Google's newest day (Google
+    has no today and is two or three days late) it shows Google's newest days of the same
+    length and says so, with the dates of the days before it is compared with. "Its searches"
+    and "Its countries" cover the same days;
+  - a day not known is a hatched strip, never 0; the position line joins the known days with a
+    thin dashed line; the KPIs say "Over 13 of 28 days", and no change against the days before
+    is shown unless both sides are whole;
+  - the chart has a legend (impressions, average position, provisional, not known, page
+    updated), round ticks (0/10/20/30, not 0/24/47), a titled position axis with three labels
+    or more, ◆ update marks above the plot instead of round handles on the zero line, and each
+    day read out to a screen reader;
+  - under its searches and countries a line says how much of the page they add up to (13% of
+    one page's impressions for its searches);
+  - when Google gave the page under more than one address (http and https, www and none) the
+    drawer lists them, which explains a drawer total above Traffic › Search's row for one
+    address. Traffic › Search › Pages says each row is one address;
+  - with a Country, Source or Device filter on, the section says Google's per-page figures are
+    not split that way; "Its countries" shows the picked country alone.
+  Affects everyone with Search Console connected. Nothing to do. Checked: unit tests, a JS
+  test of the drawer, `audit_search_pages.py` (new recounts: each address, and what the
+  searches and countries add up to), an independent code review, and a local copy of
+  production data (audits: 0 problems on 14 sites).
+
+- **Searches written with search operators are marked likely automated (SKALD-77).** A page's
+  "Its searches" listed `-site:facebook.com -site:fb.me ... ("brand.com" or "branddotcom")`, a
+  brand-monitoring tool's search, as an ordinary search: SKALD-75's rules need 20 or more
+  impressions and look at no operator. A third rule, **operator**, marks any search using
+  `site:`, `-site:`, `inurl:`, `intitle:`, `filetype:` and Google's other operators (`before:`
+  and `after:` with a date), or two quoted phrases joined by "or", whatever its figures; on
+  every stored day and wherever it is listed (a page's searches too), and People only leaves
+  it out. On the production copy 12 of 14 sites have such searches. A long search is shortened
+  in the tables, the full text on hover, in the copy and in the CSV. Nothing to do. Checked:
+  unit tests and `audit_search_auto.py` (its own reading of the operators).
+
 ## 2.61.0 (2026-12-01)
 
 Microsoft Clarity can be connected as one of your own tools, with its figures per page beside

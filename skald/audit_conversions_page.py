@@ -21,6 +21,7 @@ a day it disagrees with is withheld.
 """
 from __future__ import annotations
 
+import sqlite3
 from collections import Counter
 from datetime import date, timedelta
 from itertools import groupby
@@ -35,6 +36,12 @@ SECONDS = 10                # a form sent this close to the conversion's time
 STEPS = ((60, 1), (600, 10), (3600, 60), (None, 600))
 
 VID, FORM, NONE = PAGE_ROADS
+
+# SKALD-80: the form times (`p` below) are worked out once, not once per finished row.
+# Since SQLite 3.35 a CTE named once is run inside the join for every row of `c`:
+# the busiest site's 391 rows over 29,000 visits took 45 s on every live run, 0.03 s
+# materialized. Older SQLite does not know the word: there the query runs as before.
+MATERIALIZED = "MATERIALIZED " if sqlite3.sqlite_version_info >= (3, 35, 0) else ""
 
 
 def _step(seconds: int) -> tuple[int, int]:
@@ -121,7 +128,8 @@ def recount(path: Path, site: str, tz, first: date, last: date) -> dict[str, Cou
                           " SELECT id, day, action, vid, s, kept FROM c", [*args, site]).fetchall()
         forms: dict[int, list] = {}
         for cid, vday, seq, ps, start, place, sent_from in db.execute(
-                head.rstrip() + ", " + finished + ", p AS (SELECT v.day AS vday, v.seq AS seq, "
+                head.rstrip() + ", " + finished + f", p AS {MATERIALIZED}(SELECT v.day AS vday, "
+                "v.seq AS seq, "
                 "CAST(strftime('%s', v.start) AS INTEGER) AS start, CAST(strftime('%s', "
                 "j.value) AS INTEGER) AS ps, CAST(j.key AS INTEGER) AS place, CASE WHEN "
                 "json_valid(v.posts_from) AND json_type(v.posts_from) = 'array' AND "

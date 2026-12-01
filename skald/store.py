@@ -330,12 +330,13 @@ def _days(first: date, last: date) -> list[date]:
 class History:
     """The history file. Open once, use, close (or use as a context manager)."""
 
-    def __init__(self, path: str | Path) -> None:
+    def __init__(self, path: str | Path, timeout: float = 5.0) -> None:
         path = Path(path)
         if str(path) != ":memory:":
             path.parent.mkdir(parents=True, exist_ok=True)
         self.path = path
-        self.db = sqlite3.connect(str(path))
+        # How long to wait while another process holds the file (db_wait.py).
+        self.db = sqlite3.connect(str(path), timeout=timeout)
         self.db.executescript(SCHEMA + sx.SCHEMA)
         row = self.db.execute(
             "SELECT value FROM meta WHERE key = 'schema_version'").fetchone()
@@ -411,12 +412,13 @@ class History:
         return found
 
     @classmethod
-    def reader(cls, path: str | Path) -> "History":
+    def reader(cls, path: str | Path, timeout: float = 5.0) -> "History":
         """The file opened read-only, for the helper's compare and page
         answers: no table is created and nothing is upgraded."""
         made = cls.__new__(cls)
         made.path = Path(path)
-        made.db = sqlite3.connect(f"file:{Path(path).resolve()}?mode=ro", uri=True)
+        made.db = sqlite3.connect(f"file:{Path(path).resolve()}?mode=ro", uri=True,
+                                  timeout=timeout)
         made.migrated_from = None
         try:
             row = made.db.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()

@@ -16,7 +16,7 @@ Other search crawlers (Applebot, DuckDuckBot, Yandex), bots, people and your own
 
 ## Your sitemap
 
-Skald reads your sitemap once a day, as its own check (user agent `site-version-check`, the same one that reads robots.txt, counted as your own traffic). It tries the files named on the `Sitemap:` lines of your robots.txt and `/sitemap.xml` on your site's own host. A sitemap index is followed to its sitemaps; gzip files and plain text lists are read too. Only addresses on your own site's hosts are fetched or kept. If a try fails, the list kept last is used, and the tab says so.
+Skald reads your sitemap once a day, as its own check (user agent `site-version-check`, the same one that reads robots.txt, counted as your own traffic). It tries the files named on the `Sitemap:` lines of your robots.txt and `/sitemap.xml` on your site's www host. When the www host cannot be reached (for example, its HTTPS certificate does not cover the www name), robots.txt and `/sitemap.xml` are read from your other host instead, and the tab names the host that answered. A sitemap index is followed to its sitemaps; gzip files and plain text lists are read too. Only addresses on your own site's hosts are fetched or kept. If `/sitemap.xml` answers with a web page (many sites send their home page for an address they do not have), the tab says the site has no sitemap there. If a try fails, the list kept last is used, and the tab says so.
 
 The line at the top says how many pages the sitemap lists, which files they came from and when it was read.
 
@@ -40,6 +40,17 @@ Your sitemap gives one change date a day. The page itself often says more: when 
 - **Skald's own request:** it asks as `site-page-dates/1`, which Skald always counts as its own, never as a visitor or a bot. A page behind a bot check (Cloudflare's challenge, say) or one that errors is tried again within a day, and keeps your sitemap's date meanwhile; its story says why.
 - **Where it shows:** Pages by publish date (the dates marked "from the page"), each page's story (every update on the timeline, with its time), the page's drawer on [Traffic > Pages](#traffic/pages) (published and last updated above Google's figures, a mark on the chart for each update), and the query drawer on [Traffic > Search](#traffic/search) (the same dates under Average position, and the marks on its chart).
 - **Every date is kept,** the page's and your sitemap's, from the day you turn it on; your sitemap's dates kept before then are copied in.
+
+### What an update mark means
+
+The dashed marks on a page's charts (its drawer, its story, the Search drawers) and the "before and after each update" figures use the same days:
+
+- **A full mark** is a day the page itself says it was updated (its structured data, meta tags or date tag). When your sitemap gives the same day, the hover says both agree.
+- **A lighter mark** is a day only your sitemap says the page changed. The hover says "sitemap only" and how many other pages it changed that day.
+- **No mark** for the first sitemap date Skald ever saw for a page: that is where the page's history starts, not an update. Nor when your sitemap later gives the page an older date than that.
+- **No mark** for a day your sitemap re-dated many pages at once: at least **10 pages**, and at least **5%** of the pages your sitemap dates or **100 pages**, on one day. That is usually a theme, plug-in or cache rebuild stamping every page, not edits. The page drawer says such days once ("Your sitemap re-dated many pages at once on …"). A page the site really edited that day still gets its mark when the page itself gives the date.
+
+The dates themselves are all kept (Pages by publish date still shows your sitemap's latest change date); only the marks follow these rules.
 
 ### No sitemap yet
 

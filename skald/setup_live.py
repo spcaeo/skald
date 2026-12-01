@@ -39,7 +39,7 @@ CSRF checks; all for an owner or admin):
 MCP tools site_progress, check_site and send_invites (mcp/tools_addsite.py);
 Check now's limit is counted per admin here and per token there.
 
-`run(ctx)` is the live run's step (cli._after_live): the same tick for the
+`run(ctx)` is the live run's step (live_steps.after_live): the same tick for the
 run's site, so the invites go out with no page open; 2.44, and one look at Google for a
 Search Console property someone asked for (search/auto.py tick), connected once it shows. Nothing here counts a
 figure: it reads what the endpoint and the set-up already keep.

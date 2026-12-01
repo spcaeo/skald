@@ -236,6 +236,10 @@ lists `search-query|search-find` in its `api/(?:...)` group, for the Search draw
 line again, `nginx -t` and reload. The Docker image and the install script carry their own nginx;
 nothing to do there. No schema change and no recount in 2.61.0.
 
+**2.62.0:** no schema change, no recount, nothing to set. The next Search Console sync keeps
+every page Google gives for the days it fetches (it kept each day's 300 most clicked), so the
+history file grows a little faster (about 7 MB a month over 14 sites on one install).
+
 ## Docker
 
 An image is never changed in place: `upgrade` in a container says to pull the

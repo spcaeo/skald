@@ -9,7 +9,11 @@ sums, and compares them with what the Search tab is given:
   marks    the window: the WINDOW days up to the newest day with a `total`
            row; each query's clicks, impressions, impression-weighted
            position and its impressions per day, summed by SQL over the days
-           with a query table; the two rules applied to those sums
+           with a query table; the three rules applied to those sums, and
+           "operator" (SKALD-77) also to every query key of the longest
+           period's days before the window (its own reading of the operator
+           names: a name, a colon, then a value; or two quoted phrases with
+           "or" between)
   people   per period of the tab (reports.PERIODS): the `total` rows' clicks
            and impressions summed by SQL, the marked queries' rows summed by
            SQL over the same days and taken off; days whose query table had
@@ -23,10 +27,11 @@ give.
 """
 from __future__ import annotations
 
+import re
 from datetime import date, timedelta
 
 from .search.automated import (BUSY_MIN, BUSY_PART, BUSY_SHARE, FLOOR, FLOOR_CLICKS,
-                               LONG_SHOWN, LONG_WORDS, UNDER, WINDOW)
+                               DATED, LONG_SHOWN, LONG_WORDS, OPERATORS, UNDER, WINDOW)
 from .search.reports import PERIODS
 
 TOL = 0.011
@@ -53,6 +58,20 @@ def _newest(db, site: str) -> str | None:
     return row[0] if row and row[0] else None
 
 
+def _uses_operator(query) -> bool:
+    """Its own reading: each word (and the part after a leading "-", "+" or "(") as
+    name:value with a name from OPERATORS; or '"..." or "..."'."""
+    text = str(query or "")
+    for word in text.split():
+        word = word.lstrip("-+(")
+        name, colon, value = word.partition(":")
+        if not colon or not value or value.startswith(":") or name.lower() not in OPERATORS:
+            continue
+        if name.lower() not in DATED or value[0].isdigit():
+            return True
+    return re.search(r'"[^"]+"\s+or\s+"[^"]+"', text, re.I) is not None
+
+
 def _rate(position):
     for up_to, rate in FLOOR:
         if position <= up_to:
@@ -75,6 +94,9 @@ def recount_marks(db, site: str) -> dict | None:
     out = {}
     for query, c, i, w, s, each in db.execute(QUERIES, (site, first, last_s)):
         position = round(w / s, 2) if s else None
+        if _uses_operator(query):
+            out[query] = ("operator", c, i, position)
+            continue
         if len(str(query).split()) >= LONG_WORDS and i >= LONG_SHOWN and c == 0:
             out[query] = ("long", c, i, position)
             continue
@@ -86,6 +108,13 @@ def recount_marks(db, site: str) -> dict | None:
         per_day = sorted((float(x) for x in str(each).split(",")), reverse=True)
         if sum(per_day[:busiest]) / i >= BUSY_SHARE:
             out[query] = ("burst", c, i, position)
+    oldest = (last - timedelta(days=max(PERIODS) - 1)).isoformat()
+    for (query,) in db.execute(
+            "SELECT DISTINCT json_extract(r.value, '$[0]') FROM search_days AS d, "
+            "json_each(d.data, '$.rows') AS r WHERE d.site = ? AND d.engine = 'google' "
+            "AND d.kind = 'query' AND d.day >= ? AND d.day < ?", (site, oldest, first)):
+        if query not in out and _uses_operator(query):
+            out[query] = ("operator", None, None, None)
     return {"first": first, "last": last_s, "days": days, "queries": out}
 
 
@@ -196,7 +225,7 @@ def check(db, site: str) -> list[str]:
         if not summary["days"]:
             return []
         last = date.fromisoformat(summary["last"])
-        stored, _ = sd.read(db, site, "google", last - timedelta(days=WINDOW - 1), last,
+        stored, _ = sd.read(db, site, "google", last - timedelta(days=max(PERIODS) - 1), last,
                             ("query",))
         auto = automated.for_window(stored, summary["last"])
         periods = reports.for_site(db, site)

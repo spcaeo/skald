@@ -13,7 +13,9 @@ dayLeads: the finished stages of `lead_actions` and of `demo_actions`), and
 only when that day is "ok", which the second count (audit_conversions.py)
 has matched. Anything else - no live count for today, a withheld or
 missing day, no conversions file - is null in sites.json and "-" on the
-card, never 0.
+card, never 0. The "-" says why: "not recorded for today yet", or, when no
+lead has ever reached Skald (conversions.json's `since` is null), NO_LEADS (SKALD-86: the first read as "later
+today" on sites where nothing is connected).
 """
 from __future__ import annotations
 
@@ -31,6 +33,8 @@ LIVE_MINUTES = 15            # a count older than this is not called live
 FINISHED = ("completed", "paid")
 LEADS = ("contact", "signup", "waitlist", "trial", "demo")
 DEMOS = ("demo",)
+NOT_YET = "not recorded for today yet"
+NO_LEADS = "no lead has reached Skald yet"
 
 
 def _json(path: Path):
@@ -61,11 +65,22 @@ def day_leads(conv: dict | None, day: str | None) -> tuple[int | None, int | Non
     return n_leads, n_demos
 
 
+def leads_note(conv: dict | None) -> str | None:
+    """NO_LEADS when no lead has ever reached Skald for the site: a conversions
+    file that holds figures and has no first day (`since` null, every day
+    "before"). None otherwise: the day may simply not be checked yet, and a site
+    with no conversions file may still have leads in its lead database."""
+    if not conv or not conv.get("available") or "since" not in conv:
+        return None
+    return NO_LEADS if conv.get("since") is None else None
+
+
 def today(out: Path | None, site: str, now: datetime | None = None) -> dict:
     """sites.json's `today` for one site: {"day", "visitors", "leads",
-    "demos", "live", "timezone"}; a figure that is not known is null."""
-    got = {"day": None, "visitors": None, "leads": None, "demos": None, "live": False,
-           "timezone": None}
+    "demos", "leads_note", "live", "timezone"}; a figure that is not known is
+    null, and `leads_note` says why the leads are (NO_LEADS, else null)."""
+    got = {"day": None, "visitors": None, "leads": None, "demos": None, "leads_note": None,
+           "live": False, "timezone": None}
     if out is None:
         return got
     data = Path(out) / slug(site) / "data"
@@ -90,7 +105,10 @@ def today(out: Path | None, site: str, now: datetime | None = None) -> dict:
             got["live"] = now - made.astimezone(timezone.utc) <= timedelta(minutes=LIVE_MINUTES)
         except (TypeError, ValueError):
             got["live"] = False
-    got["leads"], got["demos"] = day_leads(_json(data / "conversions.json"), day)
+    conv = _json(data / "conversions.json")
+    got["leads"], got["demos"] = day_leads(conv, day)
+    if got["leads"] is None:
+        got["leads_note"] = leads_note(conv)
     return got
 
 
@@ -245,7 +263,8 @@ def sub_line(site: dict) -> str:
 def card(site: dict) -> str:
     name = site["name"]
     t = site.get("today") or {}
-    why = "not recorded for today yet"
+    why = NOT_YET
+    lwhy = t.get("leads_note") or why
     live = ('<span class="pk-live"><i aria-hidden="true"></i>Live</span>'
             if t.get("live") else "")
     return (f'<li><a class="pk-card" href="{esc(site.get("path") or slug(name) + "/")}">'
@@ -253,8 +272,8 @@ def card(site: dict) -> str:
             f'<span class="pk-name"><b>{esc(name)}</b><small>{esc(sub_line(site))}</small></span>'
             f'{live}</span><dl class="pk-figs" aria-label="{esc(name)}, today so far">'
             + _figure(t.get("visitors"), "visitor", "visitors", why)
-            + _figure(t.get("leads"), "lead", "leads", why)
-            + _figure(t.get("demos"), "demo booked", "demos booked", why)
+            + _figure(t.get("leads"), "lead", "leads", lwhy)
+            + _figure(t.get("demos"), "demo booked", "demos booked", lwhy)
             + "</dl></a>" + badge(site) + "</li>")
 
 

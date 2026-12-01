@@ -13,6 +13,9 @@ lock, one part per tool:
   ok             how the last one ended
   error          the last failure in plain words (None after a good one)
   error_since    when the current run of failures began
+  same_error_since  when the current error (its exact words) first came back; a
+                 failure with the same words for KNOWN_AFTER_DAYS is "known" and no
+                 longer counts in the scheduler's exit code (sync.py, SKALD-84)
   error_mailed   when the one mail about it went
   answers        answers kept by the last good sync
   asked_at       the last "Sync now" (its rate limit)

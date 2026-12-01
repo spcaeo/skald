@@ -103,8 +103,10 @@ the last N days Bing returns.
 ### How the sync runs
 
 - **By itself, every 6 hours.** The Docker scheduler runs `search sync` at
-  01:40, 07:40, 13:40 and 19:40 in the site's time zone, clear of the daily
-  run (`SKALD_SEARCH_HOURS`, `SKALD_SEARCH_AT`; 0 hours turns it off). One site
+  01:40, 07:40, 13:40 and 19:40 in the site's time zone (`SKALD_SEARCH_HOURS`,
+  `SKALD_SEARCH_AT`; 0 hours turns it off). On a busy install the 07:40 sync
+  overlaps the end of the daily run; the run's steps wait up to 30 s for the
+  history file instead of giving up (SKALD-76). One site
   after another. A site with nothing connected is skipped at once.
 - **One at a time.** Each site has a lock. The scheduler's sync, **Sync now**
   and a backfill of the same site never overlap; the second one says
@@ -158,7 +160,7 @@ Search Console, web results (`type: web`), per day:
 | --- | --- |
 | total | clicks, impressions, CTR, position for the property |
 | query | the top 500 queries |
-| page | the top 300 pages (Google counts pages by page, so this table has its own total) |
+| page | every page Google gives, up to 25,000 (SKALD-77; days synced before kept the top 300). Google counts pages by page, so this table has its own total |
 | country | the top 250 countries (Google's alpha-3 codes) |
 | device | desktop, mobile, tablet |
 | search appearance | the top 100, under Google's own names |

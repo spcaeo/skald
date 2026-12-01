@@ -57,7 +57,17 @@ No LLM call, ever. The end-user guide is [help/your-tools.md](help/your-tools.md
 | `withheld` | bad | the last recheck (`recount.py`) did not match |
 
 A failure keeps the figures from the last good answer and mails the site's recipients once
-per run of failures (`failmail`).
+per run of failures (`failmail`). The scheduler's sync exits 1 when a tool fails, except for a
+**known** failure (SKALD-84): the tool's own refusal (a key it refused, or an HTTP error from
+it), word for word, for `sync.KNOWN_AFTER_DAYS` (3) days, such as a project with the tool's
+feature switched off, or a robot not given access. A failure on Skald's side (an answer it
+cannot read, a secrets file others can read, no answer at all) always counts. That
+one is still asked every time, still shown failing on Settings › Leads & tools, logged as
+`STILL FAILING since <day> ... (known; not counted in the exit code)`, and `tools status` says
+"known since". So exit 1 means something newly broke. A good answer, a different refusal, or
+connecting the tool again starts the count afresh (`same_error_since` in the site's
+`yourtools/<site>.json`). A sync asked for one tool (`tools sync <tool>`) always exits 1 on a
+failure.
 
 ## The routes
 
@@ -256,7 +266,12 @@ legacy tokens have every scope):
 - One answer `totals`, with counted figures (names.py `CALENDLY_COUNTS`): bookings, upcoming,
   past, canceled, no_shows (NULL when not every past meeting's invitees were read),
   booked_7d and booked_prev_7d (by `created_at`, days (0, 7] and (7, 14] before UTC midnight
-  of the ask), and each event type's bookings. `incomplete`: every figure NULL.
+  of the ask), canceled_7d (canceled meetings by the cancellation's own `created_at`, the same
+  days as booked_7d; NULL when one does not say when; SKALD-86), and each event type's
+  bookings. The headline is booked_7d, upcoming and canceled_7d: the window's `canceled` is
+  150 days and read wrongly beside a 7-day count. Both 7-day counts see only meetings that
+  start inside the window: a meeting booked or canceled this week that starts more than 60
+  days ahead is not in them. `incomplete`: every figure NULL.
 - Never a lead: the webhook adapter (`conversions/adapters/calendly.py`) stays the only road.
   `more()` says "Of these N bookings, M reached Skald by the webhook too; K did not", matched
   on the meeting's URI against the leads' `external_ref` (the invitee URI), counted twice:

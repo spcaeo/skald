@@ -108,7 +108,7 @@ class HangUp(unittest.TestCase):
         h, said = self.run_with(broken, Gone())
         self.assertEqual(h.sent, [500])
         self.assertEqual(said.splitlines(), [
-            "ingest: failed (ValueError)",
+            "ingest: failed (ValueError: a bug)",          # its message too (SKALD-76)
             f"ingest: {SITE}: the sender closed the connection before the answer"])
         self.assertEqual(self.status()["last_refusal"]["code"], 500, "a real failure is noted")
 
@@ -117,14 +117,15 @@ class HangUp(unittest.TestCase):
             raise ValueError("a bug")
         h, said = self.run_with(broken, io.BytesIO())
         self.assertEqual(h.sent, [500])
-        self.assertEqual(said, "ingest: failed (ValueError)\n")
+        self.assertEqual(said, "ingest: failed (ValueError: a bug)\n")
 
     def test_a_refused_connection_elsewhere_is_still_a_failure(self):
         def refused(h):
             raise ConnectionRefusedError(111, "Connection refused")
         h, said = self.run_with(refused, io.BytesIO())
         self.assertEqual(h.sent, [500], "not the sender's hang-up: a 500, as before")
-        self.assertEqual(said, "ingest: failed (ConnectionRefusedError)\n")
+        self.assertEqual(said, "ingest: failed (ConnectionRefusedError: "
+                               "[Errno 111] Connection refused)\n")
 
 
 if __name__ == "__main__":

@@ -58,7 +58,7 @@ Pick **7 days**, **28 days**, **3 months** or **16 months**. Sort any table by a
 
 **Bing** gives fewer figures: clicks and impressions per day, and its top queries and pages, updated weekly. Bing gives no total beside its top tables, so a Bing table is only what Bing returned. Opportunities, new and lost queries and positions over time are Search Console's only.
 
-**Likely automated searches.** Some searches in Search Console look like tools, not people: rank trackers, AI agents and scrapers running Google searches. They are shown a lot and almost never clicked, push real searches down the tables and make the CTR look worse. Skald marks them **Likely automated** wherever a search is listed, and under the CTR gives a second figure, **people only**, without them. Nothing is deleted or hidden. See [Likely automated searches](search.md#likely-automated-searches).
+**Likely automated searches.** Some searches in Search Console look like tools, not people: rank trackers, AI agents and scrapers running Google searches. They are shown a lot and almost never clicked, or written with search operators (`site:`, `-site:`, `inurl:`...), push real searches down the tables and make the CTR look worse. Skald marks them **Likely automated** wherever a search is listed, and under the CTR gives a second figure, **people only**, without them. Nothing is deleted or hidden. See [Likely automated searches](search.md#likely-automated-searches).
 
 **Missing or partial days.** When the history does not cover the whole period, a line above the figures says so: how many of the days are there, the day the history starts, any day with no figures, and which newest days are still provisional. If Search Console is connected but has no figures yet, the tab says that too, and why (a new property, a history still syncing, a failing sync).
 
@@ -83,10 +83,13 @@ When the page's dates are known (Settings › Sites › Page dates, see [The pag
 
 ## A page's Google figures in its drawer
 
-On [Traffic > Pages](#traffic/pages), select a page: its drawer has a **Google Search** section with Search Console's clicks, impressions, CTR and average position for that page, each against the same number of days before, a chart (bars: impressions; line: average position, 1 at the top) with a mark for each of the page's updates, and the same parts as the page's drawer on Traffic › Search (below): its searches (click one for its drawer), section links, other addresses, before and after each update and Google's view of the page, and its countries.
+On [Traffic > Pages](#traffic/pages), select a page: its drawer has a **Google Search** section with Search Console's clicks, impressions, CTR and average position for that page, each against the same number of days before, a chart with a legend (bars: impressions, left axis; line: average position, right axis, 1 at the top; ◆ the page's updates), and the same parts as the page's drawer on Traffic › Search (below): its searches (click one for its drawer), section links, other addresses, before and after each update and Google's view of the page, and its countries.
 
-- **Google's own days.** Google has no figures for today and is two or three days late, so this section shows its own days (the last 28, or the period you picked when it is longer, up to 93), in Pacific Time, and says so.
-- **A gap is not 0.** On a day the page was below the top pages Google gave, its figures are not known: the chart leaves a gap and the sums leave the day out, and the note says how many days.
+- **It follows the period you picked.** Today, Yesterday, 7, 30 or 90 days, or your own dates: the section shows Google's days for that period, and its searches and countries are for the same days. Google has no figures for today and is two or three days late, so when the period ends after Google's newest day the section shows Google's newest days of the same length and says so ("Google has no figures after 29 Nov yet... Shown: its newest 7 days"). Google's days are Pacific Time.
+- **A day not known is not 0.** On a day the page was below the list of pages Skald stored for that day, its figures are not known. The chart draws such a day as a hatched strip, the position line joins the known days with a thin dashed line, and the figures above say over how many days they are ("Over 13 of 28 days"). Skald now keeps every page Google gives each day; days synced before that kept the 300 most-clicked pages, so a small page can have such days among them.
+- **How much its tables cover.** Under its searches and its countries a line says how much of the page they add up to ("These searches add up to 264 of the page's 2,075 impressions (13%)"). The rest are searches Google does not name (rare or personal ones), or pairs past the 500 search and page pairs (1,000 page and country pairs) Skald keeps each day.
+- **One page, several addresses.** The drawer adds every address of the page together (http and https, www and none). When Google gave it under more than one, the drawer lists them; Traffic › Search lists each address as its own row, so its row for one address can be smaller.
+- **The filter.** Search Console's per-page figures are kept for every country and device together, so the Country, Source and Device filter is not applied to them; the section says so. With a country picked, "Its countries" shows that country alone.
 - Not connected yet? The section says so and links to Settings.
 
 ## Drill down: a page, its searches, and back
@@ -131,10 +134,11 @@ For each update of the page in the period (the page's own modified dates when Sk
 
 ## Likely automated searches
 
-A search is marked **Likely automated** over the last 90 days, by two rules, from Search Console's stored rows only:
+A search is marked **Likely automated** over the last 90 days, by three rules, from Search Console's stored rows only:
 
 | Rule | A search is marked when |
 |---|---|
+| **Written with search operators** | It uses one of Google's search operators (`site:`, `-site:`, `inurl:`, `allinurl:`, `intitle:`, `allintitle:`, `intext:`, `allintext:`, `inanchor:`, `filetype:`, `ext:`, `related:`, and `before:` or `after:` with a date, written with no space after the colon) or two quoted phrases joined by "or", whatever its figures. People looking for your site do not search like that: it is an SEO check, a brand-monitoring tool or a scraper. Its words alone decide, so it is marked on any day Skald holds and wherever it is listed, even in a page's searches. A long one is shortened in the tables; point at it for the whole text. |
 | **Shown in bursts, almost never clicked** | Its average position is 20 or better; its clicks are under half of what a deliberately low floor of people's click rate at that position expects (0.3% at positions 1 to 3, 0.15% to 6, 0.06% to 10, 0.015% to 20: well under the usual rates), with that floor expecting 5 clicks or more; and half or more of its showings came on its busiest tenth of the days (at least 3 days). |
 | **Long and never clicked** | It has 9 words or more, was shown 20 times or more, and was never clicked: the phrasing of an AI agent's or a tool's search. |
 

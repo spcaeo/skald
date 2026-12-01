@@ -44,8 +44,19 @@ export function drillTo(kind, key) {
 // ------------------------------------------------------------------ likely automated (SKALD-75)
 
 export const AUTO_LABEL = "Likely automated";
+const AUTO_TITLE = { long: "A long, machine-like search never clicked", operator: "Written with search operators (site:, inurl: …): an SEO check or a monitoring tool",
+  burst: "Shown in bursts, almost never clicked" };
 export function autoPill(why) {
-  return why ? pill("warn", AUTO_LABEL, { title: why === "long" ? "A long, machine-like search never clicked" : "Shown in bursts, almost never clicked" }) : null;
+  return why ? pill("warn", AUTO_LABEL, { title: AUTO_TITLE[why] || AUTO_TITLE.burst }) : null;
+}
+
+/* A search as a cell: a long one (an operator query can run to 300 characters) shortened,
+   its full text on hover and in the copy and CSV; the table search still reads it all (`find`). */
+export const QUERY_SHOWN = 90;
+export function queryText(q) {
+  const t = String(q ?? "");
+  if (t.length <= QUERY_SHOWN) return h("span", null, t);
+  return h("span", { class: "se-long", title: t }, `${t.slice(0, QUERY_SHOWN - 1).trimEnd()}…`);
 }
 
 /* Why a search is marked, in its own numbers: mark = [why, clicks, shown, position, expect, busy]. */
@@ -53,6 +64,7 @@ export function autoWhy(mark, rules = {}) {
   if (!mark) return "";
   const [why, clicks, shown, position, expect, busy] = mark;
   const days = rules.window || 90;
+  if (why === "operator") return "It is written with Google's search operators (such as site:, -site:, inurl:, intitle:, filetype:, or quoted phrases joined by \"or\"): an SEO check, a brand-monitoring tool or a scraper, not someone looking for the site. Marked whatever its figures.";
   if (why === "long") return `${n(rules.long_words || 9)} words or more, shown ${n(shown)} times in the last ${days} days and never clicked: the phrasing of an AI agent's or a tool's search, rare from people.`;
   const floor = (rules.floor || []).find(([edge]) => position <= edge)?.[1];
   return `Shown ${n(shown)} times in the last ${days} days at position ${pos(position)}${floor ? `, where even ${+(floor * 100).toFixed(3)}% of people would click (a low floor)` : ""}: about ${n(expect)} clicks expected, ${n(clicks)} came. ${Math.round((busy || 0) * 100)}% of its showings came on its busiest days, in bursts, as tools and agents search.`;
@@ -65,20 +77,30 @@ function figsWords(x) {
   return `${n(x.clicks)} click${x.clicks === 1 ? "" : "s"} · ${n(x.impressions)} shown · position ${pos(x.position)}`;
 }
 
+/* How much of the page its searches cover (SKALD-77): every stored search-page pair of the
+   period added up, against the page's own figures. */
+export function coverLine(got) {
+  const t = got.totals, named = got.queries_named || (got.named_clicks != null ? { clicks: got.named_clicks, impressions: null } : null);
+  if (!t || !named) return "";
+  const keeps = "Google does not name rare or personal searches, and Skald keeps each day's largest 500 search and page pairs.";
+  if (named.impressions == null) return t.clicks > named.clicks ? `Google names the search for ${n(named.clicks)} of its ${n(t.clicks)} clicks. ${keeps}` : "";
+  if (got.totals_partial) return `These searches add up to ${n(named.impressions)} impressions and ${n(named.clicks)} clicks; the page's own total is not known for every day, so no share is given. ${keeps}`;
+  const share = t.impressions ? ` (${Math.round((named.impressions / t.impressions) * 100)}%)` : "";
+  return `These searches add up to ${n(named.impressions)} of the page's ${n(t.impressions)} impressions${share} and ${n(named.clicks)} of its ${n(t.clicks)} clicks. ${keeps}`;
+}
+
 function searchesPart(got) {
   const auto = got.auto || {};
   const rows = (got.queries || []).map((q) => ({ ...q, auto: auto[q.query] || null }));
   if (!rows.length) return [h("h3", null, "Its searches"), h("p", { class: "empty" }, "No search named this page in these days: Google keeps each day's largest search and page pairs only.")];
   const t = table([
-    { key: "query", label: "Search", copy: "text", copyValue: (r) => r.query, fmt: (v, r) => h("span", { class: "se-q" }, h("span", null, v), autoPill(r.auto)) },
+    { key: "query", label: "Search", copy: "text", copyValue: (r) => r.query, csv: (r) => r.query, find: (r) => r.query, fmt: (v, r) => h("span", { class: "se-q" }, queryText(v), autoPill(r.auto)) },
     { key: "clicks", label: "Clicks", num: true }, { key: "impressions", label: "Impressions", num: true },
     { key: "ctr", label: "CTR", type: "num", fmt: pct }, { key: "position", label: "Position", type: "num", fmt: pos },
     { key: "auto", label: "Likely automated", hide: true, copy: false, filter: "enum", fmt: (v) => (v ? AUTO_LABEL : "No"), csv: (r) => (r.auto ? AUTO_LABEL : "") },
   ], { caption: "The page's searches", ns: "sedq", rows, sortKey: "clicks", limit: 10, file: "page-searches.csv",
     placeholder: "Search its searches", rowDrill: false, rowClass: () => "go", onRow: (r) => drillTo("query", r.query) });
-  const clicks = got.totals?.clicks;
-  const named = got.named_clicks ?? 0;
-  const line = `${plural(got.queries_count || rows.length, "search", "searches")} named this page${(got.queries_count || 0) > rows.length ? `; the ${n(rows.length)} with the most clicks are listed` : ""}. ${clicks != null && clicks > named ? `Google names the search for ${n(named)} of its ${n(clicks)} clicks: the rest it does not give (rare or personal searches), or they were below a day's top list.` : ""}`;
+  const line = `${plural(got.queries_count || rows.length, "search", "searches")} named this page${(got.queries_count || 0) > rows.length ? `; the ${n(rows.length)} with the most clicks are listed` : ""}. ${coverLine(got)}`;
   return [h("h3", null, "Its searches"), h("p", { class: "note" }, line.trim(), " Open one to see every page Google showed for it."), t];
 }
 

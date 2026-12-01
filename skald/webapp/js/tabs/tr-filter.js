@@ -17,6 +17,7 @@ import { shown } from "../labels.js";
 import { mark } from "../icons.js";
 import { country, countryName, flagEl } from "./readers.js";
 import { picksOf, narrow, OTHER } from "../narrow.js";
+import { pickList, fold } from "../pick-list.js";
 
 const ROWS = [["country", "Country", 6], ["source", "Source", 0], ["device", "Device", 0]];
 const HIDE = new Set([OTHER, "Unknown", ""]);   // a value nobody can pick: the rest, not recorded
@@ -28,38 +29,95 @@ function chip(dim, v, count, on) {
   const words = dim === "country" ? country(v) : shown(v);
   const icon = dim === "country" ? flagEl(v) : mark(dim, v);
   const b = h("button", { type: "button", class: "vq-c", "aria-pressed": String(on), "data-v": v, "data-f": `${dim}|${v}` },
-    icon, h("span", null, words), h("span", { class: "vq-n" }, count == null ? "…" : n(count)),
+    icon, h("span", null, words), h("span", { class: "vq-n" }, count === undefined ? "-" : count == null ? "…" : n(count)),
     on ? h("span", { class: "tf-x", "aria-hidden": "true" }, "✕") : null);
   const name = dim === "country" ? countryName(v) : words;
-  b.setAttribute("aria-label", `${name}${count == null ? "" : `: ${n(count)} visits`}${on ? ", picked: select to remove" : ""}`);
+  b.setAttribute("aria-label", `${name}${count === undefined ? ": not counted yet" : count == null ? "" : `: ${n(count)} visits`}${on ? ", picked: select to remove" : ""}`);
   if (dim === "country") b.title = countryName(v);
   b.addEventListener("click", () => pickTo(`${dim}|${v}`, { [dim]: on ? "" : v }));
   return b;
 }
 
+/* The countries behind "More countries" (SKALD-78): every country this site has seen (`seen`,
+   m.options.country) or that has visits in the period, less the chips already shown (`skip`).
+   With the period's counts known: the ones with visits first, most visits first, then the ones
+   with none, A to Z, apart. Counts not known (not split by the other filters, or still on their
+   way): one list, A to Z, no counts. */
+// A day keeps its top countries by name and folds the rest into "(all others)" (aggregate.py,
+// 25 a day): with a folded rest, a country not named may still have a visit or two, so the
+// second group is "not counted by name", never "no visits" (`folded`).
+export function moreCountries(seen, counts, skip = new Set()) {
+  const keep = (k) => k && !HIDE.has(k) && !skip.has(k) && country(k) !== "Not recorded";
+  const all = [...new Set([...(seen || []), ...Object.keys(counts || {})])].filter(keep);
+  const byName = (a, b) => countryName(a).localeCompare(countryName(b)) || a.localeCompare(b);
+  if (!counts) return { known: false, folded: false, visits: [], none: all.sort(byName) };
+  const visits = all.filter((k) => counts[k] > 0).sort((a, b) => counts[b] - counts[a] || byName(a, b));
+  return { known: true, folded: counts[OTHER] > 0, visits, none: all.filter((k) => !(counts[k] > 0)).sort(byName) };
+}
+
+/* Does a search find a country? 2: it starts the code (DE, DEU) or a word of the name
+   ("ger", "united k", "south ko"); 1: it is only inside the name ("erman"); 0: no.
+   q comes folded (pick-list.js fold). */
+export function countryFinds(code, q) {
+  if (!q) return 2;
+  const words = (x) => fold(x).replace(/[^a-z0-9]+/g, " ").trim();
+  const name = ` ${words(countryName(code))}`, w = words(q);
+  const c2 = String(code).toLowerCase(), c3 = fold(country(code));
+  if (c2 === q || c3.startsWith(q) || (w && name.includes(` ${w}`))) return 2;
+  return w && name.includes(w) ? 1 : 0;
+}
+
+/* The button's words: what the list holds, never the count of every country seen. */
+export function moreWords(more) {
+  if (!more.known) return "More countries";
+  return more.visits.length ? `More countries (${n(more.visits.length)} with visits)` : "More countries (none with visits)";
+}
+
+function option(k, count, folded = false) {
+  const name = countryName(k);
+  const zero = folded ? "not counted by name in this period" : "no visits in this period";
+  return {
+    value: k,
+    label: `${name}: ${count == null ? "visits not counted" : count ? `${n(count)} visit${count === 1 ? "" : "s"}` : zero}`,
+    body: [flagEl(k), h("span", { class: "pl-code" }, country(k)), h("span", { class: "pl-name" }, name),
+      count ? h("span", { class: "vq-n" }, n(count)) : null],
+  };
+}
+
 /* A row's chips: the values with visits (the top few countries), the picked one always; for
-   the countries, a "More countries" button that opens every other one as chips (`list`). */
-function chips(m, s, dim, counts, top, pending, list) {
+   the countries, a "More countries" button that opens the searchable list of every other one
+   (`menu`, pick-list.js). No figures for the period (SKALD-81): "-" and why, never 0. */
+function chips(m, s, dim, counts, top, pending, menu, why = "not counted yet for this period") {
   const picked = s[dim] || "";
+  // SKALD-81: no figures for the period (Yesterday before it closes, today's count withheld):
+  // no count, never 0, and why.
+  if (counts === undefined) {
+    return [...(picked ? [chip(dim, picked, undefined, true)] : []), h("span", { class: "tf-none" }, why)];
+  }
   let vals = ranked(counts || {}, (k) => !HIDE.has(k)).map(([k, v]) => [k, v]);
   if (top) vals = vals.slice(0, top);
   if (picked && !vals.some(([k]) => k === picked)) vals.push([picked, counts ? counts[picked] || 0 : null]);
   const out = vals.map(([k, v]) => chip(dim, k, pending ? null : v, k === picked));
   if (counts === null && !pending) out.push(h("span", { class: "tf-none" }, "not split by the other filters for this period"));
   else if (!vals.length) out.push(h("span", { class: "tf-none" }, "no visits in this period"));
-  // More countries than the top ones: every other country this site has seen, A to Z.
-  if (dim === "country" && top && list) {
-    const rest = (m.options?.country || []).filter((k) => !HIDE.has(k) && !vals.some(([x]) => x === k))
-      .sort((a, b) => countryName(a).localeCompare(countryName(b)));
-    list.replaceChildren(...rest.map((k) => chip(dim, k, pending ? null : counts?.[k] || 0, false)));
-    if (rest.length) {
-      const more = h("button", { type: "button", class: "vq-c tf-more", "aria-expanded": String(!list.hidden), "aria-controls": list.id, "data-f": "country|more" },
-        `More countries (${rest.length})`);
-      more.addEventListener("click", () => { list.hidden = !list.hidden; more.setAttribute("aria-expanded", String(!list.hidden)); });
-      out.push(more);
-    }
+  if (dim === "country" && top && menu) {
+    const more = moreCountries(m.options?.country, pending ? null : counts, new Set(vals.map(([k]) => k)));
+    const groups = more.known
+      ? [{ title: "With visits in this period", items: more.visits.map((k) => option(k, counts[k])) },
+        { title: more.folded ? "Not counted by name in this period (a few visits may be among the others)" : "No visits in this period",
+          muted: true, items: more.none.map((k) => option(k, 0, more.folded)) }]
+      : [{ title: pending ? "Every other country, A to Z (counting…)" : "Every other country, A to Z", items: more.none.map((k) => option(k, null)) }];
+    menu.update(groups, moreWords(more));
+    if (more.visits.length || more.none.length) out.push(menu.button);
   }
   return out;
+}
+
+/* Why a period has no figures, in a chip row's words. */
+function noneWords(m, r) {
+  if (r.kind === "today") return m.live?.day === m.today && m.live?.state === "withheld" ? "withheld for today so far: it did not add up" : "not counted yet today";
+  const states = new Set((r.days || []).map((d) => d.state));
+  return states.size === 1 && states.has("withheld") ? "withheld for this period: it did not add up" : "not counted yet for this period";
 }
 
 export function sharedBar(m, s) {
@@ -67,16 +125,23 @@ export function sharedBar(m, s) {
   const { r, t } = figures(m, s);
   const picks = picksOf(s);
   const rows = h("div", { class: "vq tf-rows" });
-  const list = h("div", { class: "vq-g tf-list", id: "tf-more-countries", role: "group", "aria-label": "Every other country" });
-  list.hidden = true;
+  const menu = pickList({ id: "tf-more-countries", key: "country|more", label: "Every other country: search by name or code",
+    find: countryFinds, pick: (v) => pickTo(`country|${v}`, { country: v }) });
   for (const [dim, title, top] of ROWS) {
     const label = h("span", { class: "vq-l" }, title);
     const row = h("div", { class: "vq-g", role: "group", "aria-label": title });
-    rows.append(row);
-    if (dim === "country") rows.append(list);
-    const fill = (counts, pending) => { row.replaceChildren(label, ...chips(m, s, dim, counts, top, pending, list)); focusBack(rows); };
+    // The country list's panel sits beside its row, not in it: a phone's row scrolls sideways
+    // and would cut it off.
+    rows.append(dim === "country" ? h("div", { class: "tf-crow" }, row, menu.panel) : row);
+    const fill = (counts, pending, why) => {
+      const had = globalThis.document?.activeElement === menu.button;   // a second fill moves the button: keep its focus
+      row.replaceChildren(label, ...chips(m, s, dim, counts, top, pending, dim === "country" ? menu : null, why));
+      if (had && dim === "country" && menu.button.isConnected) menu.button.focus({ preventScroll: true });
+      focusBack(rows);
+    };
     const others = picks.filter(([k]) => k !== dim);
-    const own = t?.by?.[dim] || {};
+    if (!t) { fill(undefined, false, noneWords(m, r)); continue; }
+    const own = t.by?.[dim] || {};
     if (!others.length) { fill(own, false); continue; }
     fill(own, true);
     // A filtered count not known (today's visits not yet today's count) is said, never 0.

@@ -2,6 +2,12 @@
 // its trend over the chosen range, what the visits behind it did, and the
 // recent requests behind it. Every value in here drills further.
 //
+// SKALD-81: Traffic's shared filter (country, source, device; narrow.js) holds in here too. The
+// headline is the row's own figure from the row's own source (drillhead.js); the crossed
+// period, the visits and the requests keep only the matching visits; a part that cannot be
+// split (history's per-day lists, Google's and Clarity's figures) says so. A period with no
+// counted day says the main view's "not counted yet", never 0.
+//
 // Three sources, each named where it is used, because they differ:
 //   * history: whole verified days, one breakdown at a time - so a trend
 //     exists for a single value, never for two crossed
@@ -27,6 +33,9 @@ import { readsSection, foldReads, foldWords } from "./tabs/ai-reads.js";
 import { pageSearch } from "./tabs/page-search.js";
 import { pageClarity } from "./tabs/page-clarity.js";
 import { rowFor, titleOf } from "./page-dates.js";
+import { headline, spanWords, picksHere } from "./drillhead.js";
+import { pickWords } from "./tabs/tr-narrowed.js";
+import { nothing } from "./tabs/common.js";
 
 const STATUS_CLASS = (code) => (code >= 500 ? "5xx" : code === 404 ? "404" : code >= 400 ? "4xx" : code >= 300 ? "3xx" : "2xx");
 const landing = (j) => j.landing || j.trail?.[0]?.path || j.trail?.[0]?.[0] || "";
@@ -174,13 +183,14 @@ export function sharedRule(items, bot = "") {
   return { head: null, row: bot ? kindOf : (r) => r };
 }
 
-function requestPart(m, s, chain, holder) {
+function requestPart(m, s, chain, holder, picks = []) {
   if (chain.some(([d]) => d === "city")) { holder.replaceChildren(h("p", { class: "empty" }, "The request log carries no city; the visits above do.")); return; }
   holder.replaceChildren(h("p", { class: "empty" }, "Loading the recent requests…"));
   if (Array.isArray(m.files) && !m.files.includes("requests")) { holder.replaceChildren(h("p", { class: "empty" }, "The recent request log is not written beside this page yet.")); return; }
   getJSON(`${base(s.view)}requests.json`, true).then((f) => {     // fresh: rewritten by every count (#53)
-    const rows = (f?.rows || []).filter((r) => chain.every(([d, v]) => requestHas(r, d, v)));
-    if (!rows.length) { holder.replaceChildren(h("p", { class: "empty" }, `No request in the last ${f?.window_hours || "few"} hours matches.`)); return; }
+    const rows = (f?.rows || []).filter((r) => [...chain, ...picks].every(([d, v]) => requestHas(r, d, v)));
+    const only = picks.length ? ` ${pickWords({ ...Object.fromEntries(picks) })}${picks.some(([k]) => k === "source") ? " (only people's requests carry a source, so bots and files are left out)" : ""}` : "";
+    if (!rows.length) { holder.replaceChildren(h("p", { class: "empty" }, `No request${only} in the last ${f?.window_hours || "few"} hours matches.`)); return; }
     const by = {};
     for (const r of rows) by[r.group] = (by[r.group] || 0) + 1;
     const parts = [...GROUPS, ["excluded", "Other hosts"]].map(([g, name]) => ({ g, name, value: by[g] || 0, color: color(g) })).filter((x) => x.value);
@@ -193,7 +203,7 @@ function requestPart(m, s, chain, holder) {
     const shown = foldReads(rows.map((x) => ({ ...x, role: x.ai_role, of: x.ai_of })), (x) => x.agent).slice(0, 12);
     const same = sharedRule(shown, (chain.find(([d]) => d === "bot") || [])[1] || "");
     holder.replaceChildren(
-      h("p", { class: "sub" }, `${n(rows.length)} of the ${n(f.rows.length)} requests kept from ${tzTime(f.from, { label: false })} to ${tzTime(f.until)}.`),
+      h("p", { class: "sub" }, `${n(rows.length)} of the ${n(f.rows.length)} requests kept from ${tzTime(f.from, { label: false })} to ${tzTime(f.until)}${only ? `, only those${only}` : ""}.`),
       band(parts, rows.length, false),
       h("ul", { class: "legend", style: { marginTop: "8px" } }, parts.map((x) => h("li", null, h("span", { class: "sw", style: { background: x.color } }), `${x.name} ${n(x.value)}`))),
       h("div", { class: "cols three", style: { marginTop: "14px" } }, lists.map(([d, title, get]) => { const r = count(get); return r.length ? panel(title, null, blist(r, { drill: d, from: "drill", limit: 6, color: "var(--g-bots)" })) : null; })),
@@ -213,14 +223,14 @@ function requestPart(m, s, chain, holder) {
    those five gets its trend and lists over the whole period from here. */
 const CUBE = ["country", "landing", "source", "assistant", "device"];
 const CUBE_NAMES = { country: "Countries", landing: "Where they landed", source: "Sources", assistant: "AI assistants that sent them", device: "Devices" };
-function cubePart(m, s, chain, r, holder) {
-  if (!chain.every(([d]) => CUBE.includes(d))) return false;
+function cubePart(m, s, chain, r, holder, picks = [], figure = null) {
+  if (![...chain, ...picks].every(([d]) => CUBE.includes(d))) return false;
   if (Array.isArray(m.files) && !m.files.includes("cube")) return false;
   holder.replaceChildren(h("p", { class: "empty" }, "Loading the period's visits…"));
   getJSON(`${base(s.view)}cube.json`, true).then((f) => {         // fresh: today's part changes (#53)
     if (!f || !Array.isArray(f.dims)) { holder.replaceChildren(h("p", { class: "empty" }, "The period's crossed figures are not written beside this page yet.")); return; }
     const at = Object.fromEntries(f.dims.map((d, i) => [d, i]));
-    const match = (row) => chain.every(([d, v]) => row[at[d]] === v);
+    const match = (row) => [...chain, ...picks].every(([d, v]) => row[at[d]] === v);
     const byDay = new Map((f.days || []).map((d) => [d.day, d]));
     const days = r.kind === "today" ? (f.today?.rows ? [{ ...f.today, day: m.today, state: "ok" }] : [])
       : chartDays(r).map((d) => { const e = byDay.get(d.day); return e && e.state === "ok" && e.rows ? e : { day: d.day, state: d.state === "before" ? "before" : "missing" }; });
@@ -235,16 +245,27 @@ function cubePart(m, s, chain, r, holder) {
       total += v;
       for (const dim of CUBE) { const k = row[at[dim]]; if (k) lists[dim][k] = (lists[dim][k] || 0) + v; }
     }
-    const has = new Set(chain.map(([d]) => d));
+    const has = new Set([...chain, ...picks].map(([d]) => d));
     const per = days.map((d) => (d.rows ? { ...d, v: d.rows.filter((row) => row[0] !== "(all others)" && match(row)).reduce((a, row) => a + (row[at.visits] || 0), 0) } : d));
+    // The headline is the row's own figure; the cube keeps each day's combinations to a cap and
+    // folds the rest, so the two can differ by a few visits: said, never hidden.
+    const differ = h("p", { class: "note dd-differ", hidden: true });
+    figure?.then((f) => {
+      if (f?.state !== "ok" || f.value === total || f.unit?.[1] !== "visitors") return;
+      const lacks = r.kind !== "today" && counted.length < days.length
+        ? `the crossed figures cover ${n(counted.length)} of the period's ${n(days.length)} days (the cube keeps 90), and they `
+        : "the crossed figures ";
+      differ.textContent = `The crossed figures count ${n(total)} here and the headline ${n(f.value)}: the headline is the period's own list; ${lacks}keep each day's combinations to a cap and fold the rest, so the two can differ.`;
+      differ.hidden = false;
+    }).catch(() => {});
     holder.replaceChildren(...[
       h("div", { class: "dd-kpis" }, h("div", null, h("b", null, n(total)), h("span", null, r.kind === "today" ? "visits today so far" : `visits over ${counted.length} whole day${counted.length === 1 ? "" : "s"}`)),
         folded ? h("div", null, h("b", null, n(folded)), h("span", null, "more could not be sliced (a busy day's long tail)")) : null),
-      chain.length > 1 && per.length > 1 ? h("div", { class: "sheet" }, lines(per, [{ name: "Visits", color: color("people"), get: (d) => d.v ?? null, area: true }], { label: "Visits per day", H: 150, width: chartWidth() })) : null,
+      (chain.length > 1 || picks.length) && per.length > 1 ? h("div", { class: "sheet" }, lines(per, [{ name: "Visits", color: color("people"), get: (d) => d.v ?? null, area: true }], { label: "Visits per day", H: 150, width: chartWidth() })) : null,
       h("div", { class: "cols three", style: { marginTop: "12px" } }, CUBE.filter((d) => !has.has(d)).map((d) => {
         const rows = ranked(lists[d]);
         return rows.length ? panel(CUBE_NAMES[d], null, blist(rows, { drill: d, from: "drill", limit: 6, color: d === "landing" ? "var(--views)" : "var(--g-people)" })) : null;
-      }))].filter(Boolean));
+      })), differ].filter(Boolean));
   }).catch((e) => holder.replaceChildren(h("p", { class: "empty" }, `The period's crossed figures could not be loaded: ${e.message || e}.`)));
   return true;
 }
@@ -305,23 +326,36 @@ export function drillView(m, s) {
   const own = s.tab === "ai/crawl";
   const r = own ? rangeOf(m, { ...s, range: s.cw === "7" ? "7d" : "30d" }) : rangeOf(m, s);
   const body = document.createDocumentFragment();
+  // The filter holds only on the four tabs that share it (not a page's story, not Crawl health).
+  const picks = own ? [] : picksHere(s);
+  const only = picks.length ? pickWords(s) : "";
+  const notCounted = () => nothing(m, r, "figures");
+  // ---- the headline: the row's own figure (drillhead.js)
+  const head = chain.length === 1 && !own ? headline(m, s, dim, value, notCounted, picks) : null;
+  if (head) body.append(head);
   const back = h("button", { type: "button", class: "btn", html: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5L5.5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>' }, "Back");
   back.addEventListener("click", () => (history.state?.drill > 1 ? history.back() : chain.length > 1 ? S.set({ dd: encode(chain.slice(0, -1)) }) : closeDrill()));
   // ---- trend, from history (one step only)
   const ser = chain.length === 1 ? series(dim, value) : null;
-  if (ser && r.kind === "history") {
+  if (ser && r.kind === "history" && !chartDays(r).some((d) => d.state === "ok")) {
+    // No counted day: the main view's words (in the headline when there is one), never 0.
+    if (!head) body.append(notCounted());
+  } else if (ser && r.kind === "history") {
     const days = chartDays(r);
     // An optional series no day of the range has (a crawler's reads) is left out.
     for (let i = ser.length - 1; i >= 0; i -= 1) {
       if (ser[i].optional && !days.some((d) => d.state === "ok" && d.ai_reads?.by_name?.[value])) ser.splice(i, 1);
     }
     const totals = ser.map((x) => days.reduce((a, d) => a + (d.state === "ok" ? x.get(d) || 0 : 0), 0));
-    body.append(h("section", { class: "s" }, h("h3", null, `Per day, ${short(r.first)} to ${short(r.last)}`),
-      h("div", { class: "dd-kpis" }, ser.map((x, i) => h("div", null, h("b", null, n(totals[i])), h("span", null, x.name)))),
+    const ok = days.filter((d) => d.state === "ok").length;
+    const over = ok < days.length ? `, over ${n(ok)} of ${n(days.length)} days` : "";
+    body.append(h("section", { class: "s" }, h("h3", null, `Per day, ${spanWords(r)}`),
+      picks.length ? h("p", { class: "note dd-all" }, "Every visitor, whatever the filter: history keeps each breakdown on its own, so this part can't be split by country, source or device. The headline above and the period below are.") : null,
+      h("div", { class: "dd-kpis" }, ser.map((x, i) => h("div", null, h("b", null, n(totals[i])), h("span", null, `${x.name}${over}`)))),
       h("div", { class: "sheet" }, lines(days, ser, { label: `${DIMS[dim].name} ${value} per day`, H: 170, width: chartWidth() })),
-      h("p", { class: "note" }, "From whole, verified days. Each day keeps its longest lists in full and folds the tail, so a rare value can read 0 on a day it was in the tail.")));
+      h("p", { class: "note" }, "From whole, verified days. Each day keeps its longest lists in full and folds the tail, so a rare value can read 0 on a day it was in the tail: a trend, not the total.")));
     if (own) body.prepend(ownWindow(m, r, ser, totals));
-  } else if (ser && r.kind === "today" && m.live?.state === "ok") {
+  } else if (ser && r.kind === "today" && m.live?.state === "ok" && !head) {
     const t = m.live.figures;
     for (let i = ser.length - 1; i >= 0; i -= 1) if (ser[i].optional && !t.ai_reads?.by_name?.[value]) ser.splice(i, 1);
     body.append(h("div", { class: "dd-kpis" }, ser.map((x) => h("div", null, h("b", null, n(x.get(t))), h("span", null, `${x.name}, today so far`)))));
@@ -329,7 +363,11 @@ export function drillView(m, s) {
 
   // ---- a page's Google Search figures, dates and updates (SKALD-64; tabs/page-search.js)
   if ((dim === "path" || dim === "landing") && chain.length === 1) {
-    const gs = pageSearch(m, value, { days: r.kind === "history" ? r.length : 28, width: chartWidth() });
+    // SKALD-81: Clarity's figures are each page's for every visitor; Google's part says so itself.
+    if (picks.length) body.append(h("p", { class: "note dd-all" }, "Microsoft Clarity below gives each page's own figures for every visitor: they can't be split by the filter."));
+    // SKALD-77: Google's figures follow the period bar (its length and last day; today is one day).
+    const gs = pageSearch(m, value, { days: r.length || 1, to: r.last || m.today, width: chartWidth(),
+      filter: picks.length ? Object.fromEntries(picks) : null });
     if (gs) body.append(gs);
     // Microsoft Clarity's own figures and heatmap links (SKALD-71; tabs/page-clarity.js)
     const cl = pageClarity(m, value);
@@ -347,9 +385,9 @@ export function drillView(m, s) {
 
   // ---- the whole period, crossed, from the daily cube
   const cube = h("div");
-  const cubeSec = h("section", { class: "s" }, h("h3", null, `Over the period: ${r.kind === "today" ? "today so far" : `${short(r.first)} to ${short(r.last)}`}`),
-    h("p", { class: "sub" }, `Visits by country, landing page, source, assistant and device, crossed, ${r.kind === "today" ? "today so far" : "from the whole days of the period"}.`), cube);
-  if (cubePart(m, s, chain, r, cube)) body.append(cubeSec);
+  const cubeSec = h("section", { class: "s" }, h("h3", null, `Over the period: ${spanWords(r)}`),
+    h("p", { class: "sub" }, `Visits by country, landing page, source, assistant and device, crossed, ${r.kind === "today" ? "today so far" : "from the whole days of the period"}${only ? `: only the visits ${only}` : ""}.`), cube);
+  if (cubePart(m, s, chain, r, cube, picks, head?.figure)) body.append(cubeSec);
   else if (chain.length > 1) body.append(h("p", { class: "note" }, "History keeps most breakdowns on their own, so this trail is shown from the recent visits below."));
 
   // ---- visits (anonymous journeys), which can be crossed
@@ -361,12 +399,12 @@ export function drillView(m, s) {
     // The period's visits only (2.13): Today is today's; a longer period reaches back as far
     // as visits are kept, and says so when the period is longer than that.
     const span = visitSpan(m, r);
-    const js = (m.journeys || []).filter((j) => span.has(j) && chain.every(([d, v]) => visitHas(j, d, v))).sort(latestFirst);
+    const js = (m.journeys || []).filter((j) => span.has(j) && [...chain, ...picks].every(([d, v]) => visitHas(j, d, v))).sort(latestFirst);
     const asOf = asOfWords(m, r);
-    if (!js.length) vs.append(h("p", { class: "empty" }, `No visit ${span.words}${asOf} matches.`));
+    if (!js.length) vs.append(h("p", { class: "empty" }, `No visit ${only ? `${only} ` : ""}${span.words}${asOf} matches.`));
     else {
       const secs = js.map((j) => j.seconds).filter((x) => x != null).sort((a, b) => a - b);
-      vs.append(h("p", { class: "sub" }, `${n(js.length)} visit${js.length === 1 ? "" : "s"} ${span.words}${asOf} (anonymous; kept ${m.journey_days || 7} days, then deleted${span.longer ? ", so the period above reaches past them" : ""}).`),
+      vs.append(h("p", { class: "sub" }, `${n(js.length)} visit${js.length === 1 ? "" : "s"}${only ? ` ${only}` : ""} ${span.words}${asOf} (anonymous; kept ${m.journey_days || 7} days, then deleted${span.longer ? ", so the period above reaches past them" : ""}).`),
         h("div", { class: "dd-kpis" },
           h("div", null, h("b", null, n(js.length)), h("span", null, "visits")),
           h("div", null, h("b", null, (js.reduce((a, j) => a + (j.pages || 0), 0) / js.length).toFixed(1)), h("span", null, "pages per visit")),
@@ -383,7 +421,7 @@ export function drillView(m, s) {
   // ---- requests, the last few hours of the raw log
   const rq = h("div");
   body.append(h("section", { class: "s" }, h("h3", null, "Recent requests behind it"), rq));
-  requestPart(m, s, chain, rq);
+  requestPart(m, s, chain, rq, picks);
   // A page's title (SKALD-70), when the page index knows it: under the path, in the subtitle.
   const pageTitle = (dim === "path" || dim === "landing") && chain.length === 1 ? rowFor(m, value)?.title || titleOf(value) : null;
   const d = openDrawer({

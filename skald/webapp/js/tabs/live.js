@@ -19,7 +19,7 @@ import { tiles, others, top, info } from "./tiles.js";
 import { leadsOver } from "./overview.js";
 import { aiFeed } from "./aifeed.js";
 import { time as tzTime, hourLabels, label as tzLabel, when } from "../tz.js";
-import { convFile, convDay, dayLeads, oneAction, STAGE, toolName, LEAD_WORDS } from "./leadfigs.js";
+import { convFile, convDay, dayLeads, oneAction, STAGE, toolName, LEAD_WORDS, noLeadsYet } from "./leadfigs.js";
 import { withUrl } from "../urlactions.js";
 
 const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0"));
@@ -144,7 +144,7 @@ export default function live(m, s) {
   const entry = conv ? convDay(conv, m.today) : null;
   const today = conv ? dayLeads(conv, entry) : null;
   const leads = conv ? today?.leads ?? null : leadsOver(m, [m.today]);
-  const leadLine = !conv || today ? null : entry?.state === "withheld" ? "withheld: the second count disagrees" : "not recorded";
+  const leadLine = !conv || today ? null : entry?.state === "withheld" ? "withheld: the second count disagrees" : noLeadsYet(conv) ? "no lead has reached Skald yet" : "not recorded";
   out.push(tiles([
     { label: "Visitors", value: t.readers ?? null, info: `Visits that read at least one page today, counted only when the browser loaded the page's scripts and styles, so automated programs are left out; ${n(t.visits)} browser sessions in all, including ones that loaded no page.`,
       line: thisHour != null ? `+${n(thisHour)} this hour` : null },

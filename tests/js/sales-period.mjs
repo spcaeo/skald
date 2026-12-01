@@ -14,6 +14,8 @@ import { readFileSync } from "node:fs";
 import { install } from "./dom-lite.mjs";
 
 install();
+// The clock on the fixture's today, 22 Oct: past it, its files' day is over (SKALD-80, day-over.js).
+Date.now = () => Date.parse("2026-10-22T12:00:00Z");
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, addListener() {} });
 const JS = new URL("../../skald/webapp/js/", import.meta.url);
 const S = await import(new URL("state.js", JS));

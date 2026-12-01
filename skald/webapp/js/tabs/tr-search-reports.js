@@ -17,7 +17,7 @@ import { table } from "../table.js";
 import { help } from "../ui/help.js";
 import { pill } from "../ui/pill.js";
 import { subView } from "../tablestate.js";
-import { autoPill } from "./tr-search-drill.js";
+import { autoPill, queryText } from "./tr-search-drill.js";
 
 export const KEPT = { rule: subView("seopr"), side: subView("senl"), kind: subView("sepk"), all: subView("seall") };
 const COLOR = "var(--g-search_engines)";
@@ -267,7 +267,7 @@ export function opportunities(period, { open, label }) {
       (k) => { KEPT.rule.set(k, "all"); KEPT.all.set(""); paint(); });
     const t = table([
       // The rule's pill under the query (the switch above picks a rule); the copy is the query alone.
-      { key: "query", label: "Query", copy: "text", copyValue: (x) => x.query, fmt: (v, x) => h("span", { class: "se-q" }, h("span", null, v), pill(RULE_KIND[x.rule], RULE_WORDS[x.rule]), autoPill(x.auto)) },
+      { key: "query", label: "Query", copy: "text", copyValue: (x) => x.query, csv: (x) => x.query, find: (x) => x.query, fmt: (v, x) => h("span", { class: "se-q" }, queryText(v), pill(RULE_KIND[x.rule], RULE_WORDS[x.rule]), autoPill(x.auto)) },
       { key: "rule", label: "Rule", hide: true, copy: false, filter: "enum", fmt: (v) => RULE_WORDS[v] },
       { key: "path", label: "Page", path: true, href: (x) => x.page, fmt: (v) => v ?? h("span", { class: "muted" }, "Not known"), csv: (x) => x.page || "" },
       { key: "impressions", label: "Impressions", num: true, fmt: (v, x) => hit(x, "impressions", n(v)) },

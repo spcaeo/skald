@@ -187,9 +187,23 @@ def engine_part(p, site: str, engine: str, source: str | None, folder) -> dict:
             "summary": summary, "days": [], "periods": {}}
     if not summary["days"]:
         return part
+    # SKALD-80: kept between live runs while the stored days are the same (part_cache.py).
+    from . import part_cache
+    live_dir = getattr(p, "live_dir", None)
+    made = part_cache.key(p.history.db, site, engine) if live_dir is not None else None
+    kept = part_cache.load(live_dir, engine, made)
+    if kept is None:
+        kept = _worked_out(p.history.db, site, engine, summary)
+        part_cache.save(live_dir, engine, made, kept)
+    part.update(kept)
+    return part
+
+
+def _worked_out(db, site: str, engine: str, summary: dict) -> dict:
+    """The engine's days, periods and (Google) automated marks."""
+    part: dict = {"days": [], "periods": {}}
     first = date.fromisoformat(summary["last"]) - timedelta(days=max(PERIODS) - 1)
-    stored, finals = sd.read(p.history.db, site, engine, first,
-                             date.fromisoformat(summary["last"]))
+    stored, finals = sd.read(db, site, engine, first, date.fromisoformat(summary["last"]))
     for d in sorted(stored):
         t = (stored[d].get("total") or {}).get("total")
         if t:

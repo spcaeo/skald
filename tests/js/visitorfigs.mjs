@@ -121,4 +121,14 @@ if (appFile) {
   const live = app.live?.figures;
   if (live?.returning) assert.equal(newReturning([{ day: app.today, state: "ok", ...live }]).state, "ok", "today's live figures add up");
 }
+// SKALD-86: the typical visit's words: "1 page in under 1 s", never "over under 1 s".
+{
+  const { install } = await import("./dom-lite.mjs");
+  install();
+  const { typicalVisit } = await import(new URL("tabs/vis-cards.js", JS));
+  assert.equal(typicalVisit({ medianPages: 1, medianSeconds: 0 }), "1 page in under 1 s");
+  assert.equal(typicalVisit({ medianPages: 1, medianSeconds: 0.4 }), "1 page in under 1 s");
+  assert.equal(typicalVisit({ medianPages: 3, medianSeconds: 75 }), "3 pages over 1 min 15 s");
+  assert.equal(typicalVisit(e), "1 page in under 1 s", "the card's own figures");
+}
 console.log("visitorfigs: all passed");

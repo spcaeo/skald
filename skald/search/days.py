@@ -24,7 +24,9 @@ A blob (`fold`):
                 table by page and the rest by property, so the page kind has
                 its own total)
   rows          [[key, clicks, impressions, position], ...]: the TOP[kind]
-                largest by clicks, then impressions, then key
+                largest by clicks, then impressions, then key (page: every
+                page Google gives, up to 25,000 a day, from SKALD-77;
+                days stored before keep their top 300)
   others        {"rows", "clicks", "impressions", "position"}: every row past
                 the top, summed ("(all others)"); position is their
                 impression-weighted mean
@@ -52,7 +54,13 @@ from datetime import date, datetime, timezone
 ENGINES = ("google", "bing")
 KINDS = ("total", "query", "page", "country", "device", "appearance", "query_page",
          "page_country")
-TOP = {"query": 500, "page": 300, "country": 250, "device": 10, "appearance": 100,
+# SKALD-77: every page Google gives is kept (it was the top 300 a day): a small page
+# fell below the cut on most days and its drawer chart was mostly gaps. Measured on the
+# 26 Nov 2026 production copy (about 90 bytes a row): nothing more for a site under 300
+# pages, up to about 90 KB a day for one with 1,300; about 7 MB a month over 14 sites.
+# query_page and page_country
+# keep their caps (every pair would be about 1.2 GB over 16 months).
+TOP = {"query": 500, "page": 25_000, "country": 250, "device": 10, "appearance": 100,
        "query_page": 500, "page_country": 1000}
 QP_SEP = "\t"                          # query_page's key: query, a tab, the page address
 OTHER = "(all others)"

@@ -139,8 +139,13 @@ The cost: about 5% on the 1x history file, 2% at 10x.
 - **History stays in rollback-journal mode.** WAL would let the helper read during the daily
   collect, but a read-only connection (`History.reader`, the helper's user) to a WAL file
   needs write access to the `-shm` file or the folder. Not worth that risk.
-- **busy_timeout**: the history uses Python's default 5 s; accounts and conversions set
-  10 s and run in WAL (unchanged).
+- **busy_timeout**: the history waits 5 s (Python's default) in the dashboard helper, live
+  and the mails, and **30 s in the jobs that store a day** (`run-daily`, `close-day`,
+  `collect`, `backfill`; `skald/db_wait.py`, SKALD-76). On 30 Nov 2026 the history
+  had grown to 1.4 GB and three sites' morning run gave up on "database is locked" after
+  5 s; a batch job can wait, a page cannot. A prune that still finds the file locked is
+  skipped with one line and the collect goes on; the next run prunes (`prune.py`).
+  Accounts and conversions set 10 s and run in WAL (unchanged).
 - **synchronous** left at the default (FULL). NORMAL is only safe in WAL, and accounts
   (sessions, the audit log) and conversions are written rarely.
 - **mmap_size and cache_size** were tried on the history (256 MB and 64 MB): `dashboard` at
@@ -206,6 +211,49 @@ What a cold load still waits for: the code and styles (about 0.9 MB compressed, 
 app.json, then the core files, then the helper's `me` and, in Live mode, its realtime
 answer. A bundle of the code, or app.json asked for from the page itself, are the next
 steps if a first load must be faster still.
+
+## The live round on the live install (SKALD-80, 1 Dec 2026)
+
+The scheduler starts `live` every 2 minutes; it runs every site in turn. On the live install a
+round of 23 sites took 8 minutes on 28 Nov, 10 on 30 Nov and 12 on 1 Dec, slower each day.
+
+**How it was measured.** A copy of the live history, accounts and conversions files (26 Nov),
+with synthetic logs for "today so far" at each site's real size (from 700 to 123,000 requests
+a day, written up to noon by `tools/bench_data.day_lines`), outbound fetches refused, on an
+Apple M3 Max. Each site's run now writes one line to `live.log` (`live_steps.py`):
+
+    live time example.com: 11.3 s; snapshot 4.6, save 0.2, after 0.0, redraw 6.4 (todos 0.9, insights 0.5, search 0.5)
+
+**What was slow.** `audit_conversions_page.recount`, the second count of the conversions page
+(run inside every redraw of conversions.json), joined every finished lead with every visit's form
+times by a CTE. Since SQLite 3.35 a CTE named once is run inside the join, once per lead: on the
+site with the most visits, 391 leads over 29,000 visits, that was 45 s every run, and it grew
+with every day's visits. With `MATERIALIZED` it is worked out once: 0.03 s, the same counts.
+
+| a full round, 23 sites | seconds |
+|------------------------|---------|
+| the code before (2.61.0) | 157-160 |
+| form times worked out once | 81 |
+| and search.json's part kept | 52-59 |
+
+The live server is about four times slower than this laptop (about 160 s here, about 12 minutes
+there). Both codes drew the same 1,098 data files with the same figures (run times and the
+measured live interval aside), and `audit --live` matched on all 23 sites.
+
+**Where the rest goes** (profiled round, 143 s with the profiler's overhead):
+
+- the redraw, 100 s: the data files 67 s (search.json 21 s, todos 11 s, lost pages 4.6 s,
+  insights 4.2 s), the CSV exports 13.5 s (history only, the same all day), the web app's
+  files 5 s;
+- the snapshot, 37 s: today's log read once for the figures (31 s) and yesterday's log again to
+  the same time of day for "vs yesterday at this hour" (by_now.py). These synthetic logs have
+  no yesterday, so on the live server that second read costs about as much as the first.
+
+search.json's Search Console part is now kept between runs while its stored days are the same
+(search/part_cache.py). Not done here, each a choice for the owner: running sites in parallel
+(the CPUs are shared with the daily run and the history file's writers, SKALD-76), counting
+"yesterday at this hour" less often than every run, and keeping the CSV exports and the other
+files made only from history until history changes.
 
 ## Left for later
 

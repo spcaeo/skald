@@ -33,7 +33,7 @@ def _said(f: dict) -> str:
       "the tool's own last 28 days and the 28 days before; its top landing pages, sources, "
       "channels, devices, countries and events, key events first; Vercel Web Analytics: "
       "visitors, page views, top pages, referrers, countries; Calendly: bookings, upcoming, "
-      "canceled, no-shows; Resend: contacts, segments, email delivery states; Microsoft "
+      "canceled, canceled in the last 7 days, no-shows; Resend: contacts, segments, email delivery states; Microsoft "
       "Clarity: its own sessions, users, pages per session and click signals for the last 24 "
       "hours, by page, device and channel), and Search "
       "Console's and Bing's sync state (their figures: search_performance). Each tool with its "

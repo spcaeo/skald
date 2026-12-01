@@ -109,7 +109,8 @@ class Context:
         self.waiting = False
 
     def history(self) -> History:
-        return History(self.db_path)
+        from .db_wait import seconds       # the day's batch jobs wait longer (SKALD-76)
+        return History(self.db_path, timeout=seconds(getattr(self.args, "command", None)))
 
     def analyse(self, day: date, logs: list[str] | None = None) -> tuple[Totals, dict]:
         """The day for the whole site, and for each configured view."""
@@ -426,6 +427,8 @@ def cmd_live(ctx: Context) -> int:
     from .privacy import forgotten
     from .rendering import asset_prefixes
     from .window import day_window
+    from .live_steps import Steps, after_live
+    steps = Steps()                     # SKALD-80: one "live time" line per site
     hours, cap = requests_feed.settings(ctx.config)
     utc_now = ctx.now.astimezone(timezone.utc)
     # On a whole second: the feed's "from" is written to the second, and the
@@ -441,13 +444,14 @@ def cmd_live(ctx: Context) -> int:
     # Each plain log's size now: every reader of this run, and the audit
     # after it, reads that far and no further (lines keep arriving).
     from .log_moved import plain_state
-    upto, ids = plain_state(ctx.config)
-    requests_feed.before_midnight(ctx.config, feed, midnight, utc_now, upto)
-    path = live.path_for(ctx.live_dir, ctx.site)
-    snap = live.build(ctx.config, ctx.site, ctx.tz, ctx.now, ctx.views, ctx.db_path, feed,
-                      upto, ids, snap_path=path)
+    with steps.step("snapshot"):
+        upto, ids = plain_state(ctx.config)
+        requests_feed.before_midnight(ctx.config, feed, midnight, utc_now, upto)
+        path = live.path_for(ctx.live_dir, ctx.site)
+        snap = live.build(ctx.config, ctx.site, ctx.tz, ctx.now, ctx.views, ctx.db_path, feed,
+                          upto, ids, snap_path=path)
     snap["every_s"] = round(runs.every_s(runs.load(ctx.live_dir), "live"))  # "next" (#54)
-    with live.writing(path, snap) as newest:
+    with steps.step("save"), live.writing(path, snap) as newest:
         if newest:
             live.save(path, snap)
             requests_feed.save(requests_feed.path_for(ctx.live_dir, ctx.site), feed.result(
@@ -458,6 +462,7 @@ def cmd_live(ctx: Context) -> int:
         # count: keep it, and leave its alerts and page as they are (#50).
         ctx.out(f"live {snap['day']}: a newer count is already saved; kept it")
         runs.record(ctx.live_dir, "live", 0)
+        ctx.out(steps.line(ctx.site))
         return 0
     if snap["state"] == "ok":
         ctx.out(f"live {snap['day']} to {snap['generated_at']}: "
@@ -471,56 +476,24 @@ def cmd_live(ctx: Context) -> int:
         ctx.err(f"live {snap['day']}: WITHHELD, figures do not reconcile")
         for p in snap["problems"]:
             ctx.err(f"  - {p}")
-    _after_live(ctx, snap, feed)
+    with steps.step("after"):
+        after_live(ctx, snap, feed, steps)
     code = 1 if snap["state"] == "withheld" else 0
     # Recorded before the redraw, so the page it draws shows this run.
     runs.record(ctx.live_dir, "live", code)
     if _path(ctx.config, ctx.config_path, "dashboard", "out", None) or \
             getattr(ctx.args, "out", None):
-        drawn = cmd_dashboard(ctx)
+        from .live_steps import files_timed
+        with steps.step("redraw"), files_timed() as files:
+            drawn = cmd_dashboard(ctx)
+        steps.parts["redraw"] = files
+        ctx.out(steps.line(ctx.site))
         if drawn:
             runs.record(ctx.live_dir, "live", drawn)
             return drawn
+        return code
+    ctx.out(steps.line(ctx.site))
     return code
-
-
-def _after_live(ctx: Context, snap: dict, feed) -> None:
-    """The cheap checks that ride on every live run: markers (config and
-    website version) and alerts. A failure here never fails the live run."""
-    from . import markers
-    try:
-        markers.note_config(ctx.config_path, ctx.live_dir)
-        markers.refresh_version(ctx.config, ctx.live_dir)
-    except Exception as why:            # noqa: BLE001 - bookkeeping only
-        ctx.err(f"markers: {why}")
-    try:
-        from . import robots            # the site's robots.txt, at most hourly
-        robots.refresh(ctx.config, ctx.live_dir)
-    except Exception as why:            # noqa: BLE001
-        ctx.err(f"robots: {why}")
-    try:
-        from . import page_dates, sitemap   # the site's sitemaps, at most hourly
-        sitemap.refresh(ctx.config, ctx.live_dir)
-        page_dates.live_step(ctx)           # SKALD-64: pages' own dates; never raises
-    except Exception as why:            # noqa: BLE001
-        ctx.err(f"sitemap: {why}")
-    _favicons(ctx, snap, limit=10)
-    from .conversions import jobs       # leads into conversions, outgoing webhooks
-    jobs.live(ctx)
-    from . import setup_live            # 2.43: a set-up's invites once data came; never fails
-    setup_live.run(ctx)
-    if ctx.waiting:                     # no line yet: nothing to alert on
-        return
-    try:
-        from . import alerts
-        with live.site_lock(ctx.live_dir, ctx.site, "alerts"):   # one check at a time (#50)
-            code = alerts.run(ctx, snap, feed.signals())
-        runs.record(ctx.live_dir, "alerts", code)
-    except ImportError:
-        pass
-    except Exception as why:            # noqa: BLE001
-        ctx.err(f"alerts: {type(why).__name__}: {why}")
-        runs.record(ctx.live_dir, "alerts", 1)
 
 
 def _favicons(ctx: Context, snap: dict | None, limit: int, days: int = 0) -> None:
@@ -783,9 +756,11 @@ def daily_steps(ctx: Context) -> list[tuple[str, Callable[[], int]]]:
     from . import mail_marketing        # mail.marketing, off by default (2.43)
     if mail_marketing.due(ctx):
         steps.append(("marketing mail", lambda: mail_marketing.run(ctx, ctx.args.dry_run)))
-    if setting(ctx.config, "pagespeed", "enabled", None) in (True, "true") or (
-            setting(ctx.config, "pagespeed", "enabled", None) is None and not ctx.args.dry_run
-            and setting(ctx.config, "pagespeed", "base_url")):
+    # The same rule shows the job "off" on Data quality (runs.pagespeed_on, SKALD-79); a dry
+    # run tests only when pagespeed.enabled says so.
+    if runs.pagespeed_on(ctx.config) and (
+            setting(ctx.config, "pagespeed", "enabled", None) in (True, "true")
+            or not ctx.args.dry_run):
         # Google's measure of the top landing pages; always returns 0.
         from . import pagespeed
         steps.append(("pagespeed", lambda: pagespeed.run(ctx)))

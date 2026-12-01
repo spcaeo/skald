@@ -156,7 +156,7 @@ class OneAtATime(unittest.TestCase):
     def test_the_draw_and_the_alerts_use_the_lock(self):
         root = Path(__file__).resolve().parent.parent / "skald"
         self.assertIn('live.site_lock(live_dir, site, "draw")', (root / "dashboard.py").read_text())
-        self.assertIn('live.site_lock(ctx.live_dir, ctx.site, "alerts")', (root / "cli.py").read_text())
+        self.assertIn('live.site_lock(ctx.live_dir, ctx.site, "alerts")', (root / "live_steps.py").read_text())
 
     def test_a_read_only_folder_still_runs(self):
         with live.site_lock("/nonexistent-folder-for-a-test", "example.com", "draw"):

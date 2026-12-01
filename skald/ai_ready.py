@@ -106,11 +106,13 @@ def robots_part(config: dict, folder) -> dict:
     from .robots_match import decide, groups, rules_for
     text = robots.cached(folder) if folder is not None else None
     st = robots.state(folder)
+    # The answer's HTTP code: kept as data since SKALD-85; before, only in the error's text.
     got = _MISSING.search(str(st.get("error") or ""))
-    missing = text is None and got is not None and got.group(1) != "429"
+    status = st.get("status") if isinstance(st.get("status"), int) else int(got.group(1)) if got else None
+    missing = text is None and status is not None and 400 <= status < 500 and status != 429
     out = {"url": st.get("url") or robots.url_of(config), "fetched_at": st.get("fetched_at"),
            "ok": text is not None, "error": None if st.get("ok") else st.get("error"),
-           "missing": missing, "crawlers": None}
+           "status": None if st.get("ok") else status, "missing": missing, "crawlers": None}
     if text is not None:
         found = groups(text)
         out["crawlers"] = {}

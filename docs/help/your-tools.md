@@ -72,7 +72,7 @@ Clarity counts the visitors whose browsers ran its script (in the EEA, the UK an
 
 ## Calendly
 
-Calendly's own history, apart from the bookings its webhook already sends Skald as leads. Every 6 hours Skald reads the meetings from 90 days back to 60 days ahead: **bookings**, **upcoming**, **past**, **canceled**, **no-shows**, **booked in the last 7 days** and **the 7 days before**, and the bookings of each event type.
+Calendly's own history, apart from the bookings its webhook already sends Skald as leads. Every 6 hours Skald reads the meetings from 90 days back to 60 days ahead: **bookings**, **upcoming**, **past**, **canceled**, **no-shows**, **booked in the last 7 days** and **the 7 days before**, **canceled in the last 7 days** (by when it was canceled), and the bookings of each event type. The card on Overview shows the last 7 days' bookings and cancellations and the upcoming meetings; the drawer has the rest.
 
 It never makes a lead, and never changes or doubles one: leads still come only from the webhook (Settings › Leads & tools › Calendly). The drawer says how many of these bookings the webhook also sent Skald and how many it did not, matched on the meeting.
 

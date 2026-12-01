@@ -429,9 +429,13 @@ def site_health(ctx, args):
               else None)
     not_found = (int(dig(statuses, "people", "404") or 0) if statuses is not None else None)
     beat = dig(ours, "today", "heartbeat")
-    late, never = [], []
+    late, never, off = [], [], []
     now = _stamp(quality.get("generated_at"))
     for name, r in (quality.get("runs") or {}).items():
+        if r.get("set_up") is False:
+            # An optional job this site does not ask for: off, not a problem (SKALD-79).
+            off.append(name)
+            continue
         last_ok = _stamp(r.get("last_ok"))
         # The measured interval when known (#54): a live round of many sites
         # takes longer than its planned two minutes.
@@ -444,7 +448,7 @@ def site_health(ctx, args):
     data = {"site": site, "alerts_enabled": alerts.get("enabled"), "open_alerts": open_,
             "today": {"state": today.get("state"), "server_errors": errors,
                       "not_found_people": not_found},
-            "heartbeat_today": beat, "runs_late": late, "runs_never_ok": never,
+            "heartbeat_today": beat, "runs_late": late, "runs_never_ok": never, "runs_off": off,
             "speed": speed.get("status")}
     lines = [f"{site}: health."]
     lines.append(f"Open alerts: {len(open_)}" + (": " + "; ".join(
@@ -464,6 +468,8 @@ def site_health(ctx, args):
         f"{r['run']} (last ok {r['last_ok']})" for r in late) if late else "none") + ".")
     if never:
         lines.append("Never finished here yet: " + ", ".join(never) + ".")
+    if off:
+        lines.append("Not set up here (off, not a problem): " + ", ".join(off) + ".")
     status = speed.get("status") or {}
     if status:
         lines.append(f"Page speed: {status.get('state')}"

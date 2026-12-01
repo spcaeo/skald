@@ -8,7 +8,8 @@
 // (`updated_source` "page", SKALD-64: Skald read it from the page), else the latest <lastmod>
 // of the sitemap ("sitemap"), said as "changed (from your sitemap)": a change date, never a
 // publish date. `changes` (the page's own and the sitemap's, with times) or, without them,
-// `lastmod_seen` (each sitemap date with the day Skald first saw it) are the timeline's updates.
+// `lastmod_marks` (the sitemap's change dates) are the timeline's updates; neither has the
+// first sitemap date Skald saw nor a day the sitemap re-dated many pages (SKALD-82).
 // Beside the firsts: Googlebot's and Bingbot's latest fetch with its status (latestCrawls), and
 // under the chart the time on page from the log over the whole days (timeOnPageWords).
 // SKALD-71: after AI readiness, the page's Microsoft Clarity days and heatmap links
@@ -26,7 +27,7 @@ import { withUrl } from "../urlactions.js";
 import { readyBlock } from "./aiready.js";
 import { pageClarity } from "./page-clarity.js";
 import { changeTracker } from "./pagechange.js";
-import { whenWords, fromWords, checkWords, searchHint } from "../page-dates.js";
+import { whenWords, fromWords, checkWords, searchHint, updateMarks, sitemapOnly } from "../page-dates.js";
 
 const hasApi = (m) => Array.isArray(m.files) && m.files.includes("page_index");
 const STORIES = new Map();
@@ -69,15 +70,11 @@ function after(at, start) {
 // "changed 24 Oct (from your sitemap)" / "updated 24 Oct": the change date and where it comes from.
 export const changedWords = (p, fmt = short) => (!p?.updated ? "" : p.updated_source === "sitemap" ? `changed ${fmt(p.updated)} (from your sitemap)`
   : p.updated_source === "page" ? `updated ${p.updated_at ? whenWords(p.updated_at, fmt) : fmt(p.updated)} (from the page)` : `updated ${fmt(p.updated)}`);
-// Each update Skald kept (the page's own and the sitemap's, SKALD-64), else each change date
-// the sitemap gave with the day Skald first saw it: timeline entries.
+// Each update mark (the page's own and the sitemap's, SKALD-64; else the sitemap's change dates,
+// SKALD-82): timeline entries. A sitemap-only one says how many other pages changed that day.
 function changes(st) {
-  if (st.changes?.length) {
-    return st.changes.map((c) => ({ key: "lastmod", kind: "change", at: c.day, words: c.sources.includes("sitemap") && c.sources.length === 1 ? "Changed (from your sitemap)" : "Updated (from the page)",
-      when: `${whenWords(c.at)}${c.sources.length > 1 ? `; ${c.sources.map(fromWords).join(" and ")} agree` : ""}` }));
-  }
-  return (st.lastmod_seen || []).map(([d, seen]) => ({ key: "lastmod", kind: "change", at: d, words: "Changed (from your sitemap)",
-    when: `${long(d)}${seen && seen !== d ? `, in the sitemap Skald read on ${long(seen)}` : ""}` }));
+  return updateMarks(st).map((c) => ({ key: "lastmod", kind: "change", at: c.day, words: sitemapOnly(c) ? "Changed (from your sitemap)" : "Updated (from the page)",
+    when: `${whenWords(c.at)}${c.sources.length > 1 ? `; ${c.sources.map(fromWords).join(" and ")} agree` : ""}${sitemapOnly(c) && c.others ? `; sitemap only, ${n(c.others)} other page${c.others === 1 ? "" : "s"} the same day` : ""}` }));
 }
 // "Published 5 Nov 2024 (from the page's structured data)": where the publish date comes from.
 function publishedWords(st) {

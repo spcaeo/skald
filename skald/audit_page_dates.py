@@ -23,10 +23,17 @@ figures it shows, to compare them.
                first seen last (then the latest value): its value and source
   updated_at   the same for its own modified rows, shown when the page's
                updated date comes from the page ("page")
-  changes      every modified row, the page's and the sitemap's, by local day
-               (a UTC time moved to the site's zone, any other value its own
-               first ten characters): the day, the latest value that day (a
-               date counts as its midnight), the sources sorted
+  changes      the modified rows by local day (a UTC time moved to the site's
+               zone, any other value its own first ten characters): the day,
+               the latest value that day (a date counts as its midnight), the
+               sources sorted. Every day of the page's own rows; the sitemap's
+               rows join those days. A day only sitemap rows give (SKALD-82) is
+               kept when it is later than the day of the page's first sitemap
+               row (by first_seen_at, then the day) and not a re-dated day - one
+               on which redates.BULK_MIN pages or more, and redates.BULK_SHARE
+               or more of the pages with a sitemap row or redates.BULK_PAGES
+               pages, have a sitemap row on a day later than their first's -
+               and then says "others", the other pages counted that day
   check        of its page_checks rows, the latest checked_at
   title        (SKALD-70) a title row is one line with spaces folded, 1 to
                TITLE_CHARS characters, read from html, meta or jsonld; the
@@ -46,6 +53,7 @@ import re
 from datetime import datetime, timedelta, timezone
 
 from .page_dates import KINDS, OUTCOMES, SOURCES
+from .redates import BULK_MIN, BULK_PAGES, BULK_SHARE
 
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _UTC = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
@@ -147,6 +155,25 @@ def check_rows(dates: list, checks: list, now: datetime) -> list[str]:
     return problems
 
 
+def sitemap_days(dates: list, tz) -> tuple[dict, dict, set]:
+    """({page: (first_seen_at, day) of its first sitemap row}, {day: the pages with
+    a sitemap row on that day that is not their first's}, the re-dated days)."""
+    first: dict[str, tuple] = {}
+    for path, kind, value, source, seen in dates:
+        day = _day(value, tz) if kind == "modified" and source == "sitemap" else None
+        if day is not None and (_page(path) not in first or (seen, day) < first[_page(path)]):
+            first[_page(path)] = (seen, day)
+    by_day: dict[str, set] = {}
+    for path, kind, value, source, seen in dates:
+        day = _day(value, tz) if kind == "modified" and source == "sitemap" else None
+        if day is not None and day > first[_page(path)][1]:
+            by_day.setdefault(day, set()).add(_page(path))
+    redated = {d for d, pages in by_day.items()
+               if len(pages) >= BULK_MIN and (len(pages) >= BULK_SHARE * len(first)
+                                              or len(pages) >= BULK_PAGES)}
+    return first, by_day, redated
+
+
 def expected(dates: list, checks: list, tz) -> dict:
     """{page: {"published_at", "published_from", "modified_at", "modified_day",
     "changes", "check"}} by the rule (module doc)."""
@@ -156,6 +183,7 @@ def expected(dates: list, checks: list, tz) -> dict:
         return out.setdefault(_page(path), {"published": None, "modified": None,
                                             "title": None, "days": {}, "check": None})
 
+    first, by_day, redated = sitemap_days(dates, tz)
     for path, kind, value, source, seen in dates:
         e = entry(path)
         if kind == "title" and source in TITLE_FROM:
@@ -173,6 +201,14 @@ def expected(dates: list, checks: list, tz) -> dict:
                 cell[1].add(source)
                 if _sortable(value) > _sortable(cell[0]):
                     cell[0] = value
+    for page, e in out.items():
+        for day in list(e["days"]):
+            if e["days"][day][1] != {"sitemap"}:
+                continue
+            if day <= first[page][1] or day in redated:
+                del e["days"][day]
+            else:
+                e["days"][day].append(len(by_day[day]) - 1)
     for path, at, outcome, status, error in checks:
         e = entry(path)
         if e["check"] is None or at > e["check"]["at"]:
@@ -185,10 +221,18 @@ def expected(dates: list, checks: list, tz) -> dict:
             "published_at": pub[0] if pub else None, "published_from": pub[1] if pub else None,
             "modified_at": mod[0] if mod else None,
             "modified_day": _day(mod[0], tz) if mod else None,
-            "changes": [{"day": d, "at": v[0], "sources": sorted(v[1])}
+            "changes": [{"day": d, "at": v[0], "sources": sorted(v[1]),
+                         **({"others": v[2]} if len(v) > 2 else {})}
                         for d, v in sorted(e["days"].items())],
             "check": e["check"]}
     return final
+
+
+def own_pages(db, site: str, tz) -> set:
+    """The pages with a sitemap row with a date (lifecycle shows no `lastmod_marks`
+    for them: their `changes` judge the sitemap's dates)."""
+    dates, _ = _rows(db, site)
+    return set(sitemap_days(dates, tz)[0])
 
 
 def own_modified(db, site: str, tz) -> dict:
@@ -217,12 +261,20 @@ def _site_list(meta_file) -> dict:
 
 
 def recheck(db, site: str, tz, shown: dict, now: datetime | None = None,
-            meta_file=None) -> list[str]:
+            meta_file=None, shown_redates=None) -> list[str]:
     """Every check; `shown` is lifecycle.page_dates' answer (with history) for the
-    site, `meta_file` the website's page list (report.pages_meta) or None."""
+    site, `meta_file` the website's page list (report.pages_meta) or None,
+    `shown_redates` page_index's `redates` (None: not checked)."""
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     dates, checks = _rows(db, site)
     problems = check_rows(dates, checks, now)
+    if shown_redates is not None and dates:
+        first, by_day, redated = sitemap_days(dates, tz)
+        ours = [{"day": d, "pages": len(by_day[d]), "dated": len(first)}
+                for d in sorted(redated)]
+        if (shown_redates or []) != ours:
+            problems.append(f"page dates: re-dated days shown {shown_redates!r}, the rows "
+                            f"give {ours!r}")
     want = expected(dates, checks, tz)
     listed = _site_list(meta_file)
     for page, b in want.items():
@@ -286,7 +338,8 @@ def daily(ctx, day) -> list[str] | None:
     with ctx.history() as history:
         shown = lifecycle.page_dates(ctx.config, folder, history, ctx.site)
         problems = recheck(history.db, ctx.site, tz, shown, meta_file=(
-            (ctx.config or {}).get("report") or {}).get("pages_meta"))
+            (ctx.config or {}).get("report") or {}).get("pages_meta"),
+            shown_redates=lifecycle.redated(ctx.config, folder, history, ctx.site))
         n = len(_rows(history.db, ctx.site)[0])
     ctx.out(f"page dates: {n} dates of {sum(1 for v in shown.values() if v.get('check'))} "
             "pages read rechecked from the stored rows")

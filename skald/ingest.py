@@ -331,7 +331,11 @@ def handle(h, config, live_dir, config_path=None) -> None:
         return _gone(h)
     except Exception as why:               # noqa: BLE001 - never a traceback to a caller
         import sys
-        sys.stderr.write(f"ingest: failed ({type(why).__name__})\n")
+        # The message too (SKALD-76: a burst of bare "OperationalError" and
+        # "OSError" lines on 30 Nov could not be explained), on one short line.
+        said = " ".join(str(why).split())[:200]
+        sys.stderr.write(f"ingest: failed ({type(why).__name__}"
+                         + (f": {said}" if said else "") + ")\n")
         try:
             return no(h, 500, "failed")
         except HUNG_UP:

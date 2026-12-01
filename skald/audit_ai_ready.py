@@ -181,9 +181,9 @@ def robots_of(folder) -> dict:
         except (OSError, ValueError):
             state = None
     state = state if isinstance(state, dict) else {}
-    code = re.search(r"HTTP Error (\d{3})", str(state.get("error") or ""))
-    missing = text is None and code is not None and code.group(1).startswith("4") \
-        and code.group(1) != "429"
+    found = re.search(r"HTTP Error (\d{3})", str(state.get("error") or ""))
+    code = str(state["status"]) if isinstance(state.get("status"), int) else found.group(1) if found else ""
+    missing = text is None and code.startswith("4") and code != "429"
     out = {"ok": text is not None, "missing": missing, "crawlers": None}
     if text is not None:
         groups = groups_of(text.replace("\r\n", "\n").replace("\r", "\n"))

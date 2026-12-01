@@ -7,10 +7,10 @@
 // checked days (leadfigs.js leadsOn), else from the lead store (overview.js leadsOver), as the
 // tiles counted before. Nothing new is counted.
 
-import { h, n } from "../ui.js";
+import { h, n, short } from "../ui.js";
 import * as S from "../state.js";
 import { info } from "./tiles.js";
-import { convFile, leadsOn, LEAD_WORDS } from "./leadfigs.js";
+import { convFile, leadsOn, LEAD_WORDS, NO_LEADS, noLeadsYet } from "./leadfigs.js";
 import { leadsOver } from "./overview.js";
 import { changeWords, beforeState } from "../period-dates.js";
 
@@ -38,6 +38,16 @@ function leadsAB(m, r, c) {
   const now = leadsOn(m, r.kind === "today" ? [m.today] : r.days.map((d) => d.day));
   const before = c.ok ? leadsOn(m, c.b.days.map((d) => d.day)) : null;
   return { now, before: before?.whole ? before : null, held: before && !before.whole };
+}
+
+/* The words under the Leads tile. SKALD-86: a site no lead has ever reached says so, and the
+   days before the first lead are "recorded from <day>", not "not checked". */
+export function leadsNote(f, now) {
+  if (noLeadsYet(f)) return NO_LEADS;
+  if (now.ok === now.of) return "forms sent and demos booked";
+  const early = f?.since ? now.before.filter((d) => d < f.since).length : 0;
+  const why = early && early === now.of - now.ok ? `recorded from ${short(f.since)}` : "the others not checked";
+  return `covers ${now.ok} of ${now.of} days (${why})`;
 }
 
 /* Where the same figure is listed: Leads & sales › Summary counts leads one way only (#32,
@@ -73,7 +83,7 @@ export function keyTiles(m, s, r, t, c) {
       v = lf.now.ok ? lf.now.leads : null;
       p = lf.before ? lf.before.leads : null;
       held = !!lf.held;
-      note = lf.now.ok === lf.now.of ? "forms sent and demos booked" : `covers ${lf.now.ok} of ${lf.now.of} days (the others not checked)`;
+      note = leadsNote(convFile(m), lf.now);
     } else {
       v = get(t);
       p = c.ok && c.bT ? get(c.bT) : null;

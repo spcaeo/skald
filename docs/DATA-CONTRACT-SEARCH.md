@@ -134,7 +134,7 @@ Each engine's `part`:
 | `summary` | `{"days", "first", "last", "provisional", "fetched_at"}` of what history holds |
 | `days[]` | every stored day of the last 480 up to the newest, oldest first: `{"day", "clicks", "impressions", "ctr", "position", "final"}`. `ctr` is clicks / impressions (null when 0 impressions). |
 | `periods` | `{"7", "28", "90", "480"}`: the last N days up to the newest stored day, each `{"first", "last", "days", "provisional_days": [day], "totals": {"clicks", "impressions", "ctr", "position"}, "query", "page", "country", "device", "appearance", "coverage"}`, and for Search Console also `"earlier"`, `"changes"`, `"positions"`, `"opportunities"`, `"people"` (below) |
-| `automated` | Search Console only (SKALD-75, `search/automated.py`): the likely-automated searches over the 90 days up to the newest stored day: `{"first", "last", "days" (stored days with a query table), "rules": {"window", "floor": [[position up to, rate]], "floor_clicks", "under", "busy_share", "busy_part", "busy_min", "long_words", "long_shown"}, "queries": {query: [why, clicks, impressions, position, expect, busy]}}`. `why` is `"burst"` (position 20 or better, clicks under half of `floor` x impressions with that expecting 5 or more, and half or more of its impressions on its busiest tenth of the days, at least 3) or `"long"` (9 words or more, shown 20 times or more, never clicked); `expect` the floor's clicks and `busy` the busiest days' share (null for `"long"`). A mark only: no figure is changed. Recounted by `audit_search_auto.py` |
+| `automated` | Search Console only (SKALD-75, `search/automated.py`): the likely-automated searches over the 90 days up to the newest stored day: `{"first", "last", "days" (stored days with a query table), "rules": {"window", "floor": [[position up to, rate]], "floor_clicks", "under", "busy_share", "busy_part", "busy_min", "long_words", "long_shown", "operators"}, "queries": {query: [why, clicks, impressions, position, expect, busy]}}`. `why` is `"operator"` (SKALD-77: the query uses one of `operators` as `name:value`, or two quoted phrases joined by "or", whatever its figures; also marked from any stored day of the longest period before the window, with 0 figures in the window), `"burst"` (position 20 or better, clicks under half of `floor` x impressions with that expecting 5 or more, and half or more of its impressions on its busiest tenth of the days, at least 3) or `"long"` (9 words or more, shown 20 times or more, never clicked); `expect` the floor's clicks and `busy` the busiest days' share (null for `"long"` and `"operator"`). A mark only: no figure is changed. Recounted by `audit_search_auto.py` |
 
 Each table in a period: `{"rows": [[key, clicks, impressions, ctr,
 position]], "others": {"rows", "clicks", "impressions", "position"},
@@ -192,7 +192,7 @@ short), "query" and "page": {"keys": distinct keys, "rows": the 100 most shown, 
 {"key", "clicks", "impressions", "position", "points": [position or null per bucket],
 "shown": [impressions or null], "clicked": [clicks or null] (SKALD-74), "first", "last",
 "change": first - last (positive: up), null with fewer than two points, "trend", and for a
-query "auto": its likely-automated mark ("burst", "long") or null}}, "bands"}`.
+query "auto": its likely-automated mark ("operator", "burst", "long") or null}}, "bands"}`.
 Positions are Google's, weighted by impressions; a bucket where the key had no row is
 null, never 0. A page is its address without `#section` (above).
 
@@ -232,7 +232,7 @@ Sums of the stored rows only; a page is its path (scheme, host, query and
 `#section` taken off), as on Traffic › Pages. Second road:
 `audit_search_drill.py` (by SQL, its own path cut), run by `audit_search.py`.
 
-`GET <page>/api/page-search?path=&days=&per=`: `page_panel.answer` (SKALD-64)
+`GET <page>/api/page-search?path=&days=&per=&to=`: `page_panel.answer` (SKALD-64)
 with `per` (7, 28, 90 or 480: a Search tab period, ending at the newest stored
 day; it wins over `days`), its `queries` now the 200 with most clicks, and:
 
@@ -245,7 +245,7 @@ day; it wins over `days`), its `queries` now the 200 with most clicks, and:
 | `edits` | one per update day in the period (the page's own modified dates, else its sitemap's, as the drawers mark them): `{"day", "overlap", "before", "after"}`, each side the 7 Google days before or after the day (the day in neither): `{"first", "last", "stored", "known", "provisional", "clicks", "impressions", "ctr", "position"}` (null figures when no day is known) |
 | `first_shown`, `history_first` | the first stored day the page had a page-table row; the first stored day |
 | `googlebot` | Googlebot's latest fetch from the log (`page_milestones`): `{"at", "status"}` or null |
-| `auto` | `{search: "burst"/"long"}` for the page's marked searches |
+| `auto` | `{search: "operator"/"burst"/"long"}` for the page's marked searches; "operator" also for a search only the page's `query_page` rows name |
 | `lines` | with `per`: `{"size", "buckets", "rows"}`, the page's 5 most shown searches as `positions` rows (that search's rows on this page only) |
 
 `GET <page>/api/search-query?q=&per=`: one search over a Search tab period:

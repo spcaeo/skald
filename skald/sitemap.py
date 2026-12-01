@@ -9,7 +9,10 @@ the sitemap the way robots.py reads robots.txt:
               (classify.OWN_AGENTS: it counts as ours), 5 s per file. The
               files tried: the Sitemap: lines of the robots.txt robots.py keeps
               (robots.txt) and https://<host>/sitemap.xml, plus any named in
-              `crawl_health.sitemaps`. A sitemap index is followed to its
+              `crawl_health.sitemaps`. <host> is the www host; when it cannot
+              be reached (a bad certificate, no answer), the site's next host
+              (site_hosts.py, SKALD-85). A web page where a sitemap should be
+              is said in plain words, not as a refused DOCTYPE. A sitemap index is followed to its
               sitemaps; gzip (.gz) is read. Only URLs on the site's own hosts
               (site.hosts) are fetched or kept: a sitemap on another host is
               skipped and counted. At most FILES files and MAX_BYTES each (a
@@ -67,6 +70,11 @@ _LOC = re.compile(r"<loc>\s*([^<]+?)\s*</loc>", re.I)
 _URL = re.compile(r"<url(?:\s[^>]*)?>(.*?)</url\s*>", re.I | re.S)
 _LASTMOD = re.compile(r"<lastmod>\s*([^<]*?)\s*</lastmod>", re.I)
 _UNSAFE = re.compile(rb"<!(?:DOCTYPE|ENTITY)", re.I)
+# A web page, not a sitemap: <!doctype html> or <html> first (after an XML
+# declaration or comments); checked before _UNSAFE (SKALD-85), which is for XML.
+# A comment may not run past its own "-->": linear time on site-sent bytes, and a
+# later "--><html" in a real sitemap is not taken for the page's start.
+_HTML = re.compile(rb"\A(?:\s|<\?xml[^>]*\?>|<!--(?:(?!-->).)*-->)*<(?:!doctype\s+html\b|html\b)", re.I | re.S)
 
 
 # ------------------------------------------------------------ settings
@@ -84,6 +92,33 @@ def _home(hosts: list[str]) -> str | None:
     if not hosts:
         return None
     return next((h for h in hosts if h.startswith("www.")), hosts[0])
+
+
+def _guesses(hosts: list[str]) -> list[str]:
+    """/sitemap.xml on the site's hosts in the order they are tried (site_hosts.py)."""
+    from .site_hosts import ordered
+    return [f"https://{h}/sitemap.xml" for h in ordered(hosts)]
+
+
+def home_of(config: dict, directory=None) -> str | None:
+    """The host to read the site's pages from: the www host, unless the last
+    sitemap read could not reach it (SKALD-85: a www name with a broken
+    certificate); then the first of the site's hosts that answered."""
+    hosts = hosts_of(config)
+    got = str(state(directory).get("home") or "").lower() if directory is not None else ""
+    return got if got in hosts else _home(hosts)
+
+
+def _on(url: str, host: str) -> str:
+    """The same address on another of the site's hosts (the same scheme and port)."""
+    parts = urlsplit(url)
+    return parts._replace(netloc=f"{host}:{parts.port}" if parts.port else host).geturl()
+
+
+def _origin(url: str) -> str:
+    """scheme://host[:port]: what "could not be reached" is said of."""
+    parts = urlsplit(url)
+    return f"{parts.scheme}://{(parts.netloc or '').lower()}"
 
 
 def on_site(url: str, hosts: list[str]) -> bool:
@@ -111,9 +146,9 @@ def candidates(config: dict, robots_text: str | None) -> list[str]:
     if robots_text:
         from .robots import parse
         named = list(named) + parse(robots_text)["sitemaps"]
-    home = _home(hosts)
-    if home:
-        named = list(named) + [f"https://{home}/sitemap.xml"]
+    guesses = _guesses(hosts)
+    if guesses:
+        named = list(named) + guesses[:1]       # the next host's only when this one is unreachable (collect)
     for url in named:
         url = str(url).strip()
         if url and url not in out:
@@ -155,6 +190,10 @@ def _unzip(body: bytes, url: str) -> bytes:
     return got
 
 
+class NotASitemap(ValueError):
+    """The address answered with a web page (often the home page), not a sitemap."""
+
+
 def read_body(body: bytes, url: str) -> tuple[str, list[str]]:
     """("index" | "urlset" | "text", [URL]) from one sitemap file's bytes."""
     kind, locs, _ = read_entries(body, url)
@@ -168,6 +207,8 @@ def read_entries(body: bytes, url: str) -> tuple[str, list[str], list[tuple[str,
     if len(body) > MAX_BYTES:
         raise ValueError(f"{url}: over {MAX_BYTES:,} bytes")
     body = _unzip(body, url)
+    if _HTML.match(body.lstrip(b"\xef\xbb\xbf")):
+        raise NotASitemap(f"{url} answers with a web page, not a sitemap: the site has no sitemap there")
     if _UNSAFE.search(body):
         raise ValueError(f"{url}: a DOCTYPE or ENTITY, refused")
     text = body.decode("utf-8", "replace").lstrip("﻿")
@@ -192,9 +233,12 @@ def collect(config: dict, robots_text: str | None, fetch=None) -> dict:
     """Every page path the site's sitemaps list, and each kept path's
     <lastmod> texts ("lastmod": {path: [text]}). Raises when no sitemap could
     be read at all."""
+    from .site_hosts import unreachable, words
     hosts = hosts_of(config)
     fetch = fetch or _getter(hosts)
     queue = candidates(config, robots_text)
+    order = [urlsplit(g).hostname for g in _guesses(hosts)]
+    dead: list[str] = []                    # origins that could not be reached: never asked again
     seen: set[str] = set()
     paths: set[str] = set()
     raws: dict[str, list[str]] = {}
@@ -212,10 +256,27 @@ def collect(config: dict, robots_text: str | None, fetch=None) -> dict:
         if len(sources) + len(errors) >= FILES:
             truncated = True
             break
+        host = (urlsplit(url).hostname or "").lower()
+        if _origin(url) in dead:            # the same file on the next host that may answer
+            nxt = next((h for h in order[order.index(host) + 1:] if _origin(_on(url, h)) not in dead),
+                       None) if host in order else None
+            if nxt and _on(url, nxt) not in seen:
+                queue.insert(0, _on(url, nxt))
+            continue
         try:
-            kind, locs, stamps = read_entries(fetch(url), url)
+            body = fetch(url)
         except Exception as why:            # noqa: BLE001 - try the others
-            errors.append(f"{url}: {type(why).__name__}: {why}"[:200])
+            errors.append(f"{url}: {words(why)}"[:200])    # once, in words: no type name
+            if unreachable(why) and host in order:
+                dead.append(_origin(url))
+                queue.insert(0, url)        # comes back as the next host's (above)
+                seen.discard(url)
+            continue
+        try:
+            kind, locs, stamps = read_entries(body, url)
+        except Exception as why:            # noqa: BLE001 - try the others
+            said = str(why).strip() or "it could not be read"
+            errors.append((said if said.startswith(url) else f"{url}: could not be read ({said})")[:200])
             continue
         sources.append(url)
         if kind == "index":
@@ -238,8 +299,10 @@ def collect(config: dict, robots_text: str | None, fetch=None) -> dict:
                 raws.setdefault(p, []).append(text[:64])
     if not sources:
         raise ValueError("; ".join(errors) or "no sitemap on the site's hosts")
+    # The host to read pages from (home_of): the www host unless it could not be reached.
+    home = next((h for h in order if f"https://{h}" not in dead), None)
     return {"paths": sorted(paths), "sources": sources, "skipped": skipped,
-            "truncated": truncated, "errors": errors, "lastmod": raws}
+            "truncated": truncated, "errors": errors, "lastmod": raws, "home": home}
 
 
 # ------------------------------------------------------------- storage
@@ -326,9 +389,10 @@ def refresh(config: dict, directory, now: datetime | None = None, fetch=None) ->
         entry = keep(Path(directory), day, got, stamp, zone(config))
         st.update(ok=True, error=None, fetched_at=stamp, urls=got["sources"][:FILES],
                   paths=entry["paths"], lastmod=entry.get("lastmod"), skipped=got["skipped"],
-                  truncated=got["truncated"], file_errors=got["errors"][:5])
+                  truncated=got["truncated"], file_errors=got["errors"][:5], home=got.get("home"))
     except Exception as why:            # noqa: BLE001 - keep the last good copy
-        st.update(ok=False, error=f"{type(why).__name__}: {why}"[:300])
+        from .site_hosts import words
+        st.update(ok=False, error=words(why)[:400])
     try:
         write_atomic(Path(directory) / STATE, json.dumps(st, sort_keys=True) + "\n")
     except OSError:

@@ -7,7 +7,16 @@ never "bot": Google gives no way to know who searched.
 
 A query is marked over the WINDOW days up to the newest stored day (one
 judgement for every period and drawer, so a mark never flips between screens)
-when either rule holds:
+when one of the three rules holds:
+
+  "operator" (SKALD-77) it uses Google's search operators (OPERATORS: site:,
+            -site:, inurl:, intitle:, filetype: ... or two quoted phrases
+            joined by "or"), whatever its figures: an SEO check, a
+            brand-monitoring tool or a scraper, not someone looking for the
+            site. Its text alone decides, so it is also marked on any stored
+            day before the window (its window figures then null: not known) and wherever
+            a search is listed (`why`), even one only a page's query_page
+            rows name.
 
   "burst"   shown a lot, almost never clicked, and in bursts:
               - its average position is FLOOR's last line or better (page two
@@ -26,13 +35,17 @@ when either rule holds:
             clicked: the phrasing of an AI agent's or a tool's search
             ("evaluate the ... company ... on ..."), rare from people.
 
+why(marked, query) -> the query's mark: its entry in marks' `queries`, else
+"operator" when its text says so, else None.
+
 marks(stored, first, last) ->
   first, last     the window (Google's own days)
   days            stored days with a query table in it
   rules           every number used here, so the tab can say them
   queries         {query: [why, clicks, impressions, position, expect, busy]}
-                  expect: the floor's clicks (null for "long"); busy: the
-                  share of its showings on its busiest days (null for "long")
+                  expect: the floor's clicks (null for "long" and "operator");
+                  busy: the share of its showings on its busiest days (null
+                  for "long" and "operator"); the figures are the window's
 
 people(stored, days, marked) -> the period's figures with and without the
 marked queries: the day totals (`total`) less each marked query's rows on
@@ -44,6 +57,7 @@ Second road: audit_search_auto.py, by SQL over the stored JSON.
 """
 from __future__ import annotations
 
+import re
 from datetime import date, timedelta
 
 WINDOW = 90
@@ -55,7 +69,19 @@ BUSY_PART = 0.1
 BUSY_MIN = 3
 LONG_WORDS = 9
 LONG_SHOWN = 20
-WHY = ("burst", "long")
+WHY = ("operator", "burst", "long")
+# Google's search operators (SKALD-77): a word written name:value, with or without a
+# leading "-" or "(", no space after the colon (Google reads "site: x" as words).
+# Search Console gives queries in lower case, so "OR" reads "or".
+# A word starts at the query's start or after a space, then any of "-", "+", "(".
+# before: and after: count only with a date after them ("before:2025-01-01").
+OPERATORS = ("site", "inurl", "allinurl", "intitle", "allintitle", "intext", "allintext",
+             "inanchor", "allinanchor", "filetype", "ext", "related", "before", "after")
+DATED = ("before", "after")
+_NAMES = "|".join(o for o in OPERATORS if o not in DATED)
+_OPERATOR = re.compile(r'(?:^|\s)[-+(]*(?:(?:' + _NAMES + r'):[^\s:]|(?:'
+                       + "|".join(DATED) + r'):\d)', re.I)
+_QUOTED_OR = re.compile(r'"[^"]+"\s+or\s+"[^"]+"', re.I)
 
 
 def floor_of(position) -> float | None:
@@ -66,6 +92,19 @@ def floor_of(position) -> float | None:
         if position <= up_to:
             return rate
     return None
+
+
+def operator(query) -> bool:
+    """The query uses a search operator (module doc)."""
+    text = str(query or "")
+    return bool(_OPERATOR.search(text) or _QUOTED_OR.search(text))
+
+
+def why(marked: dict | None, query) -> str | None:
+    got = (marked or {}).get(query)
+    if got:
+        return got[0]
+    return "operator" if operator(query) else None
 
 
 def words(query) -> int:
@@ -79,11 +118,14 @@ def busy_days(stored_days: int) -> int:
 def rules() -> dict:
     return {"window": WINDOW, "floor": [list(x) for x in FLOOR], "floor_clicks": FLOOR_CLICKS,
             "under": UNDER, "busy_share": BUSY_SHARE, "busy_part": BUSY_PART,
-            "busy_min": BUSY_MIN, "long_words": LONG_WORDS, "long_shown": LONG_SHOWN}
+            "busy_min": BUSY_MIN, "long_words": LONG_WORDS, "long_shown": LONG_SHOWN,
+            "operators": list(OPERATORS)}
 
 
 def judge(query, clicks, shown, position, per_day: list, stored_days: int):
     """[why, expect, busy] when the query is marked, else None (module doc)."""
+    if operator(query):
+        return ["operator", None, None]
     if words(query) >= LONG_WORDS and shown >= LONG_SHOWN and clicks == 0:
         return ["long", None, None]
     rate = floor_of(position)
@@ -102,6 +144,7 @@ def judge(query, clicks, shown, position, per_day: list, stored_days: int):
 def marks(stored: dict, first: date, last: date) -> dict:
     span = [(first + timedelta(days=i)).isoformat() for i in range((last - first).days + 1)]
     have = [d for d in span if "query" in (stored.get(d) or {})]
+    inside = set(span)
     sums: dict = {}
     per_day: dict = {}
     for d in have:
@@ -119,12 +162,21 @@ def marks(stored: dict, first: date, last: date) -> dict:
         got = judge(key, c, i, pos, per_day[key], len(have))
         if got:
             out[key] = [got[0], _clean(c), _clean(i), pos, got[1], got[2]]
+    # "operator" by its text alone: a stored day before the window marks it too.
+    for d, kinds in stored.items():
+        if d in inside:
+            continue
+        for key, *_ in ((kinds or {}).get("query") or {}).get("rows") or []:
+            if key not in out and operator(key):
+                out[key] = ["operator", None, None, None, None, None]   # not known in the window
     return {"first": first.isoformat(), "last": last.isoformat(), "days": len(have),
             "rules": rules(), "queries": dict(sorted(out.items()))}
 
 
 def for_window(stored: dict, last: str | None) -> dict | None:
-    """The marks over the WINDOW days up to `last` (the newest stored day)."""
+    """The marks over the WINDOW days up to `last` (the newest stored day); "operator"
+    also from every other day in `stored` (callers read the longest Search period,
+    reports.PERIODS, so every period's rows carry their mark)."""
     if not last:
         return None
     end = date.fromisoformat(last)
@@ -146,7 +198,7 @@ def people(stored: dict, days: list[str], marked: dict) -> dict:
         i += t.get("impressions") or 0
         blob = (stored.get(d) or {}).get("query") or {}
         for key, rc, ri, _p in blob.get("rows") or []:
-            if key in marked:
+            if why(marked, key):
                 mc += rc
                 mi += ri
                 hit.add(key)

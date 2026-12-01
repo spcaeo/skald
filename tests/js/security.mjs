@@ -326,6 +326,9 @@ async function draw(fn, role, extra = {}) {
   assert.equal(text(X.markButton(row, { role: "admin", marks: {} })), "Check it again");
   assert.equal(text(X.markButton({ ...row, marked: null }, { role: "owner", marks: {} })), "Not a problem");
   assert.equal(X.markButton({ ...row, verdict: "unknown", marked: null }, { role: "owner" }), null, "can't tell is never marked");
+  // SKALD-86: the Checked column of a row that cannot be marked is empty, never the word "null".
+  assert.equal(X.checkedCell({ ...row, verdict: "unknown", marked: null }, { role: "owner" }), "");
+  assert.equal(text(X.checkedCell({ ...row, marked: null }, { role: "owner", marks: {} })), "Not a problem");
   // The alert's link: today's changed answer, not the older one that was marked.
   const r = (at, size) => ({ item: "xaaaaaaaaaaaa", host: "example.com", path: "/feed.php", status: "200", size, at, verdict: "possible", category: "php" });
   const file = { days: [{ day: "2026-11-23", security: { rules: { tolerance: 16 }, exposure: { rows: [r("2026-11-23T05:00:00+00:00", 184)] } } }],

@@ -10,8 +10,8 @@ lists, its sitemap dates or the logs saw.
 
 | field | type |
 |---|---|
-| `meta` | `{"source": "website" or null, "generated": date or null, "lastmod": {"day","dated","missing","invalid","future"} or null}`: where publish dates come from (`/etc/skald/pages.json`, written from the website at deploy); `lastmod` the sitemap's change-date counts of the last day read (DATA-CONTRACT-CRAWL-HEALTH.md, "Change dates") |
-| `pages[]` | `{"path","title" or null,"title_from" ("website", "html", "meta", "jsonld" or null),"locale" or null,"published" (date or null),"date_source" ("website", "page" or "first seen": where `published` comes from),"published_at" (the page's own value or null),"published_from" ("jsonld", "meta", "time" or null),"updated" (date or null),"updated_source" ("website", "page", "sitemap" or null),"updated_at" (the page's own value when `updated_source` is "page", else null),"lastmod" (date or null),"lastmod_seen" ([[date, day first seen]]),"changes" ([{"day","at","sources"}]),"check" ({"at","outcome","status","error"} or null),"first_seen" (date: the first day any request for it was logged),"days_since_publish" (int or null),"milestones": {"googlebot","bingbot","human","from_search","from_ai","lead"} (ISO or null),"views_7d","views_30d","readers_30d"}` |
+| `meta` | `{"source": "website" or null, "generated": date or null, "lastmod": {"day","dated","missing","invalid","future","redates"} or null, "redates": [{"day","pages","dated"}]}`: where publish dates come from (`/etc/skald/pages.json`, written from the website at deploy); `lastmod` the sitemap's change-date counts of the last day read (DATA-CONTRACT-CRAWL-HEALTH.md, "Change dates"); `redates` (SKALD-82) the days the sitemap re-dated many pages at once, by the page dates' rows when the site has any, else by the sitemap history (`lastmod.redates`) |
+| `pages[]` | `{"path","title" or null,"title_from" ("website", "html", "meta", "jsonld" or null),"locale" or null,"published" (date or null),"date_source" ("website", "page" or "first seen": where `published` comes from),"published_at" (the page's own value or null),"published_from" ("jsonld", "meta", "time" or null),"updated" (date or null),"updated_source" ("website", "page", "sitemap" or null),"updated_at" (the page's own value when `updated_source` is "page", else null),"lastmod" (date or null),"lastmod_seen" ([[date, day first seen]]),"lastmod_marks" ([{"day","at","sources","others"}]),"changes" ([{"day","at","sources","others"?}]),"check" ({"at","outcome","status","error"} or null),"first_seen" (date: the first day any request for it was logged),"days_since_publish" (int or null),"milestones": {"googlebot","bingbot","human","from_search","from_ai","lead"} (ISO or null),"views_7d","views_30d","readers_30d"}` |
 
 - `title` (SKALD-70): the website's page list's title (`title_from`
   "website") when it gives one; else the title Skald read from the page with
@@ -50,16 +50,27 @@ lists, its sitemap dates or the logs saw.
   time; when a site is turned on, the dates its sitemap history holds are
   copied in. Every value ever seen is kept (history tables `page_dates` and
   `page_checks`, schema 16; never pruned).
-- `changes`: every modified date kept for the page, the page's own and the
-  sitemap's, one entry per local day (`at` the day's latest value, `sources`
-  the places it came from), oldest first; [] when the site has none. `check`:
+- `changes`: the page's update marks from the page dates' rows, one entry per
+  local day (`at` the day's latest value, `sources` the places it came from),
+  oldest first; [] when the site has none. Every day of the page's own
+  modified dates is one; the sitemap's dates join those days. A day only the
+  sitemap dates is one only when it is later than the first sitemap date Skald
+  saw for the page (its baseline) and not a day the sitemap re-dated many pages
+  (at least 10 pages, and 5% of the dated pages or 100 pages, changed that day; SKALD-82,
+  `redates.py`), and then carries `others`, the other pages it changed that
+  day. `lastmod_marks`: the same rule over the sitemap history alone
+  (`lastmod_seen`'s pairs, all spellings; a page whose history reached the
+  cap has no baseline left), for a page whose page dates' rows hold no
+  sitemap date ([] for one whose rows do). The charts draw `changes`, else `lastmod_marks`; the drawers'
+  before-and-after figures use the same days. `check`:
   the last read of the page (`outcome` dated, not_given, not_html,
   redirected, failed or blocked; `status` the HTTP status; `error` plain
   words). A page Skald could not read keeps the sitemap's date.
 - The second counts: `audit_page_dates.py` reads the stored rows by its own
-  SQL and works `published_at`, `published_from`, `updated_at`, `changes` and
-  `check` out again; `audit_lastmod.py` takes the page's own day before the
-  sitemap's for `updated`.
+  SQL and works `published_at`, `published_from`, `updated_at`, `changes`,
+  `check` and the re-dated days out again; `audit_lastmod.py` takes the page's
+  own day before the sitemap's for `updated`, and works `lastmod_marks` (and
+  the re-dated days of a site without page dates' rows) out again.
 - `lastmod`: the latest change date the sitemap gave the page (shown even
   when the website's own `updated` wins); `lastmod_seen`: each date, with the
   first local day Skald read it, oldest first, at most 20. "Changed since day
@@ -123,7 +134,7 @@ lists, its sitemap dates or the logs saw.
 
 ## One page's Google Search figures (SKALD-64)
 
-`GET <page>/api/page-search?path=/x&days=28` (helper; the page drawer's "Google
+`GET <page>/api/page-search?path=/x&days=28&to=2026-11-30` (helper; the page drawer's "Google
 Search" section on Traffic > Pages). Search Console's own figures for the page,
 never Skald's count: `mcp/tools_search.figures` over the stored `search_days`
 rows, which `audit_search_pages.py` recounts (days, countries and, from
@@ -142,10 +153,21 @@ SKALD-64, the page's queries).
            "missing_days":[]}}
 ```
 
-- The period is the last `days` days (7 to 93, default 28) up to the newest day
-  Search Console has stored, in Google's own (Pacific Time) days: Google has
-  no figures for today and is two or three days late. `before` is the same
-  number of days just before, totals only.
+- The period is `days` days (1 to 480, default 28) in Google's own (Pacific
+  Time) days. With `to` (SKALD-77: the drawer's period bar, its last day) they
+  end there; Google has no figures for today and is two or three days late, so
+  when `to` is after the newest day Search Console has stored they end at that
+  day instead, the same length, and the answer says so: `"asked_first"`,
+  `"asked_last"`, `"shifted": true`, `"newest"`, `"newest_final"`. Without `to`
+  they end at the newest stored day. `before` is the same number of days just
+  before, totals only.
+- SKALD-77 also gives `"addresses"` (each address Google gave for the path, a
+  `#section` link in its address, `{"address", "clicks", "impressions", "ctr",
+  "position"}`, most shown first; they add up to the totals, and Traffic ›
+  Search lists each as its own row), `"queries_named"` and `"countries_named"`
+  (`{"count", "clicks", "impressions"}`: what all of the page's stored
+  query-page and page-country pairs add up to; the drawer says how much of the
+  page its tables cover). `audit_search_pages.py` recounts all three.
 - A day the page has no row in a complete page table is 0; in a table that
   kept only its top pages it is null (not known, a gap in the chart) and
   listed in `not_in_page_table`. `queries` are the page's 25 largest over the

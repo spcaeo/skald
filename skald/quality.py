@@ -335,13 +335,17 @@ def build(p) -> dict:
     for name, minutes in runs.EXPECTED.items():
         got = state.get(name) or {}
         # Late is judged against how often the job really runs (#54): a live
-        # round of many sites takes longer than its planned two minutes.
-        seen = runs.measured_s(got)
+        # round of many sites takes longer than its planned two minutes. Extra
+        # runs closer than half the plan are not its rhythm (SKALD-79).
+        seen = runs.measured_s(got, minutes)
         every = runs.every_s(state, name, minutes) / 60
         out_runs[name] = {"last_ok": got.get("last_ok"), "last_fail": got.get("last_fail"),
                           "last_exit": got.get("last_exit"),
                           "expected_every_min": minutes if every == minutes else round(every, 1),
-                          "measured_every_min": round(seen / 60, 1) if seen else None}
+                          "measured_every_min": round(seen / 60, 1) if seen else None,
+                          # An optional job the config does not ask for: "off", never "never
+                          # ran", and not among the late or failed jobs (SKALD-79).
+                          "set_up": runs.set_up(p.config, name)}
     out_runs["heartbeat"]["last_ok"] = beat
     failures = getattr(p, "failures", None)
     return {"days": days, "today": today, "runs": out_runs,

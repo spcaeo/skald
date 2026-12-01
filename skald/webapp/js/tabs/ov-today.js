@@ -19,10 +19,10 @@
 // audit_conversions_leads.py count again. Every other figure is one the page
 // already shows elsewhere, from the same field.
 
-import { h, n, long, counter, tip, untip } from "../ui.js";
+import { h, n, long, counter, tip, untip, stateNote } from "../ui.js";
 import { figures } from "../data.js";
 import { head, nothing } from "./common.js";
-import { leadsOn, convFile } from "./leadfigs.js";
+import { leadsOn, convFile, NO_LEADS, noLeadsYet } from "./leadfigs.js";
 import { realtimeBlock } from "./realtime.js";
 import { rightNow } from "./ov-rightnow.js";
 import { setupStrip } from "./ov-setup.js";
@@ -30,6 +30,7 @@ import { help } from "../ui/help.js";
 import { comparisons, delta, running } from "../by-now.js";
 import { time as tzTime, label as tzLabel } from "../tz.js";
 import { flowCard } from "./ov-today-more.js";
+import { dayOver, overWords } from "../day-over.js";
 import { hrefTo } from "./ov-today-bits.js";
 import { toolsCard } from "./ov-tools.js";
 
@@ -78,7 +79,7 @@ function tile(c, first) {
   const value = c.today == null ? "-" : first ? counter(c.today) : n(c.today);
   const was = c.yesterday != null ? (c.key === "leads" ? `vs ${n(c.yesterday)} yesterday by ${c.at}` : `vs ${n(c.yesterday)} yesterday at this hour`) : null;
   const line = d ? h("span", { class: "td-kc" }, h("span", { class: `td-chip ${d.dir}` }, d.dir === "up" ? "▲ " : d.dir === "down" ? "▼ " : "", d.text), h("span", null, was))
-    : h("span", { class: "td-kc", title: c.why ? `Not compared: ${c.why}.` : null }, c.today == null ? "Not counted yet today" : "vs yesterday at this hour: not recorded");
+    : h("span", { class: "td-kc", title: c.why ? `Not compared: ${c.why}.` : null }, c.today == null ? (c.never ? NO_LEADS : "Not counted yet today") : "vs yesterday at this hour: not recorded");
   return h("a", { class: "td-k", role: "listitem", href: hrefTo(route), title: `${def} Compared with yesterday from midnight to the same time of day${c.at ? ` (${c.at})` : ""}, counted by the same rules.` },
     h("span", { class: "td-kl" }, label), h("span", { class: "td-kv" }, value), line, spark(c, colour),
     h("span", { class: "td-key", "aria-hidden": "true" }, h("span", null, h("i", { class: "td-sw", style: { background: colour } }), "Today"),
@@ -90,11 +91,14 @@ export default function today(m, s, o = {}) {
   const { r, t } = figures(m, s);
   const until = m.live?.generated_at;
   // The head's "?": what "today so far" covers and how often each part is counted.
-  const foot = [`Today so far, ${long(m.today)}, 00:00 to ${until ? tzTime(until, { label: false }) : "now"} ${tzLabel()}.`,
+  const over = dayOver(m);              // SKALD-80: past the site's midnight, before its first count
+  const foot = [over ? `${overWords(over)}. Until it comes, the figures are ${long(over.was)}'s, 00:00 to ${tzTime(until, { label: false })} ${tzLabel()}.`
+    : `Today so far, ${long(m.today)}, 00:00 to ${until ? tzTime(until, { label: false }) : "now"} ${tzLabel()}.`,
     "Right now is asked for every 15 seconds; Refresh now counts this site at once. The tiles come from each live count. Yesterday at this hour is yesterday counted again from the log to the same time of day, by the same rules, and recounted by the audit."];
   const out = [...head("Overview", r, null)];
   const h1 = out[0]?.querySelector?.("h1");
   if (h1) out[0].insertBefore(help("Today so far", { text: foot, guide: "real-time" }), h1.nextSibling || null);
+  if (over) out.push(stateNote(`${overWords(over)}. Until it comes, the tiles below are ${long(over.was)}'s, to that count. The next live count comes within a few minutes; Refresh now counts this site at once.`));
   const setup = setupStrip(m);
   if (setup) out.push(setup);
   // #43: one page. Right now on top (who is here, the page each is on, Refresh now), then
@@ -108,6 +112,7 @@ export default function today(m, s, o = {}) {
     leads: lf?.ok ? lf.leads : null, ai: t?.cited ?? null,
   });
   const shownKeys = convFile(m) ? cs : cs.filter((c) => c.key !== "leads");
+  if (noLeadsYet(convFile(m))) for (const c of shownKeys) if (c.key === "leads" && c.today == null) c.never = true;
   out.push(h("section", { class: "td-strip td-today", "aria-label": "Today so far" },
     h("div", { class: "td-kpis", role: "list", "data-n": String(shownKeys.length) }, shownKeys.map((c) => tile(c, first)))));
   const tools = toolsCard(m, { today: true });

@@ -41,8 +41,8 @@ page_extra(...) adds to page_panel.answer (GET <page>/api/page-search):
                 (`history_first`: the first stored day at all; when they are
                 the same, Google may have shown it before)
   googlebot     Googlebot's latest fetch from the log: {"at", "status"}, or null
-  auto          {search: "burst" or "long"} for the page's searches marked likely
-                automated (SKALD-75, search/automated.py)
+  auto          {search: "operator", "burst" or "long"} for the page's searches
+                marked likely automated (SKALD-75, SKALD-77, search/automated.py)
   lines         with `per`: the page's LINES most shown searches' positions
                 per bucket of that Search tab period (reports.buckets):
                 {"buckets", "size", "rows": [tracked rows]}
@@ -241,10 +241,12 @@ def edits(per_day: dict, finals: dict, updates: list[str], first: str, last: str
 
 
 def update_days(db, site: str, path: str, config: dict | None, tz) -> list[str]:
-    """The page's update days, as the drawers mark them: its own modified dates
-    (page_dates), else its sitemap's lastmod dates (lifecycle). An input to the
-    before-and-after figures, like a name list: audit_page_dates.py and
-    audit_lastmod.py recount the dates themselves."""
+    """The page's update days, as the drawers mark them: its page dates' marks
+    (page_dates), else the marks its sitemap's lastmod dates make (lifecycle).
+    Neither has the first sitemap date seen or a day the sitemap re-dated many
+    pages (SKALD-82, redates.py). An input to the before-and-after figures,
+    like a name list: audit_page_dates.py and audit_lastmod.py recount the
+    dates themselves."""
     from .. import lifecycle
     try:
         from .. import page_dates
@@ -252,15 +254,19 @@ def update_days(db, site: str, path: str, config: dict | None, tz) -> list[str]:
             page_dates._page(path)) or {}
     except Exception:                    # noqa: BLE001 - an older history: none
         own = {}
+    # As the charts draw them (page-dates.js updateMarks): the rows' marks, else the
+    # sitemap history's unless the rows hold the sitemap's dates (lifecycle._dated).
     if own.get("changes"):
         return [c["day"] for c in own["changes"]]
+    if own.get("sitemap_rows"):
+        return []
     try:
         changes, _ = lifecycle.sitemap_changes(config or {},
                                                lifecycle.site_folder(config or {}, site))
     except Exception:                    # noqa: BLE001 - no sitemap kept: none
         return []
     entry = changes.get(lifecycle._norm(path)) or {}
-    return sorted({str(d)[:10] for d, _ in entry.get("lastmod_seen") or []})
+    return sorted({str(c["day"]) for c in entry.get("marks") or []})
 
 
 FIRST_SHOWN = """
@@ -373,7 +379,7 @@ def page_extra(db, site: str, path: str, first: date, last: date, *, per=None,
            "first_shown": shown, "history_first": history_first,
            "googlebot": googlebot(db, site, path)}
     marks = window_marks(db, site)
-    out["auto"] = {q: v[0] for q, v in marks.items() if q in mine}
+    out["auto"] = {q: automated.why(marks, q) for q in mine if automated.why(marks, q)}
     if per is not None and int(per) in PERIODS:
         out["lines"] = lines(stored, finals, first, last, int(per), path, pq)
     return out
@@ -396,7 +402,8 @@ def window_marks(db, site: str) -> dict:
     key = (where, site, last, summary["fetched_at"], summary["days"])
     if key not in _MARKS:
         end = date.fromisoformat(last)
-        stored, _ = sd.read(db, site, "google", end - timedelta(days=automated.WINDOW - 1), end,
+        # The longest Search period: "operator" marks come from its text on any of them.
+        stored, _ = sd.read(db, site, "google", end - timedelta(days=max(PERIODS) - 1), end,
                             ("query",))
         if len(_MARKS) > 16:
             _MARKS.clear()
@@ -419,7 +426,8 @@ def query_answer(db, site: str, query: str, per) -> dict:
     stored, _ = sd.read(db, site, "google", first, last, ("query", "query_page"))
     finals = day_finals(db, site, first, last)
     marked = window_marks(db, site)
-    mark = marked.get(query)
+    mark = marked.get(query) or (["operator", None, None, None, None, None]
+                                 if automated.operator(query) else None)
     row = _tracked(stored, finals, first, last, n, "query", [query], marked)
     days = span(first, last)
     with_pages = [d for d in days if "query_page" in (stored.get(d) or {})]

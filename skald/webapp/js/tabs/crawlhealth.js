@@ -54,7 +54,7 @@ function sitemapLine(sm) {
     return h("div", { class: "state ch-empty", role: "status" }, h("div", null,
       h("strong", null, "No sitemap found yet, so coverage and orphans cannot be counted. "),
       sm.error ? `The last try said: ${sm.error}. ` : "",
-      "Skald reads the site's sitemap once a day, as its own check (site-version-check): the files named on robots.txt's Sitemap: lines, and /sitemap.xml on the site's own host. To add one:",
+      "Skald reads the site's sitemap once a day, as its own check (site-version-check): the files named on robots.txt's Sitemap: lines, and /sitemap.xml on the site's www host (or its other hosts, when the www one cannot be reached). To add one:",
       h("ol", null,
         h("li", null, "Make a sitemap. Most site builders and CMSs write one (WordPress, Shopify, Webflow, Squarespace); a framework has a plugin (next-sitemap, @astrojs/sitemap, gatsby-plugin-sitemap)."),
         h("li", null, "Publish it on the site's own host, for example ", h("code", null, "https://www.example.com/sitemap.xml"), " (an index, gzip and plain text lists are read too)."),
@@ -62,8 +62,11 @@ function sitemapLine(sm) {
       "The next live run reads it; coverage counts from the next collected day."));
   }
   const files = (sm.sources || []).map((u) => u.replace(/^https?:\/\/[^/]+/, ""));
-  return h("p", { class: "sub ch-sitemap" }, h("b", null, `${n(sm.paths)} pages`), " in the sitemap",
+  // Which host answered (SKALD-85: the bare name when the www one cannot be reached).
+  const hosts = [...new Set((sm.sources || []).map((u) => (/^https?:\/\/([^/]+)/.exec(u) || [])[1]).filter(Boolean))];
+  return h("p", { class: "sub ch-sitemap" }, h("b", null, `${n(sm.paths)} page${sm.paths === 1 ? "" : "s"}`), " in the sitemap",
     files.length ? [" (", files.map((x, i) => [i ? ", " : "", h("code", null, x)]), ")"] : "",
+    hosts.length ? [" on ", hosts.map((x, i) => [i ? ", " : "", h("code", null, x)])] : "",
     sm.fetched_at ? `, read ${ago(sm.fetched_at)}` : "", ".",
     sm.truncated ? " The list was cut at its size limit." : "",
     sm.skipped ? ` ${n(sm.skipped)} URL${sm.skipped === 1 ? "" : "s"} on other hosts left out.` : "",

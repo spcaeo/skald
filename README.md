@@ -51,6 +51,7 @@
 
 ## What's new
 
+- **2.62.0: a drawer's figure equals its row and follows Traffic's filter; not counted yet is never 0; a page's Google figures follow the period, with unknown days drawn honestly; searches written with operators marked likely automated; More countries is one searchable list; a faster live count; update marks are page updates, not sitemap re-dates** ([changelog](CHANGELOG.md#2620-2026-12-01)).
 - **2.61.0: Microsoft Clarity as an optional tool, with each page's Clarity days; Search drawers drill down from a page to its searches and back; Positions says whether the site is moving up; likely-automated searches marked, with a people-only CTR; index status fixed for section links** ([changelog](CHANGELOG.md#2610-2026-12-01)).
 - **2.60.0: find a page by its full address or title; Hidden referral split out of Direct; forms counted honestly; fewer false security exposures, and a checked one can be marked Not a problem; Claude's fetches verified again; Gemini's live fetch and RiverBot named** ([changelog](CHANGELOG.md#2600-2026-11-28)).
 - **2.59.0: one Country / Source / Device filter for four Traffic tabs; Search figures up or down and why each opportunity; why the Retention curve moves; when to release; every event on Events; each page's own dates and Google figures; Yesterday from soon after midnight** ([changelog](CHANGELOG.md#2590-2026-11-26)).

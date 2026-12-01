@@ -21,7 +21,7 @@ import { subView } from "../tablestate.js";
 import { getJSON } from "../data.js";
 import { spark, moveWords, pathOf, pos, keepAll, KEPT as RK } from "./tr-search-reports.js";
 import { linesChart, bandChart } from "./tr-search-lines.js";
-import { autoPill, AUTO_LABEL } from "./tr-search-drill.js";
+import { autoPill, AUTO_LABEL, queryText } from "./tr-search-drill.js";
 
 export const KEPT = { people: subView("sepeo"), cmp: subView("secmp"), find: subView("sefind") };
 export const COMPARE = 5;
@@ -77,7 +77,7 @@ function columns(kind, per, label, onPick) {
       fmt: (_, r) => h("input", { type: "checkbox", class: "se-cmp", checked: chosen.has(r.key) || null, "aria-label": `Compare ${r.label}`,
         onclick: (e) => { e.stopPropagation(); onPick(r.key); } }) },
     kind === "page" ? { key: "label", label: "Page", path: true, href: (r) => r.key }
-      : { key: "label", label: "Query", copy: "text", copyValue: (r) => r.key, fmt: (v, r) => h("span", { class: "se-q" }, h("span", null, v), autoPill(r.auto)) },
+      : { key: "label", label: "Query", copy: "text", copyValue: (r) => r.key, csv: (r) => r.key, find: (r) => r.key, fmt: (v, r) => h("span", { class: "se-q" }, queryText(v), autoPill(r.auto)) },
     { key: "position", label: "Average", type: "num", fmt: pos, title: `Average position over ${label}` },
     { key: "first", label: "Start", type: "num", fmt: pos },
     { key: "last", label: "Latest", type: "num", fmt: pos },
@@ -142,7 +142,7 @@ export function positions(period, { open, label, perKey = "28", marksFor = () =>
     "Google's position is an average: the site's best place in each result shown, weighted by impressions. It is not a rank you can check by searching: it differs by place, device and person.",
     `Each point is one ${per}. Lower is better: 1 is the top result. Move compares the first point with the latest; Trend compares the first 3 final ${p.size === 1 ? "days" : "points"} with the last 3, never a provisional one, and flags a drop or climb of 3 places or more that is also a quarter or more of the position.`,
     "The chart on top counts every search with a row in each day (not only the tracked): how many were in the top 3, 4 to 10, 11 to 20 and past 20.",
-    `Likely automated: a search shown in bursts and almost never clicked, or a long machine-like one never clicked (rank trackers, AI agents). People only leaves them out; they are never deleted.`,
+    `Likely automated: a search written with search operators (site:, inurl: …), one shown in bursts and almost never clicked, or a long machine-like one never clicked (SEO checks, monitoring tools, rank trackers, AI agents). People only leaves them out; they are never deleted.`,
     prov ? `The newest ${prov === 1 ? "point is" : `${prov} points are`} provisional: Google may still change ${prov === 1 ? "it" : "them"}. Hatched in the chart, hollow and dashed in the lines.` : "Every point here is from final days.",
     "The 100 queries and the 100 pages shown most are tracked; Search all looks through every one.",
   ] });

@@ -18,6 +18,7 @@ audit_search_pages.py recounts the per-page figures by its own road.
 from __future__ import annotations
 
 from datetime import date, timedelta
+from functools import lru_cache
 
 from .data import Refused
 from .tools import SITE_ARG, schema, tool
@@ -53,7 +54,10 @@ def _figs(acc: list) -> dict:
             "position": round(acc[2] / acc[3], 2) if acc[3] else None}
 
 
+@lru_cache(maxsize=1 << 16)
 def page_path(key: str) -> str:
+    """A stored address's path (props.path_of), kept: one drawer reads each address on
+    every day of up to 480, so parsing each once matters (SKALD-77)."""
     from ..search.props import path_of
     return path_of(key)
 
@@ -117,6 +121,39 @@ def page_countries(stored: dict, days: list[str], path: str,
     rows = [{"country": k, **_figs(v)} for k, v in got.items()]
     rows.sort(key=lambda r: (-r["clicks"], -r["impressions"], r["country"]))
     return rows[:n], without
+
+
+def page_named(stored: dict, days: list[str], path: str, kind: str) -> dict:
+    """What a page's query_page or page_country rows add up to over the days, all of
+    them, not only the listed top (SKALD-77: the drawer says how much of the page its
+    tables cover): {"count", "clicks", "impressions"}. The rest of the page is what
+    Google does not name (anonymised queries) or a day's pairs past the TOP cut."""
+    from ..search.days import QP_SEP
+    keys: set = set()
+    acc = [0, 0, 0.0, 0]
+    for d in days:
+        for key, c, i, p in ((stored.get(d) or {}).get(kind) or {}).get("rows") or []:
+            a, _, b = str(key).partition(QP_SEP)
+            page, other = (b, a) if kind == "query_page" else (a, b)
+            if page and page_path(page) == path:
+                keys.add(other)
+                _add(acc, c, i, p)
+    return {"count": len(keys), "clicks": _num(acc[0]), "impressions": _num(acc[1])}
+
+
+def page_addresses(stored: dict, days: list[str], path: str) -> list[dict]:
+    """Each address Google gave for the path over the days (http and https, www and
+    none; the page's figures add them up), most shown first (SKALD-77: the Search tab
+    lists each address as its own row). A "#section" link counts in its address, as
+    the Search tab folds it (SKALD-73)."""
+    got: dict = {}
+    for d in days:
+        for key, c, i, p in ((stored.get(d) or {}).get("page") or {}).get("rows") or []:
+            if page_path(key) == path:
+                _add(got.setdefault(str(key).split("#", 1)[0], [0, 0, 0.0, 0]), c, i, p)
+    rows = [{"address": k, **_figs(v)} for k, v in got.items()]
+    rows.sort(key=lambda r: (-r["impressions"], -r["clicks"], r["address"]))
+    return rows
 
 
 def top_of(stored: dict, days: list[str], kind: str, n: int, by_path: bool = False) -> list[dict]:
@@ -220,17 +257,22 @@ def search_performance(ctx, args):
 
 
 def figures(db, site: str, engine: str, path: str | None, first: date, last: date,
-            top_queries: int = TOP_QUERIES) -> dict:
+            top_queries: int = TOP_QUERIES, lite: bool = False) -> dict:
     """The figures search_performance gives (audit_search_pages recounts them);
-    `top_queries`: how many of a page's queries (the page drawer asks for more)."""
+    `top_queries`: how many of a page's queries (the page drawer asks for more).
+    `lite` (a page only; SKALD-77): the days and totals alone, read from the total
+    and page rows only, for the page drawer's days before and its other-spelling
+    probe (every page row is kept now, so reading the rest there is waste)."""
     from ..search import days as sd
-    stored, finals = sd.read(db, site, engine, first, last)
+    lite = bool(lite and path)
+    stored, finals = sd.read(db, site, engine, first, last,
+                             ("total", "page") if lite else sd.KINDS)
     span = _span(first, last)
     have = [d for d in span if d in stored]
     out = {"missing_days": [d for d in span if d not in stored],
            "provisional_days": [d for d in have if not finals.get(d)], "days": []}
     inspected = None
-    if engine == "google":
+    if engine == "google" and not lite:
         from ..search import inspect
         inspected = inspect.latest(db, site, path) if path else inspect.counts(db, site)
     if path:
@@ -247,10 +289,15 @@ def figures(db, site: str, engine: str, path: str | None, first: date, last: dat
         out["not_in_page_table"] = unknown
         out["totals"] = None if len(unknown) == len(have) else _figs(acc)
         out["totals_partial"] = bool(unknown)
+        if lite:
+            return out
         out["top_queries"] = page_queries(stored, have, path, top_queries) \
             if engine == "google" else []
+        out["addresses"] = page_addresses(stored, have, path)
         if engine == "google":
             out["countries"], out["countries_not_stored"] = page_countries(stored, have, path)
+            out["queries_named"] = page_named(stored, have, path, "query_page")
+            out["countries_named"] = page_named(stored, have, path, "page_country")
     else:
         acc = [0, 0, 0.0, 0]
         for d in have:

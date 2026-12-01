@@ -31,7 +31,7 @@ export function scale(top) {
   return [step * Math.ceil(top / step), step];
 }
 
-function hatchDef(id) {
+export function hatchDef(id) {
   return `<defs><pattern id="${id}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(135)">` +
     `<rect width="5" height="5" fill="var(--sunk)"/><line x1="0" y1="0" x2="0" y2="5" stroke="var(--hatch)" stroke-width="1.5"/></pattern></defs>`;
 }
@@ -396,8 +396,11 @@ export function band(parts, total, play = true) {
   return el;
 }
 
+/* items: [name, color, kind]; kind "line" draws that one item as a line, "mark" as a ◆
+   (an update or marker line), "hatch" as a not-known strip, "ghost" as a faint line. */
 export function legend(items, line = false) {
   return h("ul", { class: "legend" }, items.map(([name, color, kind]) =>
-    h("li", null, h("span", { class: `sw${line || kind === "ghost" ? " line" : ""}${kind === "hatch" ? " hatch" : ""}${kind === "ghost" ? " ghost" : ""}`,
-      style: kind === "hatch" || kind === "ghost" ? null : { background: color } }), name)));
+    h("li", null, kind === "mark" ? h("span", { class: "mk-sw", "aria-hidden": "true", style: color ? { color } : null }, "◆")
+      : h("span", { class: `sw${line || kind === "ghost" || kind === "line" ? " line" : ""}${kind === "hatch" ? " hatch" : ""}${kind === "ghost" ? " ghost" : ""}`,
+        style: kind === "hatch" || kind === "ghost" ? null : { background: color } }), name)));
 }

@@ -98,6 +98,26 @@ class Automated(Base):
                          [0.003, 0.003, 0.0015, 0.0015, 0.0006, 0.00015, None])
         self.assertEqual((automated.busy_days(28), automated.busy_days(90)), (3, 9))
 
+    def test_search_operators(self):
+        """SKALD-77: a search written with operators is marked whatever its figures;
+        "site: x" (a space) and ordinary colons are words."""
+        for q in ('-site:facebook.com -site:fb.me ("monday.com" or "mondaydotcom")',
+                  "site:alpha.example/en-us/", "inurl:pricing crm", "FILETYPE:pdf report",
+                  '("clickup" or "click up") review', "(site:alpha.example", "+inurl:blog",
+                  "crm before:2025-11-25 after:2025-01-01"):
+            self.assertTrue(automated.operator(q), q)
+            self.assertEqual(automated.judge(q, 0, 3, 5.7, [3], 28)[0], "operator", q)
+            self.assertTrue(audit_search_auto._uses_operator(q), q)
+        for q in ("site visit checklist", "before: after photos", "10:30 meeting",
+                  "ratio 2:1", "kitchen before and after: ideas", "site::x", '"clickup" review',
+                  "foo-site:bar", "a+site:b", '"a" or "b', "clear cache:chrome", "before:after"):
+            self.assertFalse(automated.operator(q), q)
+            self.assertFalse(audit_search_auto._uses_operator(q), q)
+        self.assertEqual(automated.why({}, "site:alpha.example"), "operator")
+        self.assertEqual(automated.why({"x": ["burst"]}, "x"), "burst")
+        self.assertIsNone(automated.why(None, "x"))
+        self.assertIn("site", automated.rules()["operators"])
+
     def test_people_only_figures(self):
         with self.history() as h:
             got = reports.for_site(h.db, SD.SITE)
@@ -147,6 +167,67 @@ class Automated(Base):
             with mock.patch.object(automated, "people", off):
                 found = audit_search_auto.check(h.db, SD.SITE)
             self.assertTrue(any("search people" in f for f in found), found)
+
+
+class Operators(unittest.TestCase):
+    """SKALD-77: the "operator" mark on stored days: one before the 90-day window
+    (marked by its text, 0 figures in the window), one only a page's query_page rows
+    name (the page drawer marks it), and the second road agreeing."""
+    OLD_Q = "site:beta.example/en-us/"
+    QP_Q = '-site:facebook.com -site:x.com ("beta" or "betadotcom")'
+    PAGE = "https://www.beta.example/guide/"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.db_path = Path(cls.tmp.name) / "history.sqlite"
+        last, old = date(2026, 11, 28), date(2026, 8, 1)       # 120 days apart
+        qp = sd.QP_SEP
+
+        def blob(rows, kind):
+            return sd.fold(rows, None, sd.TOP[kind])
+        days = {
+            old: {"total": sd.fold([], {"clicks": 0, "impressions": 12, "position": 3.0}, 0),
+                  "query": blob([[cls.OLD_Q, 0, 12, 3.0]], "query")},
+            last: {"total": sd.fold([], {"clicks": 1, "impressions": 53, "position": 6.0}, 0),
+                   "query": blob([["beta guide", 1, 50, 6.0]], "query"),
+                   "page": blob([[cls.PAGE, 1, 53, 6.0]], "page"),
+                   "query_page": blob([[f"beta guide{qp}{cls.PAGE}", 1, 50, 6.0],
+                                       [f"{cls.QP_Q}{qp}{cls.PAGE}", 0, 3, 5.7]], "query_page")}}
+        with History(cls.db_path) as h:
+            sd.write(h.db, "beta.example", "google", days, {old: True, last: True},
+                     "sc-domain:beta.example", SD.NOW)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_marked_wherever_listed(self):
+        with History(self.db_path) as h:
+            got = reports.for_site(h.db, "beta.example")
+            stored, _ = sd.read(h.db, "beta.example", "google", date(2025, 7, 1), date(2026, 11, 28))
+            marks = automated.for_window(stored, "2026-11-28")["queries"]
+            self.assertEqual(marks[self.OLD_Q], ["operator", None, None, None, None, None])
+            self.assertNotIn(self.QP_Q, marks)       # no query row: its text marks it where listed
+            rows = {r["key"]: r for r in got["480"]["positions"]["query"]["rows"]}
+            self.assertEqual((rows[self.OLD_Q]["auto"], rows["beta guide"]["auto"]), ("operator", None))
+            p = got["480"]["people"]
+            self.assertEqual((p["marked"], p["marked_impressions"], p["people_impressions"]),
+                             (1, 12, 53))
+            drawer = page_panel.answer(h.db, "beta.example", "/guide/", 28, tz=TZ)
+            self.assertEqual(drawer["auto"], {self.QP_Q: "operator"})
+            one = drill.query_answer(h.db, "beta.example", self.QP_Q, 28)
+            self.assertEqual(one["auto"][0], "operator")
+            self.assertEqual(audit_search_auto.check(h.db, "beta.example"), [])
+
+    def test_the_second_road_catches_a_missing_operator_mark(self):
+        real = automated.operator
+        with History(self.db_path) as h, \
+                mock.patch.object(automated, "operator", lambda q: False if q == self.OLD_Q else real(q)):
+            drill._MARKS.clear()
+            found = audit_search_auto.check(h.db, "beta.example")
+        drill._MARKS.clear()
+        self.assertTrue(any("search marks" in f for f in found), found)
 
 
 # --------------------------------------------- SKALD-73/74: one page, one row; flags
@@ -259,7 +340,7 @@ class PageDrawer(Base):
         self.assertEqual(lines["rows"][0]["points"][0], round((60 * 3 + 20 * 4 + 10 * 5) / 90, 2))
         self.assertNotIn("lines", self.answer(days=28))
         self.assertEqual(self.answer(per=480)["length"], 480)
-        self.assertEqual(self.answer(per=12, days=900)["length"], 93)   # not a period: days
+        self.assertEqual(self.answer(per=12, days=900)["length"], 480)  # not a period: days
 
     def test_before_and_after_each_update(self):
         with mock.patch.object(drill, "update_days", lambda *a: ["2026-10-10", "2026-10-25", "2026-11-30"]):

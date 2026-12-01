@@ -69,7 +69,8 @@ date**.
   old is dropped. The file lives in a subfolder, so the lists' clean-up never
   removes it. A file of another version is not read (no dates shown).
 - **Shown:** `page_index.json` and the page story (DATA-CONTRACT.md, "Page
-  lifecycle"): `lastmod`, `lastmod_seen`, and `updated` with `updated_source`
+  lifecycle"): `lastmod`, `lastmod_seen`, `lastmod_marks` (the update marks
+  these dates make, SKALD-82: no first date, no re-dated day), and `updated` with `updated_source`
   "sitemap" when neither the website's own list nor the page itself
   (SKALD-64, `site.page_dates`) gives an updated date. With `site.page_dates`
   on, page_dates.py also reads the sitemap's dates every 6 hours and keeps
@@ -87,8 +88,9 @@ list, every day named kept in `days.json`. Then it works out each page's
 `lastmod`, `lastmod_seen`, `updated` and `updated_source` again by the rule
 (the path cut at `?`, a `/` added unless it ends with one; every spelling's
 pairs sorted by day then date, a date kept once, the last `cap`; the latest
-date; the website's `updated` first) and compares them with what the page
-shows. A mismatch ends the run "withheld".
+date; the website's `updated` first), and `lastmod_marks` and the re-dated
+days by redates.py's rule with its own code (sharing only BULK_MIN,
+BULK_SHARE and BULK_PAGES), and compares them with what the page shows. A mismatch ends the run "withheld".
 
 ## The day kind `crawl_health`
 

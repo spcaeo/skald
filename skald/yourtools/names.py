@@ -76,15 +76,20 @@ VERCEL_LABELS = {"visitors": "Visitors", "pageviews": "Page views"}
 #                   past active meeting's invitees were read
 #   booked_7d       meetings made (created_at) in the 7 whole UTC days before asked_at's
 #   booked_prev_7d  the 7 days before those
+#   canceled_7d     canceled meetings whose cancellation was made (cancellation.created_at)
+#                   in the same 7 whole UTC days as booked_7d; NULL when a canceled
+#                   meeting's cancellation time is not known (SKALD-86: the headline puts
+#                   it beside booked_7d, where the window's `canceled` read as 22 against 4)
 #   bookings / dim  each event type's name (the meeting's "name"): its meetings
 # NULL for every count when the answer is not complete (more pages than Skald reads).
 CALENDLY_PAST = 90
 CALENDLY_AHEAD = 60
 CALENDLY_COUNTS = ("bookings", "upcoming", "past", "canceled", "no_shows", "booked_7d",
-                   "booked_prev_7d")
+                   "booked_prev_7d", "canceled_7d")
 CALENDLY_LABELS = {"bookings": "Bookings", "upcoming": "Upcoming", "past": "Past",
                    "canceled": "Canceled", "no_shows": "No-shows",
-                   "booked_7d": "Booked, last 7 days", "booked_prev_7d": "Booked, 7 days before"}
+                   "booked_7d": "Booked, last 7 days", "booked_prev_7d": "Booked, 7 days before",
+                   "canceled_7d": "Canceled, last 7 days"}
 CALENDLY_ACTIVE, CALENDLY_CANCELED = "active", "canceled"
 
 # Resend (tool_resend.py): three reports.

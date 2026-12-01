@@ -64,8 +64,12 @@ it out again by its own SQL):
   modified    the latest modified value the page itself gave
   title       the latest title the page gave (first_seen_at, then the text):
               {"text", "from"}
-  changes     every modified value, the page's and the sitemap's, one entry
-              per local day: {"day", "at" (the day's latest value), "sources"}
+  changes     the page's update marks, one entry per local day: {"day", "at"
+              (the day's latest value), "sources"}. Every day of the page's own
+              modified values, the sitemap's joining the days it shares; a
+              day only the sitemap dates is a mark when redates.py says so (not
+              the first sitemap date seen, not a day the sitemap re-dated many
+              pages), with "others": the other pages it changed that day
   check       the last read: {"at", "outcome", "status", "error"}
 """
 from __future__ import annotations
@@ -197,17 +201,30 @@ def _page(path: str) -> str:
 def view(db, site: str, tz) -> dict:
     """{page (spellings joined): {"published", "modified", "title", "changes",
     "check"}} (module doc). {} when the site has no rows."""
+    return view_all(db, site, tz)[0]
+
+
+def view_all(db, site: str, tz) -> tuple[dict, list]:
+    """(view(), the days the sitemap re-dated many pages: redates.judge)."""
+    from . import redates
     dates, checks = rows(db, site)
     out: dict[str, dict] = {}
 
     def entry(path):
         return out.setdefault(_page(path), {"published": None, "modified": None,
                                             "title": None, "changes": [], "check": None,
-                                            "_c": {}})
+                                            "_c": {}, "_s": {}})
 
     def rank(kind, value, seen):
         return (seen, value) if kind == "title" else (seen, order_key(value))
 
+    def put(cells, day, value, source):
+        got = cells.setdefault(day, {"day": day, "at": value, "sources": set()})
+        got["sources"].add(source)
+        if order_key(value) > order_key(got["at"]):
+            got["at"] = value
+
+    seen_sitemap: dict[str, list] = {}
     for path, kind, value, source, seen in dates:
         e = entry(path)
         item = {"at": value, "from": source, "seen": seen}
@@ -217,25 +234,37 @@ def view(db, site: str, tz) -> dict:
                 e[kind] = item
         if kind == "modified":
             day = local_day(value, tz)
-            if day:
-                got = e["_c"].setdefault(day, {"day": day, "at": value, "sources": set()})
-                got["sources"].add(source)
-                if order_key(value) > order_key(got["at"]):
-                    got["at"] = value
+            if day and source == "sitemap":
+                seen_sitemap.setdefault(_page(path), []).append((day, seen))
+                put(e["_s"], day, value, source)
+            elif day:
+                put(e["_c"], day, value, source)
     for path, at, outcome, status, error, _ in checks:
         e = entry(path)
         if e["check"] is None or at > e["check"]["at"]:
             e["check"] = {"at": at, "outcome": outcome, "status": status, "error": error}
-    for e in out.values():
+    # SKALD-82: a sitemap date joins a day the page itself dates; on its own it
+    # is a mark only when it is no baseline and no re-dated day (redates.py).
+    marks, bulk = redates.judge(seen_sitemap)
+    for page, e in out.items():
+        cells, mine = e.pop("_c"), marks.get(page) or {}
+        # Whether the rows hold a sitemap date of the page: then they judge the
+        # sitemap's dates, else lifecycle's lastmod_marks do (not shown itself).
+        e["sitemap_rows"] = bool(e["_s"])
+        for day, got in e.pop("_s").items():
+            if day in cells:
+                put(cells, day, got["at"], "sitemap")
+            elif day in mine:
+                cells[day] = {**got, "others": mine[day]}
         e["changes"] = [{**c, "sources": sorted(c["sources"])}
-                        for _, c in sorted(e.pop("_c").items())]
+                        for _, c in sorted(cells.items())]
         for kind in DATED:
             if e[kind]:
                 e[kind] = {"at": e[kind]["at"], "from": e[kind]["from"],
                            "day": local_day(e[kind]["at"], tz)}
         if e["title"]:
             e["title"] = {"text": e["title"]["at"], "from": e["title"]["from"]}
-    return out
+    return out, bulk
 
 
 # ------------------------------------------------------------- fetching a page
@@ -516,7 +545,7 @@ def refresh(config: dict, live_dir, history, site: str, now: datetime | None = N
             todo = due(candidates(config, live_dir, history, site, today), by_path, latest, now,
                        untitled)
         hosts = sitemap.hosts_of(config) or [site_name(config).lower()]
-        home = sitemap._home(hosts)
+        home = sitemap.home_of(config, live_dir) or sitemap._home(hosts)
         stop = clock() + BUDGET
         for i, (path, _) in enumerate(todo[:min(BATCH, left)]):
             if clock() > stop - 2:
@@ -546,7 +575,7 @@ def refresh(config: dict, live_dir, history, site: str, now: datetime | None = N
 
 
 def live_step(ctx) -> None:
-    """cli._after_live: refresh() when the site has it on; a failure is said, never raised."""
+    """live_steps.after_live: refresh() when the site has it on; a failure is said, never raised."""
     if not enabled(ctx.config):
         return
     try:
