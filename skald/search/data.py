@@ -15,7 +15,15 @@ Per engine ("google", "bing"):
               days.fold's top rows per day, then the top TABLE_ROWS of the
               sums; the rest in "others", what the engine does not attribute
               in "unattributed"; `folded_days`: days on which some rows were
-              already in "(all others)", so a row's sum may be short)
+              already in "(all others)", so a row's sum may be short). The
+              page table keys a page by its address without "#section"
+              (SKALD-73, reports.page_key): a section link's rows are added
+              to its page, and `sections` lists them per page:
+              {page: [[section, clicks, impressions, ctr, position]]}, the
+              SECTIONS most shown of each listed page
+  automated   (SKALD-75, Search Console only) the likely-automated queries:
+              search/automated.py's marks over its window, null when none
+              is stored
 
 crosscheck: Search Console clicks beside Skald's people from Google search,
 per day and per landing page, over the last CROSS_DAYS days that are final
@@ -33,7 +41,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from .. import store_extras as sx
-from . import days as sd, health, reports, state
+from . import automated, days as sd, health, reports, state
 from .props import path_of
 from .sync import ENGINE_NAMES, connected
 
@@ -41,6 +49,7 @@ PERIODS = (7, 28, 90, 480)
 TABLE_ROWS = {"query": 300, "page": 200, "country": 100, "device": 10, "appearance": 50}
 CROSS_DAYS = 28
 PAGES = 30
+SECTIONS = 20
 OTHER = "(all others)"
 
 
@@ -107,6 +116,50 @@ def _sum_kind(blobs: list[dict], cap: int) -> dict:
     }
 
 
+def _weigh(acc: list, c, i, p) -> None:
+    acc[0] += c
+    acc[1] += i
+    if p is not None and i:
+        acc[2] += p * i
+        acc[3] += i
+
+
+def fold_sections(blob: dict) -> tuple[dict, dict]:
+    """A page blob with each "page#section" row added to its page's row (one
+    page, one row; SKALD-73), and {page: {section: [clicks, impressions,
+    position x impressions, impressions with a position]}}."""
+    rows: dict = {}
+    sections: dict = {}
+    for key, c, i, p in blob.get("rows") or []:
+        page, mark, section = str(key).partition("#")
+        _weigh(rows.setdefault(page, [0, 0, 0.0, 0]), c, i, p)
+        if mark:
+            _weigh(sections.setdefault(page, {}).setdefault(section, [0, 0, 0.0, 0]), c, i, p)
+    # The position unrounded: _sum_kind weighs it again, so rounding here would bias it.
+    out = [[k, sd._clean(v[0]), sd._clean(v[1]), v[2] / v[3] if v[3] else None]
+           for k, v in rows.items()]
+    return {**blob, "rows": out}, sections
+
+
+def _sections(blobs: list[dict], pages: list[str]) -> dict:
+    got: dict = {}
+    for b in blobs:
+        for page, secs in fold_sections(b)[1].items():
+            for sec, v in secs.items():
+                acc = got.setdefault(page, {}).setdefault(sec, [0, 0, 0.0, 0])
+                for k in range(4):
+                    acc[k] += v[k]
+    out = {}
+    for page in pages:
+        secs = got.get(page)
+        if not secs:
+            continue
+        ranked = sorted(secs.items(), key=lambda kv: (-kv[1][1], -kv[1][0], kv[0]))[:SECTIONS]
+        out[page] = [[sec, sd._clean(v[0]), sd._clean(v[1]), _ctr(v[0], v[1]),
+                      round(v[2] / v[3], 2) if v[3] else None] for sec, v in ranked]
+    return out
+
+
 def period(stored: dict, finals: dict, last: str, n: int) -> dict:
     end = date.fromisoformat(last)
     first = (end - timedelta(days=n - 1)).isoformat()
@@ -117,6 +170,9 @@ def period(stored: dict, finals: dict, last: str, n: int) -> dict:
         blobs = [v[kind] for v in picked.values() if kind in v]
         if kind == "total":
             out["totals"] = _sum_kind(blobs, 1)["total"]
+        elif kind == "page" and blobs:
+            out[kind] = _sum_kind([fold_sections(b)[0] for b in blobs], TABLE_ROWS[kind])
+            out[kind]["sections"] = _sections(blobs, [r[0] for r in out[kind]["rows"]])
         elif blobs:
             out[kind] = _sum_kind(blobs, TABLE_ROWS[kind])
     return out
@@ -142,7 +198,11 @@ def engine_part(p, site: str, engine: str, source: str | None, folder) -> dict:
                                  "position": t["position"], "final": bool(finals.get(d))})
     for n in PERIODS:
         part["periods"][str(n)] = period(stored, finals, summary["last"], n)
-    for n, got in reports.periods(stored, finals, summary, full=engine == "google").items():
+    google = engine == "google"
+    auto = automated.for_window(stored, summary["last"]) if google else None
+    if google:
+        part["automated"] = auto
+    for n, got in reports.periods(stored, finals, summary, full=google, auto=auto).items():
         part["periods"][n].update(got)
     return part
 

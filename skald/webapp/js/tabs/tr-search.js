@@ -24,10 +24,12 @@ import { rove } from "../place.js";
 import { countryWords } from "./readers.js";
 import { info } from "./tiles.js";
 import { head, notBuiltNote } from "./common.js";
-import { figures, need } from "../data.js";
+import { figures, need, getJSON } from "../data.js";
 import { subView } from "../tablestate.js";
 import { withUrl, copyIf } from "../urlactions.js";
 import * as R from "./tr-search-reports.js";
+import * as P from "./tr-search-positions.js";
+import * as D from "./tr-search-drill.js";
 import { connectCard, sourceLink, mayConnect } from "../ui/connect.js";
 import { poll, redraw, watchBuilt, arrivedBox } from "../ui/live.js";
 import { pill } from "../ui/pill.js";
@@ -245,57 +247,82 @@ function trend(daysIn, key) {
 
 // ------------------------------------------------------------------ tables
 
+const FACTS = (row) => [["Clicks", n(row.clicks)], ["Impressions", n(row.impressions)], ["CTR", pct(row.ctr)], ["Average position", pos(row.position)]];
+const factsEl = (row) => h("dl", { class: "se-facts" }, FACTS(row).flatMap(([k, v]) => [h("dt", null, k), h("dd", null, v)]));
+
+/* A page's or a search's drawer. Google's drawers drill down both ways (SKALD-73,
+   tr-search-drill.js): a page's searches, section links, other addresses, before and after
+   each update and Google's view of it; a search's pages and the page Google preferred.
+   They come from the helper (api/page-search, api/search-query); a row the period's tables
+   do not hold (opened from another drawer) gets its figures from there too. */
 function rowDrawer(kind, row, part, period, s, file) {
   const e = engine;
-  const facts = [["Clicks", n(row.clicks)], ["Impressions", n(row.impressions)], ["CTR", pct(row.ctr)], ["Average position", pos(row.position)]];
+  const google = e === "google";
+  const key = String(row.key);
+  const path = kind === "page" ? pagePath(key) : null;
+  let facts = factsEl(row);
   // SKALD-64: the page's published and last updated dates, under Average position (page-dates.js).
   const datesP = h("p", { class: "se-dates", hidden: true });
-  const body = [h("dl", { class: "se-facts" }, facts.flatMap(([k, v]) => [h("dt", null, k), h("dd", null, v)])), datesP,
-    h("p", { class: "note" }, `${toolOf(e)}'s figures, ${short(period.first)} to ${short(period.last)}${e === "google" ? " (Pacific Time days)" : ""}. Summed from each day's top rows: on a day this ${kind} was below the top list it counts in "(all others)" instead.`)];
-  if (kind === "page") {
-    const path = pagePath(row.key);
-    const ours = (file.crosscheck?.pages || []).find((p) => p.path === path);
-    if (ours && e === "google") body.push(h("p", null, `Skald's people from Google search on this page, over the cross-check's days: ${n(ours.skald_visits)} (Search Console: ${n(ours.search_console_clicks)} clicks).`));
-    body.push(h("p", null, h("a", { href: S.hashFor({ ...s, tab: "traffic/pages", page: path, dd: "" }) }, `Open ${path}: its story since it was published`)));
-  }
-  let pageFor = kind === "page" ? pagePath(row.key) : null;
+  const body = [facts, datesP,
+    h("p", { class: "note" }, `${toolOf(e)}'s figures, ${short(period.first)} to ${short(period.last)}${google ? " (Pacific Time days)" : ""}. Summed from each day's top rows: on a day this ${kind} was below the top list it counts in "(all others)" instead.${row.clicks == null ? " Not among this period's rows: the figures below come from the stored days." : ""}`)];
+  let pageFor = path;
   if (kind === "query") {
-    const opp = (period.opportunities?.rows || []).find((o) => String(o.query) === String(row.key));
+    const opp = (period.opportunities?.rows || []).find((o) => String(o.query) === key);
     if (opp?.page) pageFor = R.pathOf(opp.page);
     if (opp?.page) body.push(h("p", null, "Shown most on ", withUrl(R.pathOf(opp.page), opp.page, { cls: "ua-after" }),
       opp.pages > 1 && opp.page_share != null ? ` (${Math.round(opp.page_share * 100)}% of its impressions, of ${n(opp.pages)} pages)` : "",
       `. ${R.RULE_WORDS[opp.rule]}: an opportunity.`));
-    else body.push(h("p", { class: "note" }, "The engine does not give, in this table, which page each query led to."));
+    else if (!google) body.push(h("p", { class: "note" }, "The engine does not give, in this table, which page each query led to."));
   }
-  // Its average position over time, when it is among the tracked (search/reports.py).
-  const tracked = (period.positions?.[kind]?.rows || []).find((r) => String(r.key) === String(row.key));
+  // Its average position over time (clicks as bars under it), when it is among the tracked.
+  const tracked = (period.positions?.[kind]?.rows || []).find((r) => String(r.key) === key);
   let chart = tracked && R.positionChart(period.positions, tracked);
+  const chartNote = (t, size) => h("p", { class: "note" }, `Google's position is an average, weighted by impressions; 1 is the top. ${R.moveWords(t.change) === "-" ? "" : `Move: ${R.moveWords(t.change)}.`} Bars: clicks. A gap: no row that ${size === 1 ? "day" : "stretch"}. Hollow: provisional.`, markNote);
   const markNote = h("span");
-  if (chart) body.push(h("h3", null, "Average position over time"), chart,
-    h("p", { class: "note" }, `Google's position is an average, weighted by impressions; 1 is the top. ${R.moveWords(tracked.change) === "-" ? "" : `Move: ${R.moveWords(tracked.change)}.`} A gap: no row that ${period.positions.size === 1 ? "day" : "stretch"}. Hollow: provisional.`, markNote));
+  const chartBox = h("div");
+  if (chart) chartBox.append(h("h3", null, "Average position over time"), chart, chartNote(tracked, period.positions.size));
+  body.push(chartBox);
+  const more = google && (kind === "page" || kind === "query") ? h("div", { class: "se-more" }, h("p", { class: "muted", role: "status" }, "Loading the drill-down…")) : null;
+  if (more) body.push(more);
+  if (kind === "page") body.push(h("p", null, h("a", { href: S.hashFor({ ...s, tab: "traffic/pages", page: path, dd: "", sq: "" }) }, `Open ${path}: its story since it was published`)));
   // The page's dates and its updates on the chart, once page_index.json is here.
-  if (pageFor && model) {
-    need(model, ["page_index"]).then(() => {
-      const p = rowFor(model, pageFor);
-      if (!p) return;
-      const words = [datesLine(p) ? `${kind === "query" ? `The page it showed most, ${pageFor}: ` : ""}${datesLine(p)}.` : "", checkWords(p)].filter(Boolean).join(" ");
-      if (words) { datesP.textContent = words; datesP.hidden = false; }
-      const marks = updateMarks(p);
-      const fresh = marks.length && chart && R.positionChart(period.positions, tracked, marks);
-      if (fresh && chart.isConnected) {
-        chart.replaceWith(fresh);
-        chart = fresh;
-        markNote.textContent = " Dashed marks: the page's updates (hover for the date and where it comes from); Google's days are Pacific Time, the updates the site's own days.";
+  const datesReady = pageFor && model ? need(model, ["page_index"]).then(() => rowFor(model, pageFor)).catch(() => null) : Promise.resolve(null);
+  datesReady.then((p) => {
+    if (!p) return;
+    const words = [datesLine(p) ? `${kind === "query" ? `The page it showed most, ${pageFor}: ` : ""}${datesLine(p)}.` : "", checkWords(p)].filter(Boolean).join(" ");
+    if (words) { datesP.textContent = words; datesP.hidden = false; }
+    const marks = updateMarks(p);
+    const fresh = marks.length && chart && R.positionChart(period.positions, tracked, marks);
+    if (fresh && chart.isConnected) {
+      chart.replaceWith(fresh);
+      chart = fresh;
+      markNote.textContent = " Dashed marks: the page's updates (hover for the date and where it comes from); Google's days are Pacific Time, the updates the site's own days.";
+    }
+  });
+  if (more) {
+    const url = kind === "page" ? `api/page-search?path=${encodeURIComponent(path)}&per=${per}` : `api/search-query?q=${encodeURIComponent(key)}&per=${per}`;
+    Promise.all([getJSON(url).catch(() => null), datesReady]).then(([got, p]) => {
+      if (!got?.ok || got.connected === false) { more.replaceChildren(h("p", { class: "note" }, "The drill-down (searches, pages, section links, before and after each update) is answered by Skald's server, which did not answer here.")); return; }
+      if (row.clicks == null) {
+        const t = kind === "page" ? got.totals : got.row;
+        if (t) { const f = factsEl({ ...t, ctr: t.impressions ? t.clicks / t.impressions : null }); facts.replaceWith(f); facts = f; }
+        if (!chart && kind === "query" && got.row) {
+          chart = R.positionChart({ buckets: got.buckets, size: got.size }, got.row);
+          if (chart) chartBox.append(h("h3", null, "Average position over time"), chart, chartNote(got.row, got.size));
+        }
       }
-    }).catch(() => {});
+      if (kind === "page") more.replaceChildren(...D.pageParts(got, { path, marks: updateMarks(p), dates: p }), ...D.afterClick(path, file.crosscheck));
+      else more.replaceChildren(...D.queryParts(got));
+    });
   }
   // In the address as sq=<kind>.<engine>:<key> (js/overlays.js): a link reopens it.
-  const title = kind === "query" ? copyIf("text", textOf(kind, row.key), String(row.key), { label: "query" }) : kind === "page" ? withUrl(textOf(kind, row.key), String(row.key), { cls: "ua-after" }) : textOf(kind, row.key);
+  const title = kind === "query" ? copyIf("text", textOf(kind, key), key, { label: "query" }) : kind === "page" ? withUrl(textOf(kind, key), key, { cls: "ua-after" }) : textOf(kind, key);
   return openDrawer({ title, subtitle: `${nameOf(e)} search, ${KINDS.find((x) => x[0] === kind)[2].toLowerCase()}`, body: h("div", null, body), size: "md", key: "search-row",
     route: { key: "sq", value: `${kind}.${e}:${row.key}` } });
 }
 
-/* sq=<kind>.<engine>:<key>, from a link: the row in the period on screen, else the plain line. */
+/* sq=<kind>.<engine>:<key>, from a link: the row in the period on screen; for Google a page
+   or a search the tables do not hold is opened all the same (its drill-down has the figures). */
 export function openSearchKey(m, s, value) {
   model = m;
   const [, kind, e, key] = /^([a-z]+)\.(google|bing):(.*)$/s.exec(String(value)) || [];
@@ -303,15 +330,23 @@ export function openSearchKey(m, s, value) {
   const part = file?.engines?.[e];
   if (!kind || !part?.connected) return "That search row is not in the figures on this page: the engine is not connected here.";
   engine = e;
+  // The period the address names (a link, or Back across a period change), not the last one drawn.
+  if (PERIODS.some(([k]) => k === KEPT.per.get())) per = KEPT.per.get();
   const period = part.periods?.[per];
   const found = rowOf(period, kind, key);
-  if (!found) return `That search row is not in the ${PERIODS.find(([k]) => k === per)?.[1] || "period"} on screen. Choose a longer period, or it is no longer among the engine's rows.`;
-  return rowDrawer(kind, found, part, period, s, file);
+  if (found) return rowDrawer(kind, found, part, period, s, file);
+  if (e === "google" && period && (kind === "query" || kind === "page")) {
+    return rowDrawer(kind, { key, label: textOf(kind, key), clicks: null, impressions: null, ctr: null, position: null }, part, period, s, file);
+  }
+  return `That search row is not in the ${PERIODS.find(([k]) => k === per)?.[1] || "period"} on screen. Choose a longer period, or it is no longer among the engine's rows.`;
 }
 
-/* A row of the period's own table, else one the reports hold (tr-search-reports.js). */
+/* A row of the period's own table, else one the reports hold (tr-search-reports.js). A page
+   opened by its path (from a drawer) is its most shown address of that path. */
 function rowOf(period, kind, key) {
-  const row = (period?.[kind]?.rows || []).find((x) => String(x[0]) === String(key));
+  const all = period?.[kind]?.rows || [];
+  const row = all.find((x) => String(x[0]) === String(key))
+    || (kind === "page" && String(key).startsWith("/") ? all.filter((x) => pagePath(x[0]) === key).sort((a, b) => b[2] - a[2])[0] : null);
   if (row) {
     const [k2, clicks, impressions, ctr, position] = row;
     return { key: k2, label: textOf(kind, k2), clicks, impressions, ctr, position };
@@ -322,13 +357,19 @@ function rowOf(period, kind, key) {
 
 function kindTable(kind, title, colName, blob, part, period, s, file) {
   const e = engine;
-  const rows = (blob.rows || []).map(([key, clicks, impressions, ctr, position]) => ({ key, label: textOf(kind, key), clicks, impressions, ctr, position }));
+  // SKALD-75: a likely-automated search is marked (and can be filtered); SKALD-73: a page's
+  // section links are in its row, said beside it.
+  const marked = kind === "query" && e === "google" ? part.automated?.queries || {} : {};
+  const secs = kind === "page" ? blob.sections || {} : {};
+  const rows = (blob.rows || []).map(([key, clicks, impressions, ctr, position]) => ({ key, label: textOf(kind, key), clicks, impressions, ctr, position, auto: marked[key]?.[0] || null, secs: secs[key]?.length || 0 }));
   const t = table([
-    { key: "label", label: colName, path: kind === "page", href: (r) => r.key, fmt: (v, r) => labelOf(kind, r.key) },
+    { key: "label", label: colName, path: kind === "page", href: (r) => r.key, fmt: (v, r) => (r.auto || r.secs ? h("span", { class: "se-q" }, h("span", null, labelOf(kind, r.key)), D.autoPill(r.auto),
+      r.secs ? h("span", { class: "muted" }, `+ ${r.secs} section link${r.secs === 1 ? "" : "s"}`) : null) : labelOf(kind, r.key)) },
     { key: "clicks", label: "Clicks", num: true },
     { key: "impressions", label: "Impressions", num: true },
     { key: "ctr", label: "CTR", type: "num", fmt: pct },
     { key: "position", label: "Position", type: "num", fmt: pos, title: "Average position: 1 is the top result" },
+    ...(kind === "query" && e === "google" ? [{ key: "auto", label: "Likely automated", hide: true, filter: "enum", fmt: (v) => (v ? D.AUTO_LABEL : "No"), csv: (r) => (r.auto ? D.AUTO_LABEL : "") }] : []),
   ], { caption: `${nameOf(e)} search, ${title.toLowerCase()}`, rows, file: `search-${e}-${kind}-${per}d.csv`, sortKey: "clicks",
     placeholder: `Search ${title.toLowerCase()}`, empty: `No ${title.toLowerCase()} in these days.`, rowDrill: false,
     onRow: (r) => rowDrawer(kind, r, part, period, s, file) });
@@ -453,13 +494,16 @@ export default function search(m, s) {
     const label = PERIODS.find(([k]) => k === per)?.[1] || "days";
     const against = R.earlierLine(e, label, period.provisional_days?.length || 0, engine);
     const ctrNow = t.impressions ? t.clicks / t.impressions : t.ctr;     // not the stored CTR, rounded to 4 places
+    const people = google ? period.people : null;                          // SKALD-75
     out.push(h("section", { class: "s" }, h("div", { class: "kpis" },
       tile("Clicks", n(t.clicks), when, `Clicks on the site in ${nameOf(engine)}'s results. A click is not a visit${google ? ": see Cross-check" : ""}.`, "clicks", n),
       tile("Impressions", n(t.impressions), period.provisional_days?.length ? `${period.provisional_days.length} provisional day${period.provisional_days.length === 1 ? "" : "s"}` : "every day final",
         `How often a result of the site was shown in ${nameOf(engine)}'s results.`, "impressions", n),
-      tile("CTR", ctrPct(ctrNow), "clicks per impression", "Clicks divided by impressions over these days.", "ctr", ctrPct),
+      tile("CTR", ctrPct(ctrNow), people?.marked ? `people only: ${ctrPct(people.people_ctr)}` : "clicks per impression",
+        people?.marked ? `Clicks divided by impressions over these days. People only leaves out the ${n(people.marked)} searches marked likely automated (${n(people.marked_impressions)} impressions, ${n(people.marked_clicks)} clicks): ${ctrPct(people.people_ctr)}.` : "Clicks divided by impressions over these days.", "ctr", ctrPct),
       tile("Average position", pos(t.position), "1 is the top result", "The average of the site's best position in each result shown, weighted by impressions. Lower is better.", "position", pos)),
-      against ? h("p", { class: "note se-against" }, against) : null));
+      against ? h("p", { class: "note se-against" }, against) : null,
+      people?.marked ? h("p", { class: "note se-people" }, `${n(people.marked)} search${people.marked === 1 ? " is" : "es are"} marked likely automated (shown in bursts and almost never clicked, or long machine-like searches never clicked): ${n(people.marked_impressions)} of the ${n(people.impressions)} impressions. They stay in every figure; without them the CTR is ${ctrPct(people.people_ctr)}.${people.folded_days ? ` On ${n(people.folded_days)} days some searches were below Google's top list and cannot be taken out, so people only can still hold a little of them.` : ""}`) : null));
     // Search Console: one section at a time, in the address (sesec_view); Bing has only the figures.
     const sec = google && SECTIONS.includes(KEPT.sec.get()) ? KEPT.sec.get() : "figures";
     if (google) {
@@ -470,11 +514,11 @@ export default function search(m, s) {
         ["opps", `Opportunities (${n(period.opportunities?.count || 0)})`],
         ["changes", ch?.state === "ok" ? `New and lost (${n(ch.new.count + ch.lost.count)})` : "New and lost"],
         ["positions", "Positions"], ["cross", "Cross-check"]], sec,
-      (k) => { KEPT.sec.set(k, "figures"); R.KEPT.all.set(""); paint(); })));
+      (k) => { KEPT.sec.set(k, "figures"); R.KEPT.all.set(""); P.KEPT.cmp.set(""); P.KEPT.find.set(""); paint(); })));
       const ctx = { open, label };
       if (sec === "opps") out.push(R.opportunities(period, ctx));
       if (sec === "changes") out.push(R.changes(period, ctx));
-      if (sec === "positions") out.push(R.positions(period, ctx));
+      if (sec === "positions") out.push(P.positions(period, { ...ctx, perKey: per, marksFor: (path) => (model ? updateMarks(rowFor(model, path)) : []) }));
       if (sec === "cross") out.push(crossBlock(file.crosscheck, s));
       if (sec !== "figures") { root.replaceChildren(...out.filter(Boolean)); return; }
     }

@@ -186,7 +186,12 @@ await load("#traffic/search?sq=query.google:skald%20analytics");
 assert.ok(top()?.textContent.includes("skald analytics"), "the query's drawer opens");
 top().querySelector(".dw-x").click();
 await tick();
+// SKALD-73: a Google search or page the tables do not hold still opens (its drill-down has the figures)
 await load("#traffic/search?sq=query.google:nothing");
+assert.ok(top()?.textContent.includes("Not among this period's rows"), "a search reached by drilling opens");
+top().querySelector(".dw-x").click();
+await tick();
+await load("#traffic/search?sq=country.google:nothing");
 assert.match(panel.textContent, /That search row is not in the 28 days on screen/);
 
 // ---- Connections: conn=send|api|mcp&step=<n>

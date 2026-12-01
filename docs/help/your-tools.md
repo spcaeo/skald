@@ -1,4 +1,4 @@
-# Your own tools: figures from Google Analytics, Vercel, Calendly and Resend, beside Skald's
+# Your own tools: figures from Google Analytics, Vercel, Calendly, Resend and Microsoft Clarity, beside Skald's
 
 Skald counts from your server's log. Your other tools count in their own way: Google Analytics counts the browsers that ran its script, a booking tool counts its bookings. Skald can show their figures too, read with your own keys, in their own area, each labelled with the tool it came from. They are never added to Skald's own counts. This guide covers connecting a tool, where its figures show, what each state means, and how Skald checks every figure it shows.
 
@@ -6,6 +6,8 @@ Skald counts from your server's log. Your other tools count in their own way: Go
 
 - **Overview**, under **What changed** on 7, 30 or 90 days, and at the foot of **Today**: the card **From your tools**, one line per tool you connected, with its key figures, the tool's own period and when it last answered. On Today it says so: these are the tool's own days, never today's. When the tool gave more than its totals, **All figures from <tool>** opens a drawer with every table it gave (in the address: `ytool=ga4`). Owners and admins also see **Sources: Leads & tools**, which opens the group that feeds it. With no tool connected it is one quiet line, **From your tools: none connected**, with **Connect** (or, for a viewer, "Ask an admin to connect it").
 - **Settings › This site › Leads & tools**, in the group **Your own tools**: each tool is a row with its state (Connected, Waiting, Failing, Not connected), when it last answered and one action. Open the row for its details: where its key is kept, its settings and one main button (**Sync now**, or **Save** once you change a setting). **Pause** and **Remove the key** sit in a quieter row under it. In the address: `tool=your-<tool>`, such as `tool=your-ga4`.
+
+- **Traffic › Pages**, a page's drawer (under Google Search) and a page's story (opened from **Pages by publish date**, after AI readiness): with Microsoft Clarity connected, **Microsoft Clarity** shows Clarity's own figures for that page, day by day, and links to Clarity's heatmaps and recordings.
 
 Only owners and admins of the site connect or change a tool. Anyone on the site sees the figures on Overview.
 
@@ -52,6 +54,21 @@ For a site on Vercel with Web Analytics on. Skald reads, every 6 hours, Vercel's
 Skald's own count of the same site comes from Vercel's log drain (your server log, as for every other site). This is Vercel's own visitor count, shown apart and never added in.
 
 **What it needs:** the **project ID** (Vercel, the project's Settings › General), the **team ID** when the project belongs to a team (`team_...`, the team's Settings › General), and **a Vercel access token** (Account Settings › Tokens › Create). Vercel tokens cannot be read-only: make one scoped to the project's team only, with an expiry, and paste it nowhere else. If Vercel refuses (an expired token, no such project, Web Analytics not on the plan), the drawer says which.
+
+## Microsoft Clarity
+
+Optional: for a site that already runs Microsoft Clarity (its free heatmaps and session recordings). Skald does not need it; it shows Clarity's own figures beside Skald's, never in them.
+
+Once a day Skald asks Clarity for the **last 24 hours**: Clarity's **sessions**, **distinct users** and **pages per session**, and whatever else Clarity gives in the same answer (scroll depth, rage clicks, dead clicks, quick backs, script errors and so on), for the whole site, for each **page**, each **device** and each **channel**. Clarity keeps only the last few days for its API, so Skald keeps each day as it comes. A day Skald could not ask stays empty, never 0, and cannot be fetched later.
+
+- **On Overview**, Clarity's line shows its sessions, users and pages per session for its last 24 hours; **All figures from Microsoft Clarity** opens every table.
+- **In a page's drawer or its story** (Traffic › Pages), **Microsoft Clarity** lists the page's figures for each of the last 14 days, says which days were not asked and which days Clarity did not list the page (a longer list shows 15 rows and scrolls, its column names on top), and has **Open heatmaps in Clarity**, **Recordings** and **Clarity dashboard**. Heatmaps and recordings stay in Clarity: Clarity has no way to show them elsewhere, and no link to one page's heatmap, so pick the page on Clarity's heatmaps page.
+
+Clarity counts the visitors whose browsers ran its script (in the EEA, the UK and Switzerland, only those who allowed it) and filters bots its own way, so its sessions are not Skald's visits.
+
+**What it needs:** a **Data Export token**. A Clarity project admin makes it: in Clarity, open the project, then **Settings › Data Export › Generate new API token**, give it a name and copy it. It can only read that project's figures. Add the **project ID** too (Clarity, Settings › Overview, or the end of `clarity.ms/tag/...` in your site's Clarity code) to get the links to heatmaps and recordings; Skald fills it in when its site check found Clarity's code. Clarity is free, and its export API comes with it: nothing to buy.
+
+**Its limit:** Clarity answers 10 questions a day per project; Skald asks 4 once a day. **Sync now** asks again, up to that limit; past it, Skald says to try after midnight UTC. Another tool using the same project's export token shares the 10.
 
 ## Calendly
 

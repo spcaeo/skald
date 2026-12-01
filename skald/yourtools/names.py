@@ -104,4 +104,39 @@ TOOL_FLAGS = {**GA4_FLAGS,
                             "short one",
               "no_shows_partial": "No-shows are not counted: too many past meetings to read",
               "others": "The rest are folded into Others, as the tool does",
-              "recent_only": "Only the most recent emails: Resend lists them newest first"}
+              "recent_only": "Only the most recent emails: Resend lists them newest first",
+              "top_rows": "Clarity gives at most 1,000 rows and this answer has that many: "
+                          "the rest are not in it"}
+
+# Microsoft Clarity (tool_clarity.py, SKALD-71): the Data Export API's project-live-insights,
+# asked once a day for the last 24 hours (numOfDays=1), one report per question below: no
+# dimension (the totals), then by one dimension each. Clarity answers a list of blocks, each
+# {"metricName": ..., "information": [{...}, ...]}; Skald keeps it whole under "metrics".
+# Microsoft documents one block's fields only (Traffic), so every figure is read by one rule,
+# here and in recount.py alike, never by a field name:
+#   every field of an information entry whose value is a number (or a number's text) is one
+#   figure, named "<metricName>.<field>"; the entry's row is the report's dimension field
+#   (CLARITY_REPORTS: "URL", "Device", "Channel"), else its first text field by name, in
+#   alphabetical order, whose value is not a number; an entry with neither is the block's
+#   total when it is the block's only entry, else the row NONE_DIM.
+CLARITY_REPORTS = {"totals": None, "pages": "URL", "devices": "Device", "channels": "Channel"}
+CLARITY_DAYS = 1                   # numOfDays: the last 24 hours (Clarity allows 1 to 3)
+CLARITY_DAILY = 10                 # Clarity's own limit: 10 questions per project per day
+CLARITY_ROWS = 1000                # Clarity's most rows per answer, with no next page
+CLARITY_EVERY_HOURS = 24           # asked once a day (the scheduler's sync is every 6 h)
+CLARITY_SEP = "."
+# Labels for the fields Microsoft documents (Traffic) and the ones its dashboard names; any
+# other field is labelled from its own name (tool_clarity.label).
+# Their order is the order shown; any other field comes after, by name.
+CLARITY_LABELS = {"Traffic.totalSessionCount": "Sessions",
+                  "Traffic.distantUserCount": "Distinct users",
+                  "Traffic.PagesPerSessionPercentage": "Pages per session",
+                  "Traffic.totalBotSessionCount": "Bot sessions (Clarity's)"}
+CLARITY_HEADLINE = ("Traffic.totalSessionCount", "Traffic.distantUserCount",
+                    "Traffic.PagesPerSessionPercentage")
+CLARITY_METRIC_WORDS = {"ScrollDepth": "Scroll depth", "EngagementTime": "Engagement time",
+                        "PopularPages": "Popular pages", "DeadClickCount": "Dead clicks",
+                        "RageClickCount": "Rage clicks", "QuickbackClick": "Quick backs",
+                        "ExcessiveScroll": "Excessive scrolling",
+                        "ScriptErrorCount": "Script errors", "ErrorClickCount": "Error clicks",
+                        "PageTitle": "Page titles", "ReferrerUrl": "Referrers"}

@@ -5,10 +5,16 @@ lower CPU priority than its other jobs (docker/scheduler.py, SKALD_TOOLS_HOURS),
 one site after another under each site's lock. For each tool that is on:
 
   1. its key (keys.find); none: the tool says "Needs its key", nothing is asked;
+     a tool asked at most once in `every_hours` (Clarity: once a day) is skipped
+     by the scheduler's sync while its last answer is that fresh (`due`), and a
+     tool with a daily limit of questions (`daily_calls`) is asked only while a
+     whole sync's questions are left today (`budget`, counted in conn.py's
+     `calls_day` / `calls_used`, UTC days);
   2. its answers (adapter.fetch), each read into figures (adapter.figures)
      before anything is stored, so an answer Skald cannot read keeps nothing;
   3. the answers and figures kept in one transaction (store.keep);
-  4. the recheck (recount.check), kept with the tool (conn.py `audit`);
+  4. the recheck (recount.check; for Clarity also audit_clarity_pages.py), kept
+     with the tool (conn.py `audit`);
   5. its freshness: last_ok, or the failure in plain words. A failure keeps the
      last good figures, shown with their age, and sends one mail per run of
      failures to the site's mail recipients.
@@ -30,7 +36,7 @@ from __future__ import annotations
 import sys
 import time
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from email.utils import format_datetime, make_msgid
 from pathlib import Path
@@ -39,6 +45,7 @@ from . import adapters, conn, get, keys, recount, store
 from .base import BadKey, Unreachable
 
 EVERY_HOURS = conn.EVERY_HOURS
+SLACK_HOURS = 1                         # a once-a-day tool is due an hour early (timer drift)
 
 
 @dataclass
@@ -53,6 +60,7 @@ class Job:
     opener: object = None
     sleep: object = time.sleep
     send: object = None                 # mail sender (failmail.send); tests hand one in
+    due_only: bool = False              # the scheduler's sync: skip a tool not yet due
 
 
 def run(job: Job, tools=None) -> int:
@@ -87,6 +95,18 @@ def run_tool(job: Job, tool: str) -> int:
     if not key:
         job.out(f"{adapter.name} {job.site}: no key yet; nothing asked")
         return 0
+    if job.due_only and not due(adapter, part, job.now):
+        job.out(f"{adapter.name} {job.site}: asked at most once in {adapter.every_hours} h; "
+                f"its last answer is fresh, nothing asked")
+        return 0
+    left, used = budget(adapter, part, job.now)
+    if not left:
+        job.out(f"{adapter.name} {job.site}: {used} of its {adapter.daily_calls} questions "
+                f"today (UTC) used; nothing asked until tomorrow")
+        return 0
+    if adapter.daily_calls:
+        conn.update(job.folder, job.site, tool, calls_day=_day(job.now),
+                    calls_used=used + adapter.calls_per_sync)
     try:
         answers = adapter.fetch(key, options, job.now, opener=job.opener, sleep=job.sleep)
         policy = people_policy(job)
@@ -106,7 +126,7 @@ def run_tool(job: Job, tool: str) -> int:
                 store.keep_only(db, job.site, tool, kept)
     finally:
         db.close()
-    audit = recount.check(job.folder, job.site, tool).get(tool) or \
+    audit = recheck(job.folder, job.site, tool).get(tool) or \
         {"ok": True, "problems": [], "answers": 0, "figures": 0, "checked": ""}
     ended = conn.now_text()
     conn.update(job.folder, job.site, tool, ok=True, last_try=ended, last_ok=ended,
@@ -117,6 +137,48 @@ def run_tool(job: Job, tool: str) -> int:
             f"{shown} figure{'' if shown == 1 else 's'}"
             + ("" if audit.get("ok") else f"; RECHECK FAILED: {audit['problems'][:1]}"))
     return 0 if audit.get("ok") else 1
+
+
+def recheck(folder, site: str, tool: str | None = None) -> dict:
+    """recount.check, and for Clarity (SKALD-71) the page drawer's days read again from
+    the stored answers (audit_clarity_pages.py): one result per tool, a problem in
+    either withholds the tool."""
+    got = recount.check(folder, site, tool)
+    if "clarity" in got:
+        from ..audit_clarity_pages import check as pages
+        found, n = pages(folder, site)
+        part = got["clarity"]
+        part["problems"] = (part["problems"] + found)[:recount.MOST_SHOWN]
+        part["ok"] = part["ok"] and not found
+        part["pages_checked"] = n
+    return got
+
+
+def _day(now: datetime) -> str:
+    return now.astimezone(timezone.utc).date().isoformat()
+
+
+def due(adapter, part: dict, now: datetime) -> bool:
+    """Whether the scheduler's sync asks this tool now: always, unless the tool is
+    asked at most once in `every_hours` and its last good answer is younger
+    (less SLACK_HOURS, so a daily timer a minute early still asks)."""
+    every = getattr(adapter, "every_hours", None)
+    last = conn.parse((part or {}).get("last_ok"))
+    if not every or last is None:
+        return True
+    return now - last >= timedelta(hours=every - SLACK_HOURS)
+
+
+def budget(adapter, part: dict, now: datetime) -> tuple[bool, int]:
+    """(a whole sync's questions are left today, the questions used today) for a tool
+    with a daily limit (`daily_calls`, UTC days); (True, 0) for any other. Every
+    question is counted as asked before it is sent, so a failed one counts too."""
+    most = getattr(adapter, "daily_calls", None)
+    if not most:
+        return True, 0
+    part = part or {}
+    used = int(part.get("calls_used") or 0) if part.get("calls_day") == _day(now) else 0
+    return used + int(adapter.calls_per_sync) <= int(most), used
 
 
 def people_policy(job: Job) -> dict:
@@ -158,7 +220,7 @@ def _mail(job: Job, adapter, why: str) -> bool:
         f"Skald could not get {job.site}'s figures from {adapter.name} "
         f"({job.now:%Y-%m-%d %H:%M} UTC).", "", f"Why: {why}", "",
         f"The figures it gave before stay, with their age. Skald asks again every "
-        f"{EVERY_HOURS} hours; the first good answer clears this.",
+        f"{adapter.every_hours or EVERY_HOURS} hours; the first good answer clears this.",
         "Status and the fix: Settings > Leads & tools.", "",
         "One mail per run of failures: no more mails until it works again and then fails.",
     ]) + "\n")
@@ -254,7 +316,7 @@ def cmd(ctx) -> int:
     if a.action == "status":
         return _status(ctx)
     if a.action == "audit":
-        got = recount.check(folder, ctx.site, a.tool)
+        got = recheck(folder, ctx.site, a.tool)
         for tool, part in got.items():
             n, f = part["answers"], part["figures"]
             ctx.out(f"{tool} {ctx.site}: {n} answer{'' if n == 1 else 's'}, "
@@ -264,7 +326,9 @@ def cmd(ctx) -> int:
                 ctx.out(f"  {line}")
         return 0 if all(p["ok"] for p in got.values()) else 1
     if a.action == "sync":
-        return run(_job(ctx), [a.tool] if a.tool else None)
+        job = _job(ctx)
+        job.due_only = not a.tool               # the scheduler's sync: each tool when due
+        return run(job, [a.tool] if a.tool else None)
     if not a.tool:
         raise SystemExit(f"{a.action} needs the tool: {', '.join(adapters())}")
     if a.action == "pause":

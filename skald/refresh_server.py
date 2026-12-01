@@ -130,6 +130,8 @@ API_PATH = re.compile(PAGE + r"api/v1/(?P<name>[a-z_]{1,40})?$")
 COMPARE_PATH = re.compile(PAGE + r"api/compare$")
 PAGE_STORY_PATH = re.compile(PAGE + r"api/page$")
 PAGE_SEARCH_PATH = re.compile(PAGE + r"api/page-search$")       # SKALD-64
+SEARCH_QUERY_PATH = re.compile(PAGE + r"api/search-query$")     # SKALD-73
+SEARCH_FIND_PATH = re.compile(PAGE + r"api/search-find$")       # SKALD-74
 TOKEN_PATH = re.compile(r"^/traffic-api/v1/(?P<site>[a-z0-9.-]+)/(?:(?P<view>[a-z0-9-]+)/)?"
                         r"(?P<name>[a-z_]{1,40})$")
 
@@ -376,7 +378,8 @@ def make_handler(runner: Runner, allowed: set[str], config: dict | None = None,
             return {k: v for k, v in parse_qsl(raw)[:20]}
 
         def _history_answer(self, m, what: str) -> None:
-            """compare / page / search (one page's Search Console figures), from
+            """compare / page / search (one page's Search Console figures) /
+            search-query (one search's) / search-find (any tracked row), from
             history opened read-only."""
             from datetime import datetime, timezone
             from . import compare, lifecycle
@@ -391,7 +394,16 @@ def make_handler(runner: Runner, allowed: set[str], config: dict | None = None,
                 if what == "search":
                     from .search import page_panel
                     got = page_panel.answer(history.db, m.group("site"), q.get("path", ""),
-                                            q.get("days", page_panel.DEFAULT_DAYS))
+                                            q.get("days", page_panel.DEFAULT_DAYS),
+                                            per=q.get("per"), config=config or {}, tz=tz)
+                elif what == "search-query":
+                    from .search import drill
+                    got = drill.query_answer(history.db, m.group("site"), q.get("q", ""),
+                                             q.get("per", "28"))
+                elif what == "search-find":
+                    from .search import drill
+                    got = drill.find(history.db, m.group("site"), q.get("kind", "query"),
+                                     q.get("q", ""), q.get("per", "28"))
                 elif what == "compare":
                     a, b = q.pop("a", ""), q.pop("b", "")
                     q.pop("view", None)
@@ -691,6 +703,12 @@ def make_handler(runner: Runner, allowed: set[str], config: dict | None = None,
             m = route(PAGE_SEARCH_PATH, self.path)
             if m is not None:
                 return self._history_answer(m, "search")
+            m = route(SEARCH_QUERY_PATH, self.path)
+            if m is not None:
+                return self._history_answer(m, "search-query")
+            m = route(SEARCH_FIND_PATH, self.path)
+            if m is not None:
+                return self._history_answer(m, "search-find")
             m = route(API_PATH, self.path)
             if m is not None:
                 if not m.group("name"):

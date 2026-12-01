@@ -139,6 +139,12 @@ class Node(unittest.TestCase):
         (ytool=ga4) with the totals and every table, each row's share of GA's own total."""
         self.assertIn("ga-figures: all passed", self.run_js("ga-figures.mjs"))
 
+    def test_clarity_in_the_page_drawer(self):
+        """SKALD-71: a page's Microsoft Clarity days in the page drawer, a day not asked said
+        so (never 0), each address Clarity gave, links to the project's heatmaps; withheld
+        or not connected shows no figures."""
+        self.assertIn("page-clarity: all passed", self.run_js("page-clarity.mjs"))
+
     def test_security_sums_verdict_addresses_block_list_and_tabs(self):
         """Security (2.21): the period's sums, the verdict, rows joined to addresses (an admin
         asks, a viewer never does), the block list and its three exports by privacy mode, and

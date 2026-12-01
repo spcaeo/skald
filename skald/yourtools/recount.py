@@ -20,7 +20,9 @@ every answer kept in `yourtools.sqlite` (by its own SQL):
      is the stored request's metrics (SKALD-55): an answer kept before Skald
      asked for more is judged by what it asked then, and a metric outside
      names.GA4_REPORTS is a problem.
-     Vercel (visits/count's two figures, each aggregate row's two), Calendly
+     Clarity (SKALD-71: every number of every entry of every metric block, its
+     row by names.py's rule, each read here by this file's own code), Vercel
+     (visits/count's two figures, each aggregate row's two), Calendly
      (names.py's CALENDLY_* counting rules over the meetings and invitees the
      answer holds) and Resend (contacts, each segment's, the emails' states) are
      recounted whole the same way. Calendly's and Resend's figures are counts of
@@ -46,8 +48,8 @@ from pathlib import Path
 
 from collections import Counter
 
-from .names import CALENDLY_ACTIVE, CALENDLY_CANCELED, CALENDLY_COUNTS, GA4_REPORTS, NONE_DIM, \
-    VERCEL_METRICS, VERCEL_REPORTS
+from .names import CALENDLY_ACTIVE, CALENDLY_CANCELED, CALENDLY_COUNTS, CLARITY_REPORTS, \
+    CLARITY_SEP, GA4_REPORTS, NONE_DIM, VERCEL_METRICS, VERCEL_REPORTS
 
 FILE = "yourtools.sqlite"           # the store's file, named here on its own
 MOST_SHOWN = 20                     # problems listed per tool
@@ -312,7 +314,61 @@ def _resend(body: dict, report: str, figs: list[dict], where: str, problems: lis
     _match(want, figs, where, problems, "Resend")
 
 
-RECOUNTS = {"ga4": _ga4, "vercel": _vercel, "calendly": _calendly, "resend": _resend}
+def _clarity_number(raw):
+    """A Clarity value as a number, or None: JSON numbers, and digits as text."""
+    if isinstance(raw, bool) or raw is None:
+        return None
+    if isinstance(raw, (int, float)):
+        return raw if math.isfinite(raw) else None
+    if isinstance(raw, str):
+        text = raw.strip()
+        body = text[1:] if text.startswith("-") else text
+        whole, dot, frac = body.partition(".")
+        if whole.isdigit() and whole.isascii() and (not dot or (frac.isdigit() and frac.isascii())):
+            return float(text) if dot else int(text)
+    return None
+
+
+def clarity_rows(body: dict, report: str) -> dict:
+    """Clarity's answer read by names.py's rule, by this file's own code: {(figure name,
+    row, place): value}. Every number in every entry of every metric block is one figure
+    "<metricName>.<field>"; its row is the report's dimension field, else the entry's
+    first text field (alphabetical) that is not a number, else the block's total when the
+    entry is the block's only one (row None, place None)."""
+    dim, want = CLARITY_REPORTS[report], {}
+    for block in body.get("metrics") or []:
+        info = block.get("information") or []
+        for i, entry in enumerate(info):
+            if not isinstance(entry, dict):
+                continue
+            if dim and entry.get(dim) is not None:
+                field_of_row = dim
+            else:
+                texts = [k for k in sorted(entry) if isinstance(entry[k], str)
+                         and _clarity_number(entry[k]) is None]
+                field_of_row = texts[0] if texts else None
+            if field_of_row is not None:
+                row = str(entry[field_of_row]) or NONE_DIM
+            else:
+                row = None if len(info) == 1 else NONE_DIM
+            for k, v in entry.items():
+                got = None if k == field_of_row else _clarity_number(v)
+                if got is not None:
+                    name = f"{block.get('metricName') or ''}{CLARITY_SEP}{k}"
+                    want[(name, row, None if row is None else i)] = got
+    return want
+
+
+def _clarity(body: dict, report: str, figs: list[dict], where: str, problems: list) -> None:
+    """Clarity recounted whole (clarity_rows)."""
+    if report not in CLARITY_REPORTS:
+        problems.append(f"{where}: Skald never asks Clarity for a {report!r} report")
+        return
+    _match(clarity_rows(body, report), figs, where, problems, "Clarity")
+
+
+RECOUNTS = {"ga4": _ga4, "vercel": _vercel, "calendly": _calendly, "resend": _resend,
+            "clarity": _clarity}
 COUNTED = ("calendly", "resend")        # figures that are counts of the answer's records
 ASKED = ("ga4",)                        # recounted by what the stored request asked for
 

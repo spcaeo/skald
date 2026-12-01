@@ -1,7 +1,8 @@
 # From your tools: figures from a person's own tools
 
 Skald counts from the server log. A person's own tools (Google Analytics 4, and later Search
-Console beyond Traffic › Search, Vercel Web Analytics, Calendly, Resend) count in their own way.
+Console beyond Traffic › Search, Vercel Web Analytics, Calendly, Resend, Microsoft Clarity)
+count in their own way.
 The owner's decision of 2026-10-27: Skald may show those tools' numbers, read with the person's
 OWN keys from the tools' free APIs, in their own area, **never mixed into the log's counts**.
 No LLM call, ever. The end-user guide is [help/your-tools.md](help/your-tools.md).
@@ -39,7 +40,7 @@ No LLM call, ever. The end-user guide is [help/your-tools.md](help/your-tools.md
 | `sync.py` | `run(job)`: ask each tool that is on, keep its answers and figures, recheck them; `connect`, `pause`; the CLI `skald tools` |
 | `recount.py` | the second road: shares only `names.py` with the rest |
 | `api.py` | the dashboard's routes, under `<page>/integrations/yourtools` |
-| `tool_<id>.py` | one tool each: `tool_ga4.py` (Google Analytics 4), `tool_vercel.py` (Vercel Web Analytics), `tool_calendly.py` (Calendly history), `tool_resend.py` (Resend) |
+| `tool_<id>.py` | one tool each: `tool_ga4.py` (Google Analytics 4), `tool_vercel.py` (Vercel Web Analytics), `tool_calendly.py` (Calendly history), `tool_resend.py` (Resend), `tool_clarity.py` (Microsoft Clarity, SKALD-71; with `clarity_page.py`, a page's Clarity days for the page drawer) |
 
 `kit/agent_tools.py` is the agent's route and step text; `mcp/tools_yourtools.py` the MCP tool.
 
@@ -185,6 +186,61 @@ Vercel's documented Web Analytics API (public since May 2026), with a Vercel acc
   road every Vercel site uses); this is Vercel's own count, apart. Recounted whole by
   `recount._vercel`.
 
+## Microsoft Clarity (`tool_clarity.py`, SKALD-71)
+
+Optional, like every tool here. Skald counts from the server log and needs nothing from
+Clarity; this shows Clarity's own figures beside Skald's, never in them.
+
+Microsoft's Data Export API, with a project's Data Export token (a JWT a project admin makes in
+Clarity › Settings › Data Export › Generate new API token; it reads that one project and
+nothing else):
+
+- `GET https://www.clarity.ms/export-data/api/v1/project-live-insights?numOfDays=1`, Bearer.
+  Four questions: `totals` (no dimension), `pages` (`dimension1=URL`), `devices` (`Device`),
+  `channels` (`Channel`). Each is tried once: a retry would spend the project's questions.
+- **Clarity's limits shape the sync.** `numOfDays` is 1 to 3 only, so there is no history to
+  fetch later: Skald asks once a day (`every_hours = 24`; the scheduler's 6-hourly sync skips it
+  while its last answer is fresh, `sync.due`) and keeps every day (`latest_only = False`), one
+  answer per report per UTC day (`period`; a second sync the same day replaces it). Clarity
+  allows **10 questions per project per day**: the sync counts the day's questions before
+  sending them (`calls_day`, `calls_used` in conn.py; `sync.budget`) and asks nothing that would
+  pass 10; "Sync now" says so (429) instead of starting. 1,000 rows at most, no next page: an
+  answer that full is flagged `top_rows`. A day not asked stays empty, never 0.
+- **The window** is "the last 24 hours" before Skald asked, in UTC (Microsoft's words): `start`
+  and `end` are those times, the note says so.
+- **The figures, by one rule** (names.py), since Microsoft documents only the Traffic block's
+  fields (`totalSessionCount`, `totalBotSessionCount`, `distantUserCount` as text,
+  `PagesPerSessionPercentage` as a number): every number (or number's text) in an entry of a
+  `{"metricName", "information": [...]}` block is a figure `<metricName>.<field>`; its row is the
+  report's dimension field (`URL`, `Device`, `Channel`), else the entry's first text field by
+  name that is not a number, else the block's total when the entry is its only one. A `null` is
+  no figure (unknown, never 0). Labels: names.py for the documented ones, else from Clarity's own
+  names ("Rage clicks: sessions with metric percentage"). The answer is kept whole under
+  `metrics`. Recounted whole by `recount.clarity_rows`, its own reading of the same rule.
+- **The headline**: sessions, distinct users, pages per session (the documented Traffic fields).
+- **The page drawer and the page story** (Traffic › Pages: the drawer `dd=landing:` / `dd=path:`
+  and the story `?page=`, which Pages by publish date opens, so a page opened from any list
+  reaches it; `tabs/page-clarity.js`): `GET
+  integrations/yourtools/page?tool=clarity&path=&days=` (any member; under `integrations/`, so
+  no nginx change) answers `clarity_page.answer`: each UTC day of the last 14 asked or not, the
+  page's rows that day (each address as Clarity gave it, with its query string), "not listed"
+  for a day without it (and that the list may be cut at 1,000 rows), the closing-"/" fallback of
+  search/page_panel.py, and links to the project's heatmaps, recordings and dashboard when the
+  connection names the project's ID (option `project`, suggested from the site check:
+  `site_detect.TAGS["clarity"]`, `clarity.ms/tag/<id>`). Hidden when Clarity was never
+  connected. Its own second road: `audit_clarity_pages.py` reads the stored answers again by
+  its own SQL and path parsing and compares every day and row; it runs with the recheck after
+  each sync and in `skald tools audit` (`sync.recheck`), and a problem withholds Clarity.
+- **Heatmaps and recordings are not in any Clarity API** and there is no embed: Skald links out.
+  Clarity has no documented address for one page's heatmap, so the link opens the project's
+  heatmaps page and the drawer names the page to pick.
+- **Still to confirm with a real token (the spike):** whether `numOfDays=1` is a rolling 24 hours
+  or a UTC day, the real `metricName` strings and fields of the other blocks, whether URL rows
+  are full addresses or paths (both are read), and a per-page heatmap address. The rule above
+  needs none of them; labels and the headline may change once seen.
+- Consent: Clarity enforces consent signals in the EEA, the UK and Switzerland, so its counts
+  there are of visitors who allowed it. The drawer's notes say so.
+
 ## Calendly history (`tool_calendly.py`)
 
 Calendly API v2 with a personal access token (scopes `users:read`, `scheduled_events:read`;
@@ -267,6 +323,8 @@ One file and its tests:
 4. `figures(answer)`: one `Figure` per value shown, each with `src` (where the value is), and
    `name_src`/`dim_src` when the answer names it. A value the tool did not give: `value=None`,
    `src=None`.
+   A tool with a daily limit of questions sets `daily_calls` and `calls_per_sync`; one asked
+   less often than the scheduler's sync sets `every_hours` (Clarity: 10 a day, 4 a sync, 24 h).
 5. Put the names the audit needs in `names.py`, and, for a full recount, add the tool to
    `recount.RECOUNTS` with its own reading of the answer's shape (sharing only `names.py`).
 6. Tests with recorded answers through `opener`, no network: the figures, NULL for a missing

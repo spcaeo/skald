@@ -21,13 +21,23 @@ it went in or out of the index.
 Which pages: the pages Search Console showed in the last PAGE_DAYS days (most
 impressions first) and the pages people read that Googlebot fetched
 (page_milestones), never asked yet first, then the longest ago; a page asked in
-the last FRESH_HOURS is not asked again. At most `search_console.inspect_per_day`
-(PER_DAY) a Pacific day, under Google's 2,000 a day per property; 0 turns it off.
+the last FRESH_HOURS is not asked again. A section link Search Console lists
+("page#section", Google's jump into a part of the page) is asked as its page:
+the "#..." is dropped and its impressions count for the page (SKALD-72). At
+most `search_console.inspect_per_day` (PER_DAY) a Pacific day, under Google's
+2,000 a day per property; 0 turns it off.
 
 Google takes about 6 s an answer, so WORKERS pages are asked at once (Google
 allows 600 a minute per property) and the answers are kept BATCH at a time: a
 job stopped part-way loses at most one batch, and asked_today counts what was
 kept (2.48.1, #49).
+
+Section links (SKALD-72, GitHub #123). Before this fix, section links were asked
+as they were: Google answers "URL is unknown to Google" for every one, and the
+answer shared its page's path, so an indexed page read "unknown to Google".
+Those rows stay in the table (sites that keep everything); every reading here
+leaves out an answer about an address with a "#" (PAGE_ONLY), so only the
+page's own answers are read.
 
 A failure (Google's quota, no permission) is kept in the sync state under
 "inspect" and never fails the sync or changes a figure. These are Google's
@@ -53,6 +63,8 @@ FRESH_HOURS = 20
 KEEP_DAYS = 486
 STATUSES = ("indexed", "crawled_not_indexed", "discovered_not_indexed", "unknown_to_google",
             "excluded", "not_known")
+# Only answers about a page itself, never about a section link ("page#section").
+PAGE_ONLY = "instr(url, '#') = 0"
 WORDS = {"indexed": "indexed", "crawled_not_indexed": "crawled, not indexed",
          "discovered_not_indexed": "discovered, not indexed",
          "unknown_to_google": "not seen by Google yet", "excluded": "excluded",
@@ -137,6 +149,11 @@ def _host(config) -> str | None:
     return str(hosts[0]).lower().split(":", 1)[0] if hosts else None
 
 
+def page_of(url: str) -> str:
+    """The page a Search Console address is about: a section link's "#..." dropped."""
+    return str(url).split("#", 1)[0]
+
+
 def candidates(db, site: str, config, now: datetime) -> list[str]:
     """Addresses to ask about, in order: never asked first (Search Console's pages by
     impressions, then pages people read that Googlebot fetched), then the longest ago."""
@@ -145,7 +162,8 @@ def candidates(db, site: str, config, now: datetime) -> list[str]:
     for (data,) in db.execute("SELECT data FROM search_days WHERE site = ? AND engine = 'google' "
                               "AND kind = 'page' AND day >= ?", (site, first)):
         for key, _c, i, _p in json.loads(data).get("rows") or []:
-            shown[key] = shown.get(key, 0) + i
+            page = page_of(key)
+            shown[page] = shown.get(page, 0) + i
     urls = sorted(shown, key=lambda k: (-shown[k], k))
     hosts = [urlsplit(u) for u in urls]
     base = (f"{hosts[0].scheme}://{hosts[0].netloc}" if hosts
@@ -163,7 +181,7 @@ def candidates(db, site: str, config, now: datetime) -> list[str]:
     last: dict = {}
     try:
         for url, at in db.execute("SELECT url, MAX(inspected_at) FROM search_inspect "
-                                  "WHERE site = ? GROUP BY url", (site,)):
+                                  f"WHERE site = ? AND {PAGE_ONLY} GROUP BY url", (site,)):
             last[url] = at
     except Exception:                                   # noqa: BLE001 - no table yet
         pass
@@ -255,11 +273,15 @@ def _row(r: dict) -> dict:
 
 
 def latest(db, site: str, path: str) -> dict | None:
-    """The newest answer about any address of the path, with the one before it
-    when the status changed (None: never asked)."""
+    """The newest answer about any address of the path (never a section link's),
+    with the one before it when the status changed (None: never asked). Answers
+    kept in one run share their time; then the address last in order is read
+    (https before http), the same tie rule the audit uses."""
     try:
         cur = db.execute(f"SELECT {','.join(COLUMNS)} FROM search_inspect WHERE site = ? "
-                         "AND path = ? ORDER BY inspected_at DESC LIMIT 30", (site, path))
+                         f"AND path = ? AND {PAGE_ONLY} ORDER BY inspected_at DESC, url DESC "
+                         "LIMIT 30",
+                         (site, path))
         rows = [dict(zip(COLUMNS, r)) for r in cur]
     except Exception:                                   # noqa: BLE001 - no table yet
         return None
@@ -273,13 +295,14 @@ def latest(db, site: str, path: str) -> dict | None:
 
 
 def counts(db, site: str) -> dict | None:
-    """Each page's newest answer, counted by status, with the pages not indexed."""
+    """Each page's newest answer, counted by status, with the pages not indexed
+    (section links left out)."""
     try:
         rows = db.execute(
             "SELECT s.path, s.status, s.coverage, s.inspected_at FROM search_inspect s "
             "JOIN (SELECT url, MAX(inspected_at) AS at FROM search_inspect WHERE site = ? "
-            "GROUP BY url) n ON n.url = s.url AND n.at = s.inspected_at WHERE s.site = ?",
-            (site, site)).fetchall()
+            f"AND {PAGE_ONLY} GROUP BY url) n ON n.url = s.url AND n.at = s.inspected_at "
+            "WHERE s.site = ?", (site, site)).fetchall()
     except Exception:                                   # noqa: BLE001 - no table yet
         return None
     if not rows:

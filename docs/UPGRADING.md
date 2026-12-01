@@ -231,6 +231,11 @@ older release does not know the field. Days counted before keep their Direct. Th
 judges security answers by exposure rule 3: run `backfill --days 1 --force` and `audit --day
 yesterday` right after the upgrade, then `backfill --days 14 --force`.
 
+**nginx by hand only (SKALD-73, 2.61.0):** the per-site route location in DEPLOY.md now also
+lists `search-query|search-find` in its `api/(?:...)` group, for the Search drawers. Copy the
+line again, `nginx -t` and reload. The Docker image and the install script carry their own nginx;
+nothing to do there. No schema change and no recount in 2.61.0.
+
 ## Docker
 
 An image is never changed in place: `upgrade` in a container says to pull the

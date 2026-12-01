@@ -66,11 +66,15 @@ export function closed(family, value) {
   // The key leaves the address at once (so a move the drawer makes next does not carry it),
   // then, once this click is done, Back over the entry the opening made. A link in the
   // drawer that moved the page on (help, another tab) keeps its move.
-  const pushed = history.state?.ov === family;
+  // SKALD-73: steps drilled from a drawer a link opened (state.base): close in place.
+  const pushed = history.state?.ov === family && !history.state?.base;
+  // SKALD-73: a drawer reached by drilling (search -> page -> search...) counts its steps
+  // (state.steps): closing it steps Back over all of them, not into the drawer before.
+  const steps = Math.max(1, Number(history.state?.steps) || 1);
   S.set({ [family]: "", ...insideOff(family) }, { replace: true });
   if (pushed) {
     const here = location.hash;
-    setTimeout(() => { if (location.hash === here && history.state?.ov === family) history.back(); }, 0);
+    setTimeout(() => { if (location.hash === here && history.state?.ov === family) { if (steps > 1) history.go(-steps); else history.back(); } }, 0);
   }
 }
 

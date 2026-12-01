@@ -17,6 +17,7 @@ Object.defineProperty(globalThis.navigator, "clipboard", { configurable: true, v
 const JS = new URL("../../skald/webapp/js/", import.meta.url);
 const R = await import(new URL("tabs/tr-search-reports.js", JS));
 const T = await import(new URL("tabs/tr-search.js", JS));
+const P = await import(new URL("tabs/tr-search-positions.js", JS));
 const U = await import(new URL("urlactions.js", JS));
 U.setSiteBase("example.com");
 
@@ -148,8 +149,8 @@ const period = {
 {
   go("#traffic/search?sesec_view=positions");
   const opened = [];
-  let el = R.positions(period, { open: (k, key) => opened.push([k, key]), label: "28 days" });
-  assert.match(text(el), /Google's position is an average, weighted by impressions; 1 is the top\. One point per day\. The 1 shown most of 120 are tracked\./);
+  let el = P.positions(period, { open: (k, key) => opened.push([k, key]), label: "28 days" });
+  assert.match(text(el), /Google's position is an average, weighted by impressions; 1 is the top\. One point per day\. The 1 shown most of 120 are tracked; Search all looks through every one\./);
   assert.match(text(rowsOf(el)[0]), /ai crawler analytics.*6\.1.*6\.5.*5\.7.*up 0\.8/);
   press(el, "Pages");
   assert.equal(q().get("sepk_view"), "page");
@@ -157,7 +158,7 @@ const period = {
   assert.ok(rowsOf(el)[0].querySelector(".ua"));
   rowsOf(el)[0].dispatchEvent(new Event("click"));
   assert.deepEqual(opened, [["page", `${HOST}/features/`]]);
-  el = R.positions(period, { open: () => {}, label: "28 days" });
+  el = P.positions(period, { open: () => {}, label: "28 days" });
   assert.match(text(rowsOf(el)[0]), /\/features\//, "a link keeps pages");
 }
 

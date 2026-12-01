@@ -80,8 +80,18 @@ Search Console's URL Inspection answer per page, kept as Google gives it
 | `source` | the property asked |
 
 These are Google's labels, never a Skald count. Read by the MCP's
-`search_performance` (docs/MCP.md); its status counts are recounted by
-`audit_search_pages.py`. The sync state file keeps the last run under
+`search_performance` (docs/MCP.md); its status counts, and each audited page's own
+newest answer, are recounted by `audit_search_pages.py`.
+
+**Section links (SKALD-72).** Search Console lists Google's jump links into a
+page's sections as addresses of their own (`page#section`). Before SKALD-72 they
+were asked about as they were; Google answers "URL is unknown to Google" for
+every one, and the row shares its page's `path`. Those rows stay (sites that
+keep everything), but every reading leaves out a row whose `url` holds a `#`
+(`inspect.PAGE_ONLY`): a page's status and the status counts come only from
+answers about the page itself. From SKALD-72 a section link is asked as its page
+(the `#...` dropped, its impressions counted for the page), so no new such row
+is made. The sync state file keeps the last run under
 `google.inspect`: `{asked, kept, error, at}`.
 
 ## The day kind `search_landing`
@@ -123,7 +133,8 @@ Each engine's `part`:
 | `health` | #40, `search/health.py`: `{"state": "off"/"waiting"/"answering"/"failing"/"not_answering"/"stopped", "stopped", "since" (the last good sync), "fails", "hours" (from the last good sync to the newest failed try), "reason" (the engine's own words in one line), "advice" (what to do), "words", "pill", "rule": {"tries": 4, "hours": 24}}`. Stopped: connected, worked before, and every try since failed, for 24 hours or 4 tries in a row. Settings › Leads & tools › Search Console & Bing gets the same in its `engines[].health` |
 | `summary` | `{"days", "first", "last", "provisional", "fetched_at"}` of what history holds |
 | `days[]` | every stored day of the last 480 up to the newest, oldest first: `{"day", "clicks", "impressions", "ctr", "position", "final"}`. `ctr` is clicks / impressions (null when 0 impressions). |
-| `periods` | `{"7", "28", "90", "480"}`: the last N days up to the newest stored day, each `{"first", "last", "days", "provisional_days": [day], "totals": {"clicks", "impressions", "ctr", "position"}, "query", "page", "country", "device", "appearance", "coverage"}`, and for Search Console also `"earlier"`, `"changes"`, `"positions"`, `"opportunities"` (below) |
+| `periods` | `{"7", "28", "90", "480"}`: the last N days up to the newest stored day, each `{"first", "last", "days", "provisional_days": [day], "totals": {"clicks", "impressions", "ctr", "position"}, "query", "page", "country", "device", "appearance", "coverage"}`, and for Search Console also `"earlier"`, `"changes"`, `"positions"`, `"opportunities"`, `"people"` (below) |
+| `automated` | Search Console only (SKALD-75, `search/automated.py`): the likely-automated searches over the 90 days up to the newest stored day: `{"first", "last", "days" (stored days with a query table), "rules": {"window", "floor": [[position up to, rate]], "floor_clicks", "under", "busy_share", "busy_part", "busy_min", "long_words", "long_shown"}, "queries": {query: [why, clicks, impressions, position, expect, busy]}}`. `why` is `"burst"` (position 20 or better, clicks under half of `floor` x impressions with that expecting 5 or more, and half or more of its impressions on its busiest tenth of the days, at least 3) or `"long"` (9 words or more, shown 20 times or more, never clicked); `expect` the floor's clicks and `busy` the busiest days' share (null for `"long"`). A mark only: no figure is changed. Recounted by `audit_search_auto.py` |
 
 Each table in a period: `{"rows": [[key, clicks, impressions, ctr,
 position]], "others": {"rows", "clicks", "impressions", "position"},
@@ -134,6 +145,16 @@ appearance 50); the rest go to `others`. `folded_days` counts the days on
 which some rows were already in "(all others)": a row's sum may then be
 short, and the tab says so. Position is impression-weighted. The sum rule
 holds for every table.
+
+The page table keys a page by its address without `#section` (SKALD-73): each
+day's `page#section` rows are added to the page's row before the sums, as the
+page drawer (`page_panel.py`) always did. Only the `#section` is cut: other
+spellings of one address (http and https, www and none, a `?query`) stay rows of
+their own in this table, while the drawers (`page_panel.py`, `drill.py`) add them
+together by path. Google counts each address it shows, so a result that shows the
+page and a section link counts two impressions there; clicks are not doubled.
+The page table also has `sections`: `{page: [[section, clicks, impressions,
+ctr, position]]}`, the 20 most shown section links of each listed page.
 
 ### A period's reports (`search/reports.py`)
 
@@ -169,9 +190,29 @@ part of a period. Recounted by `audit_search_reports.py` (SQL over the `total` r
 "buckets": [{"first", "last", "days", "provisional"}] (oldest first; the oldest may be
 short), "query" and "page": {"keys": distinct keys, "rows": the 100 most shown, each
 {"key", "clicks", "impressions", "position", "points": [position or null per bucket],
-"shown": [impressions or null], "first", "last", "change": first - last (positive: up),
-null with fewer than two points}}}`. Positions are Google's, weighted by impressions; a
-bucket where the key had no row is null, never 0.
+"shown": [impressions or null], "clicked": [clicks or null] (SKALD-74), "first", "last",
+"change": first - last (positive: up), null with fewer than two points, "trend", and for a
+query "auto": its likely-automated mark ("burst", "long") or null}}, "bands"}`.
+Positions are Google's, weighted by impressions; a bucket where the key had no row is
+null, never 0. A page is its address without `#section` (above).
+
+`trend` (SKALD-74): `{"from", "to", "change", "flag"}`: the mean of the first 3 final
+points with a position against the mean of the last 3 (a bucket is final when every
+stored day of it is), `change` = from - to (positive: up); `flag` `"drop"` or `"climb"`
+when it moved 3 places or more and by a quarter or more of the better of the two, else
+null. null when fewer than 6 final points have a position.
+
+`bands` (SKALD-74): `{"all": [[top3, to10, to20, past] per bucket], "people": [...]}`:
+how many queries (every query with a row in the bucket, not only the 100 tracked) had a
+bucket position of 3 or better, over 3 to 10, over 10 to 20 and over 20; `people` the
+same without the likely-automated queries.
+
+`people` (SKALD-75): `{"clicks", "impressions", "ctr", "marked", "marked_clicks",
+"marked_impressions", "people_clicks", "people_impressions", "people_ctr",
+"folded_days"}`: the period's day totals, the marked queries' rows on those days, and
+the totals without them. `marked` counts the marked queries with a row in the period;
+`folded_days` the days whose query table had rows in "(all others)" (a marked query
+below the top 500 that day cannot be taken out). Recounted by `audit_search_auto.py`.
 
 `opportunities`: `{"days", "count", "by_rule": {"low_ctr", "near"}, "rules": {"many",
 "some", "low_ctr", "high", "near"}, "pages_from", "pages_days", "rows"}`. Rules:
@@ -179,9 +220,46 @@ bucket where the key had no row is null, never 0.
 click rate under 1% and an average position better than 8; `near` when the average
 position is 8 to 20 and it was shown at least `some` times (the larger of 30 and 1 per
 day). Each row `{"query", "rule", "clicks", "impressions", "ctr", "position", "page",
-"pages", "page_share"}`: `page` is the page it showed most by impressions in
-`query_page` (null when not known), `pages` how many pages, `page_share` that page's share
-of its impressions. The first 300, by impressions, clicks, query.
+"pages", "page_share", "auto"}`: `page` is the page it showed most by impressions in
+`query_page`, its section links added to it (null when not known), `pages` how many pages,
+`page_share` that page's share of its impressions, `auto` its likely-automated mark or
+null. The first 300, by impressions, clicks, query.
+
+### The drawers' drill-down (`search/drill.py`, SKALD-73)
+
+Not in search.json: the helper answers each drawer from history, read-only.
+Sums of the stored rows only; a page is its path (scheme, host, query and
+`#section` taken off), as on Traffic › Pages. Second road:
+`audit_search_drill.py` (by SQL, its own path cut), run by `audit_search.py`.
+
+`GET <page>/api/page-search?path=&days=&per=`: `page_panel.answer` (SKALD-64)
+with `per` (7, 28, 90 or 480: a Search tab period, ending at the newest stored
+day; it wins over `days`), its `queries` now the 200 with most clicks, and:
+
+| field | type |
+|---|---|
+| `sections` | the page's section links over the period: `[{"section", "clicks", "impressions", "ctr", "position"}]`, the 20 most shown. Already in the page's figures |
+| `queries_count`, `named_clicks` | how many searches named the page (`query_page`) and their clicks: the rest of its clicks Google does not name |
+| `others` | other paths Google showed for the page's 50 most shown searches: `[{"path", "relation" ("language": the same path under a language folder; "same_name": the same last part in another folder; "other"), "shared" (how many of those searches), "clicks", "impressions", "ctr", "position" (for them), "page" (its own page-table figures, or null)}]`, the 10 most shown |
+| `together` | the page's totals plus every `language` and `same_name` address's page figures, `"addresses"` how many; null when none |
+| `edits` | one per update day in the period (the page's own modified dates, else its sitemap's, as the drawers mark them): `{"day", "overlap", "before", "after"}`, each side the 7 Google days before or after the day (the day in neither): `{"first", "last", "stored", "known", "provisional", "clicks", "impressions", "ctr", "position"}` (null figures when no day is known) |
+| `first_shown`, `history_first` | the first stored day the page had a page-table row; the first stored day |
+| `googlebot` | Googlebot's latest fetch from the log (`page_milestones`): `{"at", "status"}` or null |
+| `auto` | `{search: "burst"/"long"}` for the page's marked searches |
+| `lines` | with `per`: `{"size", "buckets", "rows"}`, the page's 5 most shown searches as `positions` rows (that search's rows on this page only) |
+
+`GET <page>/api/search-query?q=&per=`: one search over a Search tab period:
+`{"query", "first", "last", "length", "size", "buckets", "row"` (a `positions` row, or
+null), `"auto"` (its `automated` entry, or null), `"rules"`, `"pages"` (every page shown
+for it: `{"path", "clicks", "impressions", "ctr", "position", "share", "sections"}`, the
+100 most shown), `"pages_count"`, `"pages_from"`, `"pages_days"`, `"preferred"` (per
+bucket the page with most impressions: `{"path", "share", "pages"}` or null),
+`"handovers"` (`[{"first", "from", "to"}]` each change of the preferred page),
+`"page_lines"` (the 5 most shown pages as `positions` rows)`}`.
+
+`GET <page>/api/search-find?kind=query|page&q=&per=`: every key of the period whose text
+holds `q` (case aside): `{"kind", "q", "first", "last", "keys", "matched", "size",
+"buckets", "rows"}`, the 50 most shown as `positions` rows.
 
 `crosscheck` (Search Console only):
 
