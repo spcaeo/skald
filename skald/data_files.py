@@ -18,8 +18,9 @@ from collections import Counter
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from statistics import mean
+from time import monotonic
 
-from . import slim
+from . import live_steps, slim
 from .classify import Group, ads_checks
 from .files import write_atomic
 from .visits import VisitStats, sentence
@@ -453,7 +454,9 @@ def write(folder: Path, page: Page) -> list[Path]:
     names = [n for n in files() if n != "quality"] + ["quality"]
     written = []
     for name in names:
+        began = monotonic()
         body = {**page.envelope(), **build_one(name, builders[name], page, failures)}
+        live_steps.file_took(name, monotonic() - began)    # SKALD-80
         path = Path(folder) / "data" / f"{name}.json"
         # With its gzip copy beside it, which nginx sends (gzip_static, DEPLOY.md).
         write_atomic(path, json.dumps(body, ensure_ascii=False, separators=(",", ":")) + "\n",

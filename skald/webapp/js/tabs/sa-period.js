@@ -40,6 +40,7 @@ import { h, n, change, addDays, dayDiff, parseDay } from "../ui.js";
 import * as S from "../state.js";
 import { rangeOf, allTime, daysBetween, previousOf } from "../data.js";
 import { time as tzTime } from "../tz.js";
+import { dayOver, overWords, todayOf } from "../day-over.js";
 import { leadsOn, convFile } from "./leadfigs.js";
 
 /* Leads & sales opens on its own default period (state.js SECTION_RANGE, the owner's rule of
@@ -113,11 +114,11 @@ export function spanWords(first, last, today = "", brief = false) {
 
 // The heading's period: "Last 7 days: Thu 16 Oct to Wed 22 Oct (today, so far)"; All time and
 // a custom period that reach today say so in the same shape.
-export const headWords = (r, m) => `${r.all ? "All time" : LIVE[`${r.length}d`] === r.length && !r.custom ? `Last ${n(r.length)} days` : `${n(r.length)} days`}: ${spanWords(r.first, r.last, m.today)}`;
+export const headWords = (r, m) => `${r.all ? "All time" : LIVE[`${r.length}d`] === r.length && !r.custom ? `Last ${n(r.length)} days` : `${n(r.length)} days`}: ${spanWords(r.first, r.last, todayOf(m))}`;
 
 // Inside a sentence ("No new leads in ..."): "the last 7 days, Thu 16 Oct to Wed 22 Oct (today,
 // so far)"; brief, after a first one: "the last 30 days, Wed 23 Sep to today".
-export const sentenceWords = (r, m, brief = false) => `${r.all ? "all time" : `the last ${n(r.length)} days`}, ${spanWords(r.first, r.last, m.today, brief)}`;
+export const sentenceWords = (r, m, brief = false) => `${r.all ? "all time" : `the last ${n(r.length)} days`}, ${spanWords(r.first, r.last, todayOf(m), brief)}`;
 
 // The CSV's name: the period's days, unambiguous (ISO).
 export const csvName = (r, m) => {
@@ -183,12 +184,14 @@ export function liveNote(m, s, r, today, total = null) {
   if (!r?.live) return null;
   const yday = addDays(m.today, -1);
   const bits = [];
-  if (today && today.ok && today.leads) {
+  const over = dayOver(m);              // SKALD-80: the files' today is over; not "today" now
+  if (over) bits.push(`${overWords(over)}. Until it comes, the period ends with ${dayWords(over.was)}.`);
+  else if (today && today.ok && today.leads) {
     const k = `${n(today.leads)} new lead${today.leads === 1 ? "" : "s"}`;
     bits.push("Today so far: ", h("b", null, total == null || total < today.leads ? k : total === today.leads ? `${k}, all of the period's` : `${n(today.leads)} of these ${n(total)} leads`), " ",
       h("button", { type: "button", class: "linkish sa-today-go", onclick: () => S.set({ range: "today" }) }, "Show today (live)", h("span", { "aria-hidden": "true" }, " →")), " · ");
   } else if (today && today.ok) bits.push("Today so far: none yet · ");
-  bits.push(r.first <= yday ? `${spanWords(r.first, yday, m.today)} ${r.first === yday ? "is a whole day" : "are whole days"}, verified; today is live and verified again once it is whole.`
+  if (!over) bits.push(r.first <= yday ? `${spanWords(r.first, yday, m.today)} ${r.first === yday ? "is a whole day" : "are whole days"}, verified; today is live and verified again once it is whole.`
     : "Today is live and verified again once it is whole.");
   return h("p", { class: "sa-today sa-live", role: "status",
     title: "Today's leads are the lead store's rows now, counted like every day and recounted on every redraw. Once today is whole, the morning run counts it again." },

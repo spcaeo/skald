@@ -167,7 +167,11 @@ function mostlyCdn(f, r) {
 }
 
 // A job is late when it has not succeeded for twice its interval (the measured one when known, #54); failed when its last run failed.
-function jobState(j, now) {
+// An optional job the config does not ask for (PageSpeed, the heartbeat) is off: not a problem, never "never ran" (SKALD-79).
+// Off comes first: "set up" is the daily run's rule, so a page-speed test run by hand on a site
+// that does not ask for it still reads off.
+export function jobState(j, now) {
+  if (j.set_up === false) return "off";
   const ok = j.last_ok ? Date.parse(j.last_ok) : 0, bad = j.last_fail ? Date.parse(j.last_fail) : 0;
   if (bad > ok) return "failed";
   if (!ok) return "never";
@@ -176,18 +180,33 @@ function jobState(j, now) {
 }
 const JOB_WORDS = { live: "Live count (today so far)", "run-daily": "Daily run: record yesterday, audit, mail", "verify-bots": "Crawler address lists",
   alerts: "Alert check", backup: "History backup", pagespeed: "Page speed (Google PageSpeed Insights)", heartbeat: "Heartbeat (our own, every 5 minutes)" };
+// How to turn on a job that is off (SKALD-79).
+const JOB_HOW = { pagespeed: "Page speed: set pagespeed.enabled to true in the site's config, with a free PageSpeed API key (pagespeed.api_key or the PSI_API_KEY setting). The daily run then tests the top landing pages.",
+  heartbeat: "Heartbeat: a cron line on the server asks for one small page of the site every 5 minutes with the heartbeat's own user agent, and the config lists that agent in ours.user_agents with the label heartbeat (DEPLOY.md)." };
+const STATE_WORDS = { ok: "on time", never: "never ran", off: "off: not set up" };
+const STATE_TAG = { ok: "green", late: "amber", off: "none", never: "red", failed: "red" };
+// Jobs that are late, failed or never ran: the ones worth a word above the days. Off is not among them.
+export const jobsBad = (runs, now) => Object.values(runs || {}).filter((j) => !["ok", "off"].includes(jobState(j, now))).length;
 // Requests sent with a browser's name whose visit never loaded the page's scripts and styles (rendering.py).
 const movedNote = (x) => (x ? `${n(x.readers)} visits that would have counted as visitors; their pages never rendered` : "not recorded");
-const every = (min) => (!min ? "-" : min < 60 ? `every ${Math.max(1, Math.round(min))} min` : min === 1440 ? "daily" : `every ${Math.round(min / 60)} h`);
+// A measured day-long gap (1440.4 min) still reads "daily" (SKALD-79).
+const every = (min) => (!min ? "-" : min < 60 ? `every ${Math.max(1, Math.round(min))} min` : Math.round(min / 60) === 24 ? "daily" : `every ${Math.round(min / 60)} h`);
 // How often a job runs, in plain words: the measured gap between its successes when known (#54).
 // A live round of many sites takes longer than planned, and late is judged against this.
-const runsWords = (j) => {
+export const runsWords = (j) => {
   const m = j.measured_every_min;
   if (!m || m >= 60) return every(j.expected_every_min);
   const k = Math.max(1, Math.round(m));
   return h("span", { title: "The gap between its last few runs. A job is late only after twice this." }, `every ${k} minute${k === 1 ? "" : "s"} (measured)`);
 };
 
+// Under the table: each job that is off, and how to turn it on (SKALD-79).
+export function offNote(jobs) {
+  const off = jobs.filter((j) => j.state === "off" && JOB_HOW[j.job]);
+  if (!off.length) return null;
+  return h("div", { class: "note" }, h("p", null, `Off: not set up on this site, so not counted as a problem. To turn ${off.length === 1 ? "it" : "them"} on:`),
+    h("ul", null, off.map((j) => h("li", null, JOB_HOW[j.job]))));
+}
 
 export default function quality(m, s) {
   const r = rangeOf(m, s);
@@ -196,7 +215,7 @@ export default function quality(m, s) {
   if (!f) return [...out, h("div", { class: "state", html: ICON.info }, h("div", null, "No quality file beside this page yet. It comes with the next data update. Meanwhile each tab's footnote says how many days were verified, and which were withheld."))];
   AUDITS = !!f.runs?.["run-daily"]?.last_ok;
   // Today's card belongs to Today; a range shows its days.
-  const jobsOff = Object.values(f.runs || {}).filter((j) => jobState(j, Date.now()) !== "ok").length;
+  const jobsOff = jobsBad(f.runs, Date.now());
   if (r.kind === "today") out.push(h("section", { class: "s" }, todayCard(f.today, m.tz, jobsOff)));
   const cdnNote = mostlyCdn(f, r);
   if (cdnNote) out.push(cdnNote);
@@ -252,13 +271,14 @@ export default function quality(m, s) {
   const jobs = Object.entries(f.runs || {}).map(([job, j]) => ({ job, ...j, state: jobState(j, now), __k: job }));
   out.push(h("section", { class: "s" }, h("h2", null, "Scheduled jobs, now"), h("p", { class: "sub" }, "When each job last succeeded and last failed; the date range does not apply. A late or failed job is why figures stop moving."),
     table([
-      { key: "state", label: "State", type: "badge", sort: (x) => ["failed", "never", "late", "ok"].indexOf(x.state),
-        fmt: (v) => h("span", { class: `q-tag q-${v === "ok" ? "green" : v === "late" ? "amber" : "red"}` }, v === "ok" ? "on time" : v === "never" ? "never ran" : v) },
+      { key: "state", label: "State", type: "badge", sort: (x) => ["failed", "never", "late", "ok", "off"].indexOf(x.state),
+        fmt: (v, x) => h("span", { class: `q-tag q-${STATE_TAG[v] || "red"}`, title: v === "off" ? JOB_HOW[x.job] || null : null }, STATE_WORDS[v] || v) },
       { key: "job", label: "Job", fmt: (v) => JOB_WORDS[v] || v },
-      { key: "expected_every_min", label: "Runs", fmt: (_, x) => runsWords(x), csv: (x) => x.measured_every_min ?? x.expected_every_min ?? "" },
+      { key: "expected_every_min", label: "Runs", fmt: (_, x) => (x.state === "off" ? "-" : runsWords(x)), csv: (x) => (x.state === "off" ? "" : x.measured_every_min ?? x.expected_every_min ?? "") },
       { key: "last_ok", label: "Last succeeded", type: "date", fmt: stamp },
       { key: "last_fail", label: "Last failed", type: "date", fmt: (v, x) => (v ? `${stamp(v)}${x.last_exit ? ` (exit ${x.last_exit})` : ""}` : "-") },
     ], { caption: "Scheduled jobs", rows: jobs, file: `jobs-${m.today}.csv`, search: false, sortKey: "state", dir: 1, empty: "No job runs recorded yet." }),
+    offNote(jobs),
     f.rotation?.files?.length ? h("p", { class: "note" }, `Log files on disk: ${f.rotation.files.map((x) => `${x.name} (${n(Math.round(x.bytes / 1024))} KB)`).join(", ")}.`) : null,
     m.x.markers?.website_version ? h("p", { class: "note" }, `The live website says it is ${m.x.markers.website_version}.`) : null));
   return out;

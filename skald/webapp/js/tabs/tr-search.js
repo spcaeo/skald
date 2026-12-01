@@ -35,7 +35,7 @@ import { poll, redraw, watchBuilt, arrivedBox } from "../ui/live.js";
 import { pill } from "../ui/pill.js";
 import { call } from "./ipmanager.js";
 import { searchState, searchAhead, searchBusy } from "../live-words.js";
-import { rowFor, datesLine, updateMarks, checkWords } from "../page-dates.js";
+import { rowFor, datesLine, updateMarks, checkWords, redateWords } from "../page-dates.js";
 
 const PERIODS = [["7", "7 days"], ["28", "28 days"], ["90", "3 months"], ["480", "16 months"]];
 const ENGINES = [["google", "Google"], ["bing", "Bing"]];
@@ -296,8 +296,11 @@ function rowDrawer(kind, row, part, period, s, file) {
     if (fresh && chart.isConnected) {
       chart.replaceWith(fresh);
       chart = fresh;
-      markNote.textContent = " Dashed marks: the page's updates (hover for the date and where it comes from); Google's days are Pacific Time, the updates the site's own days.";
+      markNote.textContent = " Dashed marks: the page's updates (hover for the date and where it comes from; a lighter one: only your sitemap says so); Google's days are Pacific Time, the updates the site's own days.";
     }
+    // The days the sitemap re-dated many pages (SKALD-82): said once, never marked.
+    const redated = chart && redateWords(model, period.first, period.last);
+    if (redated && chart.isConnected) markNote.textContent += ` ${redated}`;
   });
   if (more) {
     const url = kind === "page" ? `api/page-search?path=${encodeURIComponent(path)}&per=${per}` : `api/search-query?q=${encodeURIComponent(key)}&per=${per}`;
@@ -363,8 +366,9 @@ function kindTable(kind, title, colName, blob, part, period, s, file) {
   const secs = kind === "page" ? blob.sections || {} : {};
   const rows = (blob.rows || []).map(([key, clicks, impressions, ctr, position]) => ({ key, label: textOf(kind, key), clicks, impressions, ctr, position, auto: marked[key]?.[0] || null, secs: secs[key]?.length || 0 }));
   const t = table([
-    { key: "label", label: colName, path: kind === "page", href: (r) => r.key, fmt: (v, r) => (r.auto || r.secs ? h("span", { class: "se-q" }, h("span", null, labelOf(kind, r.key)), D.autoPill(r.auto),
-      r.secs ? h("span", { class: "muted" }, `+ ${r.secs} section link${r.secs === 1 ? "" : "s"}`) : null) : labelOf(kind, r.key)) },
+    { key: "label", label: colName, path: kind === "page", href: (r) => r.key, ...(kind === "query" ? { csv: (r) => r.key, find: (r) => r.key } : {}),
+      fmt: (v, r) => (r.auto || r.secs ? h("span", { class: "se-q" }, kind === "query" ? D.queryText(r.key) : h("span", null, labelOf(kind, r.key)), D.autoPill(r.auto),
+        r.secs ? h("span", { class: "muted" }, `+ ${r.secs} section link${r.secs === 1 ? "" : "s"}`) : null) : kind === "query" ? D.queryText(r.key) : labelOf(kind, r.key)) },
     { key: "clicks", label: "Clicks", num: true },
     { key: "impressions", label: "Impressions", num: true },
     { key: "ctr", label: "CTR", type: "num", fmt: pct },
@@ -382,6 +386,8 @@ function kindTable(kind, title, colName, blob, part, period, s, file) {
     info(kind === "query" ? "Google counts these in its totals but leaves the queries out of its query table (rare or personal searches it anonymises). Shown, never hidden." : `${nameOf(e)} counts these in its total but gives no ${colName.toLowerCase()} for them.`, `Not given by ${nameOf(e)}`)));
   if (u.clicks < 0 || u.impressions < 0) foot.push(h("li", null, h("b", null, "Counted under more than one row "), `${n(-Math.min(0, u.clicks))} clicks, ${n(-Math.min(0, u.impressions))} impressions`,
     info("One result can show in more than one way (say, a rich result and a video), so these rows add up to more than the total.", "Counted under more than one row")));
+  // SKALD-77: one page, two counts? Here each address is its own row; a page's drawer adds them.
+  if (kind === "page") foot.push(h("li", { class: "muted" }, "Each row is one address as Google gives it (a #section link counts in its address). A page's drawer on Traffic › Pages adds its http and https, www and non-www addresses together, and lists them."));
   if (blob.folded_days) foot.push(h("li", { class: "muted" }, `On ${n(blob.folded_days)} of these days some rows were below the day's top list and are in (all others) for those days, so a row's sum here can be short.`));
   const tot = blob.total || {};
   const head = h("div", { class: "card-h start" }, h("h2", null, title),
@@ -503,7 +509,7 @@ export default function search(m, s) {
         people?.marked ? `Clicks divided by impressions over these days. People only leaves out the ${n(people.marked)} searches marked likely automated (${n(people.marked_impressions)} impressions, ${n(people.marked_clicks)} clicks): ${ctrPct(people.people_ctr)}.` : "Clicks divided by impressions over these days.", "ctr", ctrPct),
       tile("Average position", pos(t.position), "1 is the top result", "The average of the site's best position in each result shown, weighted by impressions. Lower is better.", "position", pos)),
       against ? h("p", { class: "note se-against" }, against) : null,
-      people?.marked ? h("p", { class: "note se-people" }, `${n(people.marked)} search${people.marked === 1 ? " is" : "es are"} marked likely automated (shown in bursts and almost never clicked, or long machine-like searches never clicked): ${n(people.marked_impressions)} of the ${n(people.impressions)} impressions. They stay in every figure; without them the CTR is ${ctrPct(people.people_ctr)}.${people.folded_days ? ` On ${n(people.folded_days)} days some searches were below Google's top list and cannot be taken out, so people only can still hold a little of them.` : ""}`) : null));
+      people?.marked ? h("p", { class: "note se-people" }, `${n(people.marked)} search${people.marked === 1 ? " is" : "es are"} marked likely automated (written with search operators, shown in bursts and almost never clicked, or long machine-like searches never clicked): ${n(people.marked_impressions)} of the ${n(people.impressions)} impressions. They stay in every figure; without them the CTR is ${ctrPct(people.people_ctr)}.${people.folded_days ? ` On ${n(people.folded_days)} days some searches were below Google's top list and cannot be taken out, so people only can still hold a little of them.` : ""}`) : null));
     // Search Console: one section at a time, in the address (sesec_view); Bing has only the figures.
     const sec = google && SECTIONS.includes(KEPT.sec.get()) ? KEPT.sec.get() : "figures";
     if (google) {

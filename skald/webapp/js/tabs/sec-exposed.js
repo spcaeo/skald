@@ -73,6 +73,10 @@ export function markButton(row, mk) {
   return h("button", { type: "button", class: "btn", onclick: send, "aria-label": `${undo ? "Check again" : "Mark not a problem"}: ${row.host}${row.path}` }, undo ? "Check it again" : "Not a problem");
 }
 
+/* The Checked column's cell: the button, or nothing for a row that cannot be marked (a
+   "can't tell" row; SKALD-86: the grid printed markButton's null as the word "null"). */
+export const checkedCell = (row, mk) => markButton(row, mk) ?? "";
+
 // The Fix: "Who will do it?", then that person's steps (tabs/fixit.js).
 const fixButton = (m) => primary("Fix", () => import("./fixit.js").then((x) => x.openFixit("exposed", m)), { label: "Fix the possible exposures" });
 
@@ -86,7 +90,7 @@ function rowsTable(t, s, mk) {
     { key: "size", label: "Size (bytes)", num: true, fmt: (v) => (v == null ? "Not recorded" : n(v)) },
     { key: "verdict", label: "Why it is listed", fmt: (v, r) => why(r), sort: (r) => r.verdict },
     { key: "category", label: "What to do", fmt: (v) => { const [words, code] = adviceOf(v); return h("span", null, words, code ? copyIf("text", h("code", { class: "sec-code" }, code), code, { label: "line" }) : ""); }, csv: (r) => adviceOf(r.category).join(" ") },
-    ...(mk && MAY.includes(mk.role) ? [{ key: "marked", label: "Checked", fmt: (v, r) => markButton(r, mk), sort: (r) => (r.marked ? 1 : 0), csv: (r) => (r.marked ? "not a problem" : "") }] : []),
+    ...(mk && MAY.includes(mk.role) ? [{ key: "marked", label: "Checked", fmt: (v, r) => checkedCell(r, mk), sort: (r) => (r.marked ? 1 : 0), csv: (r) => (r.marked ? "not a problem" : "") }] : []),
   ], { caption: "Possible exposures", ns: "sx", file: "possible-exposures.csv", rows, sortKey: "at", dir: -1, limit: 20,
     empty: s.sxv === "nosize" ? "No answer without a size." : "No possible exposure in this period." });
 }

@@ -48,12 +48,16 @@ DAYS = 30
 
 # ------------------------------------------------------------ fetching
 
+def urls_of(config: dict) -> list[str]:
+    """robots.txt on the site's hosts, in the order they are tried (site_hosts.py):
+    the www host first, then its bare twin, then the others."""
+    from .site_hosts import ordered
+    return [f"https://{h}/robots.txt" for h in ordered(((config or {}).get("site") or {}).get("hosts"))]
+
+
 def url_of(config: dict) -> str | None:
-    hosts = [str(h) for h in (((config or {}).get("site") or {}).get("hosts") or [])]
-    if not hosts:
-        return None
-    host = next((h for h in hosts if h.startswith("www.")), hosts[0])
-    return f"https://{host}/robots.txt"
+    """The first robots.txt tried (shown before any fetch)."""
+    return next(iter(urls_of(config)), None)
 
 
 def _get(url: str) -> bytes:
@@ -76,24 +80,46 @@ def refresh(config: dict, directory, now: datetime | None = None, fetch=None) ->
     if directory is None:
         return {}
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
-    url = url_of(config)
+    urls = urls_of(config)
     state = _state(directory)
-    if url is None:
+    if not urls:
         return state
     try:
         tried = datetime.fromisoformat(state.get("tried_at") or "")
     except ValueError:
         tried = None
-    if tried is not None and now - tried < EVERY and state.get("url") == url:
+    if tried is not None and now - tried < EVERY and state.get("url") in urls:
         return state
-    state.update(url=url, tried_at=now.isoformat(timespec="seconds"))
-    try:
-        body = (fetch or _get)(url)
-        text = body.decode("utf-8", "replace")
-        write_atomic(Path(directory) / TEXT, text)
-        state.update(ok=True, error=None, fetched_at=now.isoformat(timespec="seconds"))
-    except Exception as why:            # noqa: BLE001 - keep the last good copy
-        state.update(ok=False, error=f"{type(why).__name__}: {why}"[:200])
+    state.update(url=urls[0], tried_at=now.isoformat(timespec="seconds"))
+    # The next host only when this one could not be reached (SKALD-85: a www name
+    # with a broken certificate); an answer, even a 404, is the site's own.
+    from .site_hosts import status_of, unreachable, words
+    errors, read, status = [], False, None
+    for url in urls:
+        try:
+            body = (fetch or _get)(url)
+        except Exception as why:        # noqa: BLE001 - keep the last good copy
+            errors.append(f"{url}: {words(why)}")
+            # The HTTP code as data: a 404 means "no robots.txt" to ai_ready.py.
+            status = status_of(why)
+            if unreachable(why):
+                continue
+            state.update(url=url)
+            break
+        try:
+            write_atomic(Path(directory) / TEXT, body.decode("utf-8", "replace"))
+        except OSError as why:          # read, but not kept: the last good copy stays
+            state.update(url=url)
+            errors.append(f"{url}: read, but the copy could not be kept ({why.strerror or why})")
+            break
+        # Which host answered (url), and the ones that could not be reached before it.
+        state.update(url=url, ok=True, error=None, status=None,
+                     fetched_at=now.isoformat(timespec="seconds"), failed=errors or None)
+        read = True
+        break
+    if not read:
+        state.update(ok=False, error="; ".join(errors)[:400] or "no host answered", status=status,
+                     failed=None)
     try:
         write_atomic(Path(directory) / STATE, json.dumps(state, sort_keys=True) + "\n")
     except OSError:

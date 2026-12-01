@@ -194,8 +194,40 @@ class PagePanel(unittest.TestCase):
                          {"ok": True, "connected": False, "path": "/"})
         self.assertFalse(self.answer("pricing")["ok"])
         self.assertEqual(self.answer("/pricing/", days="lots")["length"], 28)
-        self.assertEqual(self.answer("/pricing/", days=900)["length"], 93)
-        self.assertEqual(self.answer("/pricing/", days=1)["length"], 7)
+        self.assertEqual(self.answer("/pricing/", days=900)["length"], 480)
+        self.assertEqual(self.answer("/pricing/", days=1)["length"], 1)    # SKALD-77: Today
+
+    def answer_to(self, to, days=7):
+        from skald.search import page_panel
+        with History(FX.box.db) as h:
+            return page_panel.answer(h.db, SITE, "/pricing/", days, to=to)
+
+    def test_it_follows_the_period_bar(self):
+        """SKALD-77: the period's days, ending on its last day; after Google's newest
+        day, its newest days of the same length, said so."""
+        got = self.answer_to("2026-10-03", 3)
+        self.assertEqual((got["first"], got["last"], got["shifted"], got["asked_last"]),
+                         ("2026-10-01", "2026-10-03", False, "2026-10-03"))
+        self.assertEqual((got["totals"]["clicks"], got["totals"]["impressions"]), (4, 100))
+        self.assertEqual(got["before"]["last"], "2026-09-30")
+        today = self.answer_to("2026-10-09", 1)
+        self.assertEqual((today["first"], today["last"], today["length"], today["shifted"],
+                          today["newest"], today["newest_final"], today["asked_first"]),
+                         ("2026-10-05", "2026-10-05", 1, True, "2026-10-05", False, "2026-10-09"))
+        self.assertEqual(today["totals"]["impressions"], 40)
+        self.assertNotIn("shifted", self.answer("/pricing/"))      # no `to`: as before
+        self.assertEqual(self.answer_to("not a day")["last"], "2026-10-05")
+
+    def test_addresses_and_what_the_tables_cover(self):
+        """SKALD-77: the addresses added up (the Search tab lists each), and what all of
+        the page's query and country pairs add up to."""
+        got = self.answer("/pricing/")
+        self.assertEqual([(a["address"], a["clicks"], a["impressions"]) for a in got["addresses"]],
+                         [(PRICING, 5, 120), (PRICING_HTTP, 1, 20)])
+        self.assertEqual(sum(a["impressions"] for a in got["addresses"]),
+                         got["totals"]["impressions"])
+        self.assertEqual(got["queries_named"], {"count": 2, "clicks": 3, "impressions": 70})
+        self.assertEqual(got["countries_named"], {"count": 2, "clicks": 4, "impressions": 90})
 
 
 class Audit(unittest.TestCase):
@@ -218,6 +250,23 @@ class Audit(unittest.TestCase):
         with History(FX.box.db) as h, mock.patch.object(tools_search, "figures", wrong):
             problems, _ = audit_search_pages.check(h.db, SITE)
         self.assertTrue(problems)
+
+    def test_addresses_and_coverage_are_recounted(self):
+        from unittest import mock
+        from skald.mcp import tools_search
+        real = tools_search.figures
+
+        def wrong(*a, **k):
+            got = real(*a, **k)
+            for r in got.get("addresses") or []:
+                r["impressions"] += 1
+            if got.get("queries_named"):
+                got["queries_named"]["count"] += 1
+            return got
+        with History(FX.box.db) as h, mock.patch.object(tools_search, "figures", wrong):
+            problems, _ = audit_search_pages.check(h.db, SITE)
+        self.assertTrue(any(" addresses: " in p for p in problems), problems)
+        self.assertTrue(any("queries covered" in p for p in problems), problems)
 
     def test_a_pages_queries_are_recounted(self):
         from unittest import mock

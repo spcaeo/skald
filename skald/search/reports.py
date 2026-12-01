@@ -47,7 +47,7 @@ positions      each query's and page's average position over the period, in
                  position), "change": first - last (positive: moved up), null
                  with fewer than two points, "clicked": [clicks per bucket]
                  (SKALD-74), "trend" (SKALD-74, below), and for a query
-                 "auto": its likely-automated mark ("burst", "long") or null
+                 "auto": its likely-automated mark ("operator", "burst", "long") or null
                  (SKALD-75, search/automated.py)}}
                  A bucket where the key had no row is null, never 0.
                  A page is its address without "#section" (SKALD-73): a
@@ -284,7 +284,7 @@ def bands(by_bucket: list[dict], marked: dict) -> dict:
             if p is None:
                 continue
             every[band_of(p)] += 1
-            if key not in marked:
+            if not automated.why(marked, key):
                 people[band_of(p)] += 1
         out["all"].append(every)
         out["people"].append(people)
@@ -323,7 +323,7 @@ def tracked_row(kind: str, key, v, cells: list, bucket_list: list[dict], marked:
            "change": round(seen[0] - seen[-1], 2) if len(seen) > 1 else None,
            "trend": trend(points, bucket_list)}
     if kind == "query":
-        row["auto"] = (marked.get(key) or [None])[0]
+        row["auto"] = automated.why(marked, key)
     return row
 
 
@@ -364,7 +364,7 @@ def opportunities(stored: dict, first: date, last: date, marked: dict | None = N
                       "ctr": ctr, "position": pos, "page": b["page"] if b else None,
                       "pages": b["pages"] if b else 0,
                       "page_share": round(b["i"] / b["all"], 4) if b and b["all"] else None,
-                      "auto": ((marked or {}).get(key) or [None])[0]})
+                      "auto": automated.why(marked, key)})
     found.sort(key=lambda r: (-r["impressions"], -r["clicks"], r["query"]))
     return {"days": len(have), "count": len(found),
             "by_rule": {r: sum(1 for x in found if x["rule"] == r) for r in RULES},

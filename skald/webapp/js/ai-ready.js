@@ -63,7 +63,7 @@ function robotsLine(F, path) {
   const r = F.robots || {};
   const title = "robots.txt";
   if (r.missing) {
-    const code = String(r.error || "").match(/HTTP Error (\d{3})/)?.[1];
+    const code = r.status || String(r.error || "").match(/HTTP Error (\d{3})/)?.[1];
     return { id: "robots", title, state: "good", says: `The site has no robots.txt (it answered ${code || "an error"} when Skald asked), so every crawler may read this page.` };
   }
   if (!r.crawlers) {

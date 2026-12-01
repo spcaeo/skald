@@ -9,8 +9,11 @@ import { link, drillRow } from "../drill.js";
 import { withUrl, copyIf, dimKind } from "../urlactions.js";
 import { info } from "./tiles.js";
 import { time as tzTime, stamp, sameAsSite, siteZone, city, daysNote } from "../tz.js";
+import { dayOver, overWords } from "../day-over.js";
 
 export function rangeWords(r) {
+  const over = r.kind === "today" ? dayOver(CTX.m) : null;   // SKALD-80: yesterday is not today
+  if (over) return `${long(over.was)}, to its last live count`;
   if (r.kind === "today") return "Today so far";
   if (r.all) return allWords(r);
   if (r.length === 1) return long(r.first);
@@ -30,6 +33,9 @@ let CTX = { m: null, s: null };
 export function setContext(m, s) { CTX = { m, s }; }
 export const context = () => CTX;
 
+/* One day with no whole figures, by why (SKALD-81): never "0 whole days recorded, 1 not". */
+const ONE_DAY = { missing: "not counted yet", withheld: "withheld: it did not add up", partial: "a partial day", before: "before history begins" };
+
 /* The one line that says what every number on the page covers: the period,
    the clock for today, how many days are whole, and the page group. */
 export function periodWords(r, cov) {
@@ -38,14 +44,17 @@ export function periodWords(r, cov) {
   if (r.kind === "today") {
     const L = m?.live;
     const day = sameAsSite() ? short(m.today) : `${short(m.today)} (${city(siteZone())} day)`;
-    bits.push(L && L.day === m.today && L.generated_at ? `Today, ${day}, ${tzTime(L.from, { label: false })} to ${tzTime(L.generated_at)}` : `Today, ${day}`);
+    const over = dayOver(m);            // SKALD-80: after midnight, before the new day's count
+    bits.push(over ? overWords(over)
+      : L && L.day === m.today && L.generated_at ? `Today, ${day}, ${tzTime(L.from, { label: false })} to ${tzTime(L.generated_at)}` : `Today, ${day}`);
   } else {
     const preset = s && s.range !== "custom";
     if (r.all) bits.push(allWords(r));
     // Include today (data.js withToday): the whole days and today so far.
     else if (r.inc) bits.push(`Last ${r.length} days including today, ${short(r.first)} to ${short(r.last)} (today so far)`);
     else bits.push(r.length === 1 ? long(r.first) : preset ? `Last ${r.length} whole days, ${short(r.first)} to ${short(r.last)}` : `${short(r.first)} to ${short(r.last)}, ${r.length} days`);
-    if (cov) bits.push(cov.complete ? "every day whole and verified" : `${cov.ok} whole day${cov.ok === 1 ? "" : "s"} recorded, ${r.length - cov.ok} not`);
+    if (cov) bits.push(cov.complete ? "every day whole and verified" : !cov.ok ? (r.length === 1 ? ONE_DAY[r.days?.[0]?.state] || "not counted yet" : "no whole day recorded yet")
+      : `${cov.ok} whole day${cov.ok === 1 ? "" : "s"} recorded, ${r.length - cov.ok} not`);
     const when = countedWords(r);
     if (when) bits.push(when);
   }

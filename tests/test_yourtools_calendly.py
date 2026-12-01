@@ -170,9 +170,28 @@ class Calls(unittest.TestCase):
         self.assertEqual(got, {("bookings", None): 5, ("upcoming", None): 2, ("past", None): 2,
                                ("canceled", None): 1, ("no_shows", None): 1,
                                ("booked_7d", None): 3, ("booked_prev_7d", None): 1,
+                               ("canceled_7d", None): 1,
                                ("bookings", "Intro call"): 3, ("bookings", "Demo"): 2})
         head = CAL.headline(CAL.figures(self.fetch()[0]))
-        self.assertEqual([f.name for f in head], ["booked_7d", "upcoming", "canceled"])
+        # SKALD-86: beside "Booked, last 7 days" the cancellations of the same 7 days,
+        # never the whole 150-day window's.
+        self.assertEqual([f.name for f in head], ["booked_7d", "upcoming", "canceled_7d"])
+        self.assertEqual(head[2].label, "Canceled, last 7 days")
+
+    def test_canceled_in_the_last_7_days_by_when_it_was_canceled(self):
+        body = json.loads(json.dumps(self.fetch()[0].body))
+        gone = [e for e in body["events"] if e.get("status") == "canceled"]
+        self.assertEqual(len(gone), 1)
+        gone[0]["cancellation"]["created_at"] = "2026-10-19T23:59:00.000000Z"   # 8 days
+        self.assertEqual(tool_calendly.counts(body)[0]["canceled_7d"], 0)
+        gone[0]["cancellation"]["created_at"] = "2026-10-27T01:00:00.000000Z"   # today
+        self.assertEqual(tool_calendly.counts(body)[0]["canceled_7d"], 0)
+        gone[0]["cancellation"]["created_at"] = "2026-10-20T00:00:00.000000Z"
+        self.assertEqual(tool_calendly.counts(body)[0]["canceled_7d"], 1)
+        gone[0]["cancellation"] = None          # when it was canceled is not known
+        got = tool_calendly.counts(body)[0]
+        self.assertIsNone(got["canceled_7d"], "unknown, never 0")
+        self.assertEqual(got["canceled"], 1)
 
     def test_only_the_fields_skald_reads_are_kept(self):
         body = self.fetch()[0].body
@@ -306,6 +325,36 @@ class Recheck(Base):
         problems = recount.check(self.folder, SITE, "calendly")["calendly"]["problems"]
         self.assertTrue(any("canceled" in p and "says 1" in p for p in problems), problems)
         self.assertTrue(any("Workshop" in p for p in problems), problems)
+
+    def test_canceled_7d_is_recounted(self):
+        self.connect()
+        self.run_sync(FakeCalendly())
+        self.assertEqual(self.figures()[("canceled_7d", None)], 1)
+        self.assertTrue(recount.check(self.folder, SITE, "calendly")["calendly"]["ok"])
+        db = sqlite3.connect(self.folder / store.FILE)
+        db.execute("UPDATE figures SET value = 0 WHERE name = 'canceled_7d'")
+        db.commit()
+        db.close()
+        problems = recount.check(self.folder, SITE, "calendly")["calendly"]["problems"]
+        self.assertTrue(any("canceled_7d" in p and "says 1" in p for p in problems), problems)
+
+    def test_no_cancellation_time_is_null_on_both_roads(self):
+        self.connect()
+        self.run_sync(FakeCalendly())
+        db = sqlite3.connect(self.folder / store.FILE)
+        body = json.loads(db.execute("SELECT body FROM answers").fetchone()[0])
+        for e in body["events"]:
+            if e.get("status") == "canceled":
+                e["cancellation"] = None
+        text = json.dumps(body)
+        db.execute("UPDATE answers SET body = ?, sha256 = ?",
+                   (text, __import__("hashlib").sha256(text.encode()).hexdigest()))
+        db.execute("UPDATE figures SET value = NULL WHERE name = 'canceled_7d'")
+        db.commit()
+        db.close()
+        self.assertIsNone(tool_calendly.counts(body)[0]["canceled_7d"])
+        got = recount.check(self.folder, SITE, "calendly")["calendly"]
+        self.assertTrue(got["ok"], got["problems"])
 
     def test_a_count_where_the_answer_has_none_is_found(self):
         self.connect()

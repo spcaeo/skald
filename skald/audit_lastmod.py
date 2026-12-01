@@ -1,5 +1,6 @@
 """The second count of the sitemap's change dates (sitemap_dates.py, and the
-`updated`, `updated_source`, `lastmod` and `lastmod_seen` lifecycle.py shows).
+`updated`, `updated_source`, `lastmod`, `lastmod_seen` and `lastmod_marks`
+lifecycle.py shows, and page_index's `redates` for a site without page dates).
 
 Registered in audit_more.DAILY: run-daily's recounts step re-reads the stored
 files beside the history with its own code - sitemaps/lastmod/history.json,
@@ -29,6 +30,17 @@ lifecycle.page_dates only for the figures it shows, to compare them.
                 (SKALD-64: audit_page_dates.own_modified, by that audit's own
                 SQL over the page_dates rows; "page"), else the page's lastmod
                 ("sitemap"), else null
+  marks         (SKALD-82) `lastmod_marks`, for a page with no sitemap row in
+                page dates (audit_page_dates.own_pages): every pair of the page's
+                spellings; its first (by day seen, then date) is its baseline,
+                unless a spelling holds `cap` pairs (older ones were dropped);
+                each later date is a change on that day. A day on which
+                redates.BULK_MIN pages or more, and redates.BULK_SHARE or more of
+                the pages with a pair or redates.BULK_PAGES pages, change is
+                re-dated: one {"day", "pages",
+                "dated"} in `redates`, no mark. Each other change is a mark
+                {"day", "at" (the date), "sources": ["sitemap"], "others": the
+                other pages changed that day}, oldest first
 
 A problem is a figure shown that the stored files do not give. Nothing is
 changed: the run's outcome says the recount does not match.
@@ -39,6 +51,8 @@ import hashlib
 import json
 from datetime import date
 from pathlib import Path
+
+from .redates import BULK_MIN, BULK_PAGES, BULK_SHARE
 
 VERSION = 1
 OFF = ("false", "off", "no", "0")
@@ -137,15 +151,40 @@ def check_file(kept: dict, days: dict, folder: Path) -> list[str]:
     return problems
 
 
-def expected(kept: dict, meta_file, own: dict | None = None) -> dict:
-    """{page: {"updated", "updated_source", "lastmod", "lastmod_seen"}} by the rule;
-    `own` is {page: the local day of its own latest modified date}."""
+def marks(pairs: dict, cut: set) -> tuple[dict, list]:
+    """({page: [mark, ...]}, redates) by the rule; `pairs` {page: [(day seen, date)]}."""
+    changed: dict[str, set] = {}
+    for page, got in pairs.items():
+        base = "" if page in cut else sorted(got)[0][1]
+        changed[page] = {d for _, d in got if d > base}
+    by_day: dict[str, int] = {}
+    for dates in changed.values():
+        for d in dates:
+            by_day[d] = by_day.get(d, 0) + 1
+    dated = sum(1 for got in pairs.values() if got)
+    redated = sorted(d for d, n in by_day.items()
+                     if n >= BULK_MIN and (n >= BULK_SHARE * dated or n >= BULK_PAGES))
+    out = {page: [{"day": d, "at": d, "sources": ["sitemap"], "others": by_day[d] - 1}
+                  for d in sorted(dates) if d not in redated]
+           for page, dates in changed.items()}
+    return out, [{"day": d, "pages": by_day[d], "dated": dated} for d in redated]
+
+
+def expected(kept: dict, meta_file, own: dict | None = None,
+             own_pages=frozenset()) -> dict:
+    """{page: {"updated", "updated_source", "lastmod", "lastmod_seen",
+    "lastmod_marks"}} by the rule; `own` is {page: the local day of its own
+    latest modified date}, `own_pages` the pages with a sitemap row in page dates."""
     own = own or {}
     cap = int(kept.get("cap") or 0)
     pairs: dict[str, list] = {}
+    cut = set()
     for path, entry in (kept.get("paths") or {}).items():
         for d, day in entry.get("seen") or []:
             pairs.setdefault(_page(path), []).append((str(day), str(d)))
+        if cap and len(entry.get("seen") or []) >= cap:
+            cut.add(_page(path))
+    drawn, _ = marks(pairs, cut)
     meta = {}
     got = _json(Path(str(meta_file))) if meta_file else None
     listed = (got.get("pages") or []) if isinstance(got, dict) else []
@@ -165,23 +204,45 @@ def expected(kept: dict, meta_file, own: dict | None = None) -> dict:
         out[page] = {"updated": site_said or mine or latest,
                      "updated_source": "website" if site_said else "page" if mine
                      else "sitemap" if latest else None,
-                     "lastmod": latest, "lastmod_seen": seen[-cap:] if cap else []}
+                     "lastmod": latest, "lastmod_seen": seen[-cap:] if cap else [],
+                     "lastmod_marks": [] if page in own_pages else drawn.get(page) or []}
     return out
 
 
-def recheck(config: dict, folder: Path, shown: dict, own: dict | None = None) -> list[str]:
+def redates(kept: dict) -> list:
+    """The re-dated days by the rule (module doc, "marks")."""
+    cap = int(kept.get("cap") or 0)
+    pairs: dict[str, list] = {}
+    cut = set()
+    for path, entry in (kept.get("paths") or {}).items():
+        for d, day in entry.get("seen") or []:
+            pairs.setdefault(_page(path), []).append((str(day), str(d)))
+        if cap and len(entry.get("seen") or []) >= cap:
+            cut.add(_page(path))
+    return marks(pairs, cut)[1]
+
+
+def recheck(config: dict, folder: Path, shown: dict, own: dict | None = None,
+            own_pages=frozenset(), shown_redates=None) -> list[str]:
     """Every check; `shown` is lifecycle.page_dates' answer for the site, `own`
-    the pages' own modified days (audit_page_dates.own_modified)."""
+    the pages' own modified days (audit_page_dates.own_modified), `own_pages`
+    the pages with a sitemap row in page dates, `shown_redates` page_index's `redates` when
+    they come from the sitemap history (None: not checked here)."""
     kept = _json(folder / "sitemaps" / "lastmod" / "history.json")
     if not isinstance(kept, dict):
         return ["lastmod: sitemaps/lastmod/history.json cannot be read"]
     days = _json(folder / "sitemaps" / "days.json")
     problems = check_file(kept, days if isinstance(days, dict) else {}, folder)
     meta = ((config or {}).get("report") or {}).get("pages_meta")
-    want = expected({} if _off(config) else kept, meta, own)
+    want = expected({} if _off(config) else kept, meta, own, own_pages)
+    if shown_redates is not None:
+        ours = [] if _off(config) else redates(kept)
+        if (shown_redates or []) != ours:
+            problems.append(f"lastmod: re-dated days shown {shown_redates!r}, the files give "
+                            f"{ours!r}")
     for page in sorted(set(want) | set(shown)):
         a, b = shown.get(page) or {}, want.get(page) or {}
-        for field in ("updated", "updated_source", "lastmod", "lastmod_seen"):
+        for field in ("updated", "updated_source", "lastmod", "lastmod_seen", "lastmod_marks"):
             if (a.get(field) or None) != (b.get(field) or None):
                 problems.append(f"lastmod {page}: {field} shown {a.get(field)!r}, the files "
                                 f"give {b.get(field)!r}")
@@ -193,16 +254,23 @@ def daily(ctx, day) -> list[str] | None:
     if not set_up(ctx):
         return None
     from . import lifecycle
-    from .audit_page_dates import own_modified
+    from .audit_page_dates import own_modified, own_pages
+    from .audit_page_dates import set_up as page_dates_kept
     from .window import zone
     folder = Path(ctx.live_dir)
     if getattr(ctx, "history", None) is None:       # no history at hand: the sitemap's only
-        shown, own = lifecycle.page_dates(ctx.config, folder), {}
+        shown, own, pages = lifecycle.page_dates(ctx.config, folder), {}, set()
+        said = lifecycle.redated(ctx.config, folder)
     else:
         with ctx.history() as history:
             shown = lifecycle.page_dates(ctx.config, folder, history, ctx.site)
             own = own_modified(history.db, ctx.site, zone(ctx.config))
-    problems = recheck(ctx.config, folder, shown, own)
+            pages = own_pages(history.db, ctx.site, zone(ctx.config))
+            said = lifecycle.redated(ctx.config, folder, history, ctx.site)
+    # page_index's re-dated days come from the page dates' rows when there are any
+    # (audit_page_dates checks those); else from the sitemap history, checked here.
+    rows = getattr(ctx, "history", None) is not None and page_dates_kept(ctx)
+    problems = recheck(ctx.config, folder, shown, own, pages, None if rows else said)
     ctx.out(f"sitemap lastmod: {sum(1 for v in shown.values() if v.get('lastmod'))} pages "
             "with a change date rechecked from the stored files")
     return problems

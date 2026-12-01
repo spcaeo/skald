@@ -187,7 +187,7 @@ def old_story(history, site, path, config, tz, today):
             # the sitemap's change dates (added later): none in this sandbox
             "published": published, "updated": updated, "date_source": source,
             "updated_source": "website" if updated else None, "lastmod": None,
-            "lastmod_seen": [],
+            "lastmod_seen": [], "lastmod_marks": [],     # the marks they make (SKALD-82)
             # the page's own dates (SKALD-64, added later): none in this sandbox
             "updated_at": None, "published_at": None, "published_from": None, "changes": [],
             "check": None,

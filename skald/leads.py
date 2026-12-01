@@ -746,7 +746,11 @@ def fetch_history(ctx):
     if not isinstance(path, (str, Path)) or not Path(path).is_file():
         yield None
         return
-    history = History.reader(path)
+    # run-daily's leads audit waits as long as the day's other steps (SKALD-76);
+    # the dashboard helper keeps the short wait.
+    from .db_wait import seconds
+    history = History.reader(path, timeout=seconds(
+        getattr(getattr(ctx, "args", None), "command", None)))
     try:
         yield history
     finally:

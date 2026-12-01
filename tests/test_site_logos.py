@@ -348,6 +348,34 @@ class Picker(Server):
         later = site_picker.today(self.out, A, self.NOW + timedelta(minutes=30))
         self.assertFalse(later["live"])
 
+    def test_leads_never_connected_are_said_so(self):
+        # SKALD-86: no lead has ever reached Skald (every day "before", since null):
+        # not "not recorded for today yet", which reads as "later today".
+        never = {**conversions_json(state="before"), "since": None}
+        self.write(A, live=live_json(), conversions=never)
+        got = site_picker.today(self.out, A, self.NOW)
+        self.assertEqual((got["leads"], got["demos"]), (None, None))
+        self.assertEqual(got["leads_note"], site_picker.NO_LEADS)
+        page = site_picker.card({"name": A, "today": got})
+        self.assertIn(f'<dt>leads</dt><dd title="{site_picker.NO_LEADS}">', page)
+        self.assertIn('<dt>visitors</dt><dd>12</dd>', page)
+        # No conversions store: the lead database may still hold leads, so the old words.
+        self.write(A, conversions={"schema_version": 1, "available": False,
+                                   "reason": "no conversions yet: nothing has been recorded"})
+        self.assertIsNone(site_picker.today(self.out, A, self.NOW)["leads_note"])
+        # A file from before `since` was written: the old words too.
+        self.write(A, conversions=conversions_json(state="before"))
+        self.assertIsNone(site_picker.today(self.out, A, self.NOW)["leads_note"])
+        # Recorded before, today not checked yet (or withheld): the old words.
+        for conv in ({**conversions_json(state="withheld"), "since": "2026-09-01"},
+                     {**conversions_json(day="2026-10-11"), "since": "2026-09-01"}):
+            self.write(A, conversions=conv)
+            got = site_picker.today(self.out, A, self.NOW)
+            self.assertIsNone(got["leads_note"])
+            self.assertIn("not recorded for today yet", site_picker.card({"name": A, "today": got}))
+        self.write(A, conversions={**conversions_json(), "since": "2026-09-01"})
+        self.assertIsNone(site_picker.today(self.out, A, self.NOW)["leads_note"])
+
     def test_the_page_shows_logo_figures_and_dashes(self):
         sites = [{"name": A, "path": f"{A}/", "views": [{"slug": "blog", "name": "Blog"}],
                   "logo": {"url": f"{A}/logo?v=abc", "letter": "A", "color": "#0f766e"},

@@ -113,7 +113,7 @@ export function compareOf(m, s) {
   const ca = coverage(a), cb = coverage(b);
   const out = { ...base, b, name: kind === "custom" ? `B, ${spanWords(b)}` : NAME[kind] };
   if (kind !== "custom") {
-    if (!ca.complete) return { ...out, why: `Not compared: only ${ca.ok} of this period's ${a.length} days are whole and verified.` };
+    if (!ca.complete) return { ...out, why: a.length === 1 ? "Not compared: this day is not whole and verified yet." : `Not compared: only ${ca.ok} of this period's ${a.length} days ${ca.ok === 1 ? "is" : "are"} whole and verified.` };
     if (!cb.complete) {
       const held = cb.ok ? `only ${cb.ok} of its ${b.length} days are whole and verified` : "history does not reach back that far yet";
       const which = kind === "year" ? "The same days a year earlier" : `The ${a.length} day${a.length === 1 ? "" : "s"} before`;

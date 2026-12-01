@@ -42,6 +42,10 @@ export function convFile(m) {
   const f = m.x?.conversions;
   return f && f.available && Array.isArray(f.days) ? f : null;
 }
+// SKALD-86: no lead has ever reached Skald (the file's first day, `since`, is null, so every
+// day is "before"): said so, never as "not recorded for today yet" or "the others not checked".
+export const NO_LEADS = "No lead has reached Skald yet";
+export const noLeadsYet = (f) => !!f && "since" in f && f.since == null;
 const sets = new WeakMap();
 function meta(f) {
   if (!sets.has(f)) sets.set(f, { fin: new Set(f.finished || ["completed", "paid"]), leads: new Set(f.lead_actions || LEADS),

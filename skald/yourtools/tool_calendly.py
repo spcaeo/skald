@@ -87,6 +87,13 @@ def counts(body: dict) -> tuple[dict, list]:
         a, b = day0 - timedelta(days=lo), day0 - timedelta(days=hi)
         return sum(1 for e in events if (t := when(e.get("created_at"))) and a <= t < b)
 
+    # Canceled in the same 7 days as booked_7d, by when it was canceled; unknown when a
+    # canceled meeting does not say when.
+    gone = [when((e.get("cancellation") or {}).get("created_at"))
+            for e in events if e.get("status") == CALENDLY_CANCELED]
+    lo7 = day0 - timedelta(days=7)
+    canceled_7d = None if None in gone else sum(1 for t in gone if lo7 <= t < day0)
+
     read = set(body.get("invitees_read") or [])
     no_shows = None
     if body.get("no_shows_complete") and past <= read:
@@ -94,7 +101,8 @@ def counts(body: dict) -> tuple[dict, list]:
                        if i.get("event") in past and i.get("no_show"))
     out = {"bookings": len(events), "upcoming": len(active) - len(past), "past": len(past),
            "canceled": sum(1 for e in events if e.get("status") == CALENDLY_CANCELED),
-           "no_shows": no_shows, "booked_7d": made(7, 0), "booked_prev_7d": made(14, 7)}
+           "no_shows": no_shows, "booked_7d": made(7, 0), "booked_prev_7d": made(14, 7),
+           "canceled_7d": canceled_7d}
     first: dict = {}
     per: Counter = Counter()
     for i, e in enumerate(events):
@@ -232,7 +240,7 @@ class Calendly(Adapter):
 
     def headline(self, figures: list[Figure]) -> list[Figure]:
         by = {f.name: f for f in figures if f.dim is None}
-        return [by[n] for n in ("booked_7d", "upcoming", "canceled") if n in by]
+        return [by[n] for n in ("booked_7d", "upcoming", "canceled_7d") if n in by]
 
     def more(self, ctx: dict) -> dict:
         body = next((a["body"] for a in ctx["answers"] if a["report"] == "totals"), None) or {}

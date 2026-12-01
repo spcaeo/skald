@@ -75,7 +75,7 @@ Overview with **Today** picked opens on what is current, then today's figures:
 
 Where today's visitors came from is on Traffic › Sources, and what converted on Leads & sales (they left this page in 2.47).
 
-The **?** beside the title says what "today so far" covers and how often each part is counted. While set-up is not finished, one line sits under the title, for example **Set-up: 2 left · Send your logs**, with **Finish set-up** (Settings › This site › Set-up checklist) and **Show the list**.
+The **?** beside the title says what "today so far" covers and how often each part is counted. Just after midnight, until this site's first live count of the new day (a few minutes), the page says so instead of calling yesterday "Today": for example **No count yet for today (1 Dec); yesterday's last count was at 23:56**. The tiles keep yesterday's figures to that count until the new day's come, and a period on Leads & sales ends with yesterday, not "today, so far". While set-up is not finished, one line sits under the title, for example **Set-up: 2 left · Send your logs**, with **Finish set-up** (Settings › This site › Set-up checklist) and **Show the list**.
 
 ### Vs yesterday at this hour
 

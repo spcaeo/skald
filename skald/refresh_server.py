@@ -395,7 +395,8 @@ def make_handler(runner: Runner, allowed: set[str], config: dict | None = None,
                     from .search import page_panel
                     got = page_panel.answer(history.db, m.group("site"), q.get("path", ""),
                                             q.get("days", page_panel.DEFAULT_DAYS),
-                                            per=q.get("per"), config=config or {}, tz=tz)
+                                            per=q.get("per"), config=config or {}, tz=tz,
+                                            to=q.get("to"))
                 elif what == "search-query":
                     from .search import drill
                     got = drill.query_answer(history.db, m.group("site"), q.get("q", ""),

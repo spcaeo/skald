@@ -270,6 +270,11 @@ def _calendly(body: dict, report: str, figs: list[dict], where: str, problems: l
             made["booked_7d"] += 1
         elif 7 < age <= 14:
             made["booked_prev_7d"] += 1
+    # canceled_7d: by the cancellation's own time, the same days as booked_7d.
+    cut = [_utc((m.get("cancellation") or {}).get("created_at"))
+           for m in meetings if m.get("status") == CALENDLY_CANCELED]
+    cut_7d = None if any(t is None for t in cut) else len(
+        [t for t in cut if 0 < (midnight - t) / timedelta(days=1) <= 7])
     gone = {m.get("uri") for m in before}
     shows = None
     if body.get("no_shows_complete") and gone.issubset(set(body.get("invitees_read") or ())):
@@ -280,7 +285,8 @@ def _calendly(body: dict, report: str, figs: list[dict], where: str, problems: l
                  ("canceled", None, None): status.get(CALENDLY_CANCELED, 0),
                  ("no_shows", None, None): shows,
                  ("booked_7d", None, None): made["booked_7d"],
-                 ("booked_prev_7d", None, None): made["booked_prev_7d"]})
+                 ("booked_prev_7d", None, None): made["booked_prev_7d"],
+                 ("canceled_7d", None, None): cut_7d})
     kinds = Counter(m.get("name") or NONE_DIM for m in meetings)
     for rank, (name, n) in enumerate(sorted(kinds.items(), key=lambda x: (-x[1], x[0]))):
         want[("bookings", name, rank)] = n

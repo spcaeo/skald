@@ -398,8 +398,9 @@ class Shown(unittest.TestCase):
         self.assertEqual((g["updated"], g["updated_source"], g["updated_at"]),
                          ("2026-11-26", "page", "2026-11-26T05:42:14Z"))
         self.assertEqual((g["published_at"], g["published_from"]), ("2024-11-05T06:42:00Z", "jsonld"))
+        # SKALD-82: 20 Nov is the first sitemap date Skald saw for the page (its
+        # baseline), not an update; the sitemap's 26 Nov joins the page's own mark.
         self.assertEqual(g["changes"], [
-            {"day": "2026-11-20", "at": "2026-11-20", "sources": ["sitemap"]},
             {"day": "2026-11-25", "at": "2026-11-25T10:00:00Z", "sources": ["jsonld"]},
             {"day": "2026-11-26", "at": "2026-11-26T05:42:14Z", "sources": ["jsonld", "sitemap"]}])
         self.assertEqual(g["check"]["at"], "2026-11-26T06:00:00Z")

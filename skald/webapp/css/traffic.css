@@ -160,12 +160,41 @@ td.se-why-c, th.se-why-c { min-width: 16em; max-width: 26em; white-space: normal
 .tf-x { font-size: 11px; opacity: .85; }
 .tf-none { font-size: 12px; color: var(--ink-3); }
 .tf .tf-more { border-style: dashed; }
-.tf-list { padding-left: 69px; }        /* under the Country chips: .vq-l's width and gap */
-.tf-list[hidden] { display: none; }
+.tf .pl-caret { font-size: 10px; color: var(--ink-3); margin-left: -2px; }
+/* "More countries": a searchable list over the page (SKALD-78, js/pick-list.js). The panel lies
+   under its button (--pl-x, set on opening; else under the chips: .vq-l's width and gap), never
+   pushes the page, scrolls on its own and stays under the sticky top bar (z-index 20). */
+.tf-crow { position: relative; min-width: 0; }   /* a grid item: without it a phone's no-wrap row widens the page */
+.pl-panel { position: absolute; z-index: 15; top: calc(100% + 6px); left: var(--pl-x, 69px); width: min(380px, 100%);
+  max-height: 320px; display: flex; flex-direction: column; gap: 6px; padding: 8px;
+  border: 1px solid var(--rule); border-radius: var(--r); background: var(--surface); box-shadow: var(--shadow); }
+.pl-in { flex: none; width: 100%; height: var(--ctl-h); padding: 0 10px; border: 1px solid var(--rule); border-radius: 8px;
+  background: var(--page); color: var(--ink); font-size: 13px; }
+.pl-in:focus { outline: 2px solid var(--focus); outline-offset: 0; }
+.pl-list { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.pl-grp-t { position: sticky; top: 0; z-index: 1; padding: 6px 8px 3px; background: var(--surface);
+  font-size: 11px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--ink-3); }
+.pl-opt { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; cursor: pointer;
+  font-size: 13px; color: var(--ink); }
+.pl-opt:hover { background: var(--sunk); }
+.pl-opt[aria-selected="true"] { background: var(--sunk); box-shadow: inset 2px 0 0 var(--focus); }
+.pl-opt .flag { flex: none; font-size: 13px; }
+.pl-code { flex: none; width: 3.2em; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.pl-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-opt .vq-n { flex: none; }
+.pl-muted .pl-opt { color: var(--ink-3); }
+.pl-muted .pl-code { color: var(--ink-3); }
+.pl-empty, .pl-status { margin: 0; padding: 2px 8px; font-size: 12px; color: var(--ink-3); }
+.pl-status { flex: none; border-top: 1px solid var(--rule); padding-top: 6px; }
 @media (max-width: 760px) {
   /* A phone: each row of chips scrolls sideways, as the visit list's did (app.css). */
   .tf { grid-template-columns: minmax(0, 1fr); padding: 10px; }
   .tf-side { align-items: flex-start; text-align: left; max-width: none; }
+}
+/* A phone (app.css's own break, where .vq-l loses its width): the panel full width under the row. */
+@media (max-width: 767px) {
+  .pl-panel { left: 0; right: 0; width: auto; }
+  .pl-in { font-size: 16px; }       /* under 16px, an iPhone zooms the page in when the box takes the focus */
 }
 /* SKALD-73/74/75: the Search drill-down, Positions' charts and likely-automated searches */
 .se-lines { margin: 4px 0 8px; }
@@ -188,3 +217,8 @@ td.se-why-c, th.se-why-c { min-width: 16em; max-width: 26em; white-space: normal
 .se-people { margin: 6px 0 0; }
 input.se-cmp { width: 16px; height: 16px; margin: 0; cursor: pointer; }
 .se-poschart .se-clk { pointer-events: none; }
+/* SKALD-77: the page drawer's Google chart (tabs/page-search.js) and long searches */
+.dd-search .chart .ax-t { fill: var(--ink-2); font-weight: 600; }
+.dd-search .legend .mk-sw { font-size: 11px; flex: none; }
+.dd-search .se-over { margin: 4px 0 0; font-size: 12.5px; color: var(--ink-2); }
+.se-long { cursor: help; overflow-wrap: anywhere; }

@@ -127,6 +127,13 @@ export function newReturningCard(m, s, r, src = cardDays(m, s, r)) {
   return c;
 }
 
+/* The typical visit: "1 page in under 1 s", "3 pages over 1 min 15 s" (SKALD-86: duration()
+   says "under 1 s" for a visit of one request, and "over under 1 s" read wrong). */
+export function typicalVisit(f) {
+  const pages = `${n(f.medianPages)} page${f.medianPages === 1 ? "" : "s"}`;
+  return f.medianSeconds != null && f.medianSeconds < 1 ? `${pages} in under 1 s` : `${pages} over ${duration(f.medianSeconds)}`;
+}
+
 /* f: visitorfigs.engagement, for the title line and the tab's own summary. */
 export function engagementCard(m, s, r, src = cardDays(m, s, r)) {
   const f = engagement(src.days);
@@ -138,7 +145,7 @@ export function engagementCard(m, s, r, src = cardDays(m, s, r)) {
   else if (f.state === "withheld") c.append(withheld(`Withheld: the visits by pages (${n(f.pagesTotal)}) and by time on site (${n(f.secondsTotal)}) do not both add up to the ${n(f.visits)} visits.`));
   else {
     c.append(h("div", { class: "vs-hists" }, histogram("Pages per visit", f.pages, "var(--views)", f.visits), histogram("Time on site", f.seconds, "var(--g-people)", f.visits)));
-    line.textContent = `Typical visit (the median): ${n(f.medianPages)} page${f.medianPages === 1 ? "" : "s"} over ${duration(f.medianSeconds)}. ${pctOf(f.onePage, f.visits) || n(f.onePage)} of visits read one page and left.`;
+    line.textContent = `Typical visit (the median): ${typicalVisit(f)}. ${pctOf(f.onePage, f.visits) || n(f.onePage)} of visits read one page and left.`;
     c.append(line, h("p", { class: "note" }, "Time on site runs from the first request to the last: a log sees what was loaded, not how long someone read, so a long read of one page shows as a short visit."));
   }
   c.append(...[leftWords(f.left || [], "visit lengths")].filter(Boolean).map((t) => h("p", { class: "note" }, t)), filterNote(src) || "");

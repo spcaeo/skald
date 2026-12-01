@@ -22,6 +22,12 @@ class SharedFilter(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("shared-filter: all passed", done.stdout)
 
+    def test_more_countries_is_one_searchable_list_with_the_visited_countries_first(self):
+        """SKALD-78: the chip wall of every country seen became one searchable list."""
+        done = subprocess.run(["node", str(JS / "more-countries.mjs")], capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("more-countries: all passed", done.stdout)
+
 
 class Combinations(unittest.TestCase):
     """audit_visit_combos: one figure for the whole set, then at most SHOWN combinations by

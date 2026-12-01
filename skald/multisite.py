@@ -292,6 +292,11 @@ def run_each(contexts: list) -> list[int]:
     import traceback
     codes = []
     for c in contexts:
+        if c.args.command == "live" and not getattr(c.args, "today", None):
+            # SKALD-80: each site counts up to the start of its own turn, not the round's.
+            # A round of 23 sites took 12 minutes: the last sites' "now" was 12 minutes
+            # old, and a round begun at 23:56 counted the old day for them past midnight.
+            c.now = datetime.now(timezone.utc).astimezone(c.tz)
         try:
             codes.append(c.args.run(c))
         except (KeyboardInterrupt, SystemExit):

@@ -27,8 +27,14 @@ const keyOf = (tab) => Object.keys(GO).find((x) => GO[x] === tab);
 // What this release added, shown once in the rail until opened. Newest first;
 // a third value names the Help guide (docs/help) the line links to.
 const NEW = {
-  id: "2026-12-01-2.61.0",
+  id: "2026-12-01-2.62.0",
   items: [
+    ["A drawer's figure equals its row", "a page, country, source or assistant opens on its figure, the same number as its row; with Traffic's filter on it counts only the matching visits, and a part that can't be split says so.", "getting-started"],
+    ["Not counted yet is never 0", "Yesterday before its day is stored says so, in the drawer and on the filter's chips, instead of showing 0.", "getting-started"],
+    ["A page's Google figures follow the period", "the drawer's Google Search part shows Google's days for the period you picked, draws a day not known as such, and has a legend and round axes.", "search"],
+    ["Search operators marked", "a search written with site:, inurl:, filetype: and the like is marked Likely automated wherever it is listed.", "search"],
+    ["More countries, one searchable list", "the filter's More countries opens one list you can type in, instead of a wall of chips.", "getting-started"],
+    ["Faster live count", "the live count runs about three times faster, and Today never shows yesterday after midnight.", "real-time"],
     ["Microsoft Clarity, optional", "connect Clarity under Leads & tools: its sessions, users and clicks on Overview's From your tools, and each page's last 14 days in the page's drawer and story, with links to its heatmaps and recordings.", "your-tools"],
     ["Search drawers drill down", "a page's drawer lists its searches, section links, other addresses, before and after each update and Google's view of it; a search's drawer lists every page Google showed and which one it preferred.", "search"],
     ["Is the site moving up?", "Positions opens with how many searches sit in the top 3, 4 to 10, 11 to 20 and past 20, flags the biggest drops and climbs, and compares up to 5 rows on one chart.", "search"],

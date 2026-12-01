@@ -44,15 +44,40 @@ export function datesLine(p, fmt = short) {
   return parts.join(" · ");
 }
 
-/* Each update day to mark on a chart: [{day, at, sources}], oldest first. The page's own
-   and the sitemap's (p.changes) when Skald reads the page; else the sitemap's dates. */
+/* Each update day to mark on a chart: [{day, at, sources, others?}], oldest first. The page's
+   own and the sitemap's (p.changes) when Skald reads the page; else the marks its sitemap
+   dates make (p.lastmod_marks). Neither has the first sitemap date Skald saw (where the
+   page's history starts) or a day the sitemap re-dated many pages at once (SKALD-82). */
 export function updateMarks(p) {
   if (!p) return [];
   if (Array.isArray(p.changes) && p.changes.length) return p.changes;
-  return (p.lastmod_seen || []).map(([d]) => ({ day: d, at: d, sources: ["sitemap"] }));
+  return Array.isArray(p.lastmod_marks) ? p.lastmod_marks : [];
 }
 
-export const markWords = (c) => `Updated ${whenWords(c.at)} (from ${c.sources.map(fromWords).join(" and ")})`;
+/* A mark only the sitemap gives: a lighter mark, "the sitemap says it changed". */
+export const sitemapOnly = (c) => c.sources.length === 1 && c.sources[0] === "sitemap";
+
+export const markWords = (c) => (sitemapOnly(c)
+  ? `Your sitemap says it changed ${whenWords(c.at)} (sitemap only${c.others ? `; ${c.others} other page${c.others === 1 ? "" : "s"} the same day` : ""})`
+  : `Updated ${whenWords(c.at)} (from ${c.sources.map(fromWords).join(" and ")})`);
+
+/* The re-dated days between first and last (the model's page_index meta.redates, SKALD-82; its
+   callers ask for page_index first, as for rowFor) in one line, or "":
+   up to three by name ("on 9 Nov (232 of 368 pages) and 25 Nov (216 of 368 pages)"), more as a
+   count with the biggest ("on 13 days, the most 232 of 368 pages on 9 Nov"). */
+export function redateWords(m, first, last, fmt = short) {
+  const days = (m?.x?.page_index?.meta?.redates || []).filter((r) => (!first || r.day >= first) && (!last || r.day <= last));
+  if (!days.length) return "";
+  let when;
+  if (days.length <= 3) {
+    const each = days.map((r) => `${fmt(r.day)} (${r.pages} of ${r.dated} pages)`);
+    when = each.length > 1 ? `${each.slice(0, -1).join(", ")} and ${each[each.length - 1]}` : each[0];
+  } else {
+    const top = days.reduce((a, r) => (r.pages > a.pages ? r : a));
+    when = `${days.length} days, the most ${top.pages} of ${top.dated} pages on ${fmt(top.day)}`;
+  }
+  return `Your sitemap re-dated many pages at once on ${when}: not marked as page updates.`;
+}
 
 /* The last read of the page, when it could not read the dates: a short line, else "". */
 export function checkWords(p) {
@@ -66,8 +91,10 @@ export function checkWords(p) {
 }
 
 /* SVG for update markers on a chart drawn with x(i) over `days` (each {day} or a bucket
-   {first, last}): a dashed line and a dot per marked slot, a <title> for the hover. */
-export function markerSvg(marks, slots, x, top, bottom, color = "var(--ink-3)") {
+   {first, last}): a dashed line and a dot per marked slot, a <title> for the hover. With
+   `diamond` (SKALD-77, the page drawer's Google chart) the handle is a ◆ above the plot,
+   as Cross-check's markers, so it never reads as a data point of 0. */
+export function markerSvg(marks, slots, x, top, bottom, color = "var(--ink-3)", { diamond = false } = {}) {
   if (!marks.length || !slots.length) return "";
   const slotOf = (day) => slots.findIndex((s) => (s.first ? day >= s.first && day <= s.last : s.day === day));
   const at = new Map();
@@ -78,9 +105,13 @@ export function markerSvg(marks, slots, x, top, bottom, color = "var(--ink-3)") 
   const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
   return [...at].map(([i, list]) => {
     const cx = x(i).toFixed(1);
-    return `<g class="upd-mark"><title>${esc(list.map(markWords).join("\n"))}</title>`
-      + `<line x1="${cx}" x2="${cx}" y1="${top}" y2="${bottom}" stroke="${color}" stroke-width="1" stroke-dasharray="2 3"/>`
-      + `<circle cx="${cx}" cy="${bottom}" r="4.5" fill="var(--surface)" stroke="${color}" stroke-width="1.6"/></g>`;
+    // Only the sitemap says so: a lighter mark (SKALD-82). The page drawer's Google chart
+    // draws its handle as a ◆ above the plot (SKALD-77), never a dot on the zero line.
+    const light = list.every(sitemapOnly);
+    return `<g class="upd-mark${light ? " upd-light" : ""}"${light ? ' opacity="0.55"' : ""}><title>${esc(list.map(markWords).join("\n"))}</title>`
+      + `<line x1="${cx}" x2="${cx}" y1="${top}" y2="${bottom}" stroke="${color}" stroke-width="1" stroke-dasharray="${light ? "1 4" : "2 3"}"/>`
+      + (diamond ? `<path d="M${cx},${top - 12}l5,5-5,5-5-5z" fill="${color}"/>`
+        : `<circle cx="${cx}" cy="${bottom}" r="${light ? 3 : 4.5}" fill="var(--surface)" stroke="${color}" stroke-width="${light ? 1.2 : 1.6}"/>`) + "</g>";
   }).join("");
 }
 

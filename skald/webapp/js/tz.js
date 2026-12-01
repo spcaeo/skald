@@ -80,6 +80,12 @@ export function ago(ts, { now = Date.now() } = {}) {
   return rel ? `${rel} (${stamp(ts)})` : stamp(ts);
 }
 
+// The site's day at a moment (now by default), "2026-12-01": what its live count calls today.
+export function siteDay(t = Date.now()) {
+  const p = parts(t, SITE);
+  return `${p.year}-${p.month}-${p.day}`;
+}
+
 // The chosen zone's short name now ("EDT", "GMT+5:30", "UTC").
 export const label = () => parts(Date.now(), zone()).timeZoneName;
 

@@ -214,11 +214,16 @@ def _title(path: str, meta: dict, own: dict | None = None) -> tuple[str | None, 
 
 def own_dates(history, site: str, tz) -> dict:
     """page_dates.view for the site: {} when it has none (or no such table)."""
+    return own_dates_all(history, site, tz)[0]
+
+
+def own_dates_all(history, site: str, tz) -> tuple[dict, list]:
+    """(own_dates, the days the sitemap re-dated many pages by those rows)."""
     from . import page_dates
     try:
-        return page_dates.view(history.db, site, tz)
+        return page_dates.view_all(history.db, site, tz)
     except Exception:                    # noqa: BLE001 - dates are never worth a failed page
-        return {}
+        return {}, []
 
 
 # ------------------------------------------------------------ change dates
@@ -238,20 +243,25 @@ def site_folder(config: dict, site: str | None = None) -> Path | None:
 
 
 def sitemap_changes(config: dict, folder) -> tuple[dict, dict | None]:
-    """({normalised path: {"lastmod", "lastmod_seen"}}, about) from the
+    """({normalised path: {"lastmod", "lastmod_seen", "marks"}}, about) from the
     sitemap's lastmod history. Both spellings of a path are one page: their
     [date, day seen] pairs together, sorted by the day seen (then the date), a
     date kept once (the first day seen), the last CAP; `lastmod` the latest
-    date. `about`: {"day", "dated", "missing", "invalid", "future"} of the
-    last day merged, or None."""
-    from . import sitemap, sitemap_dates
+    date. `marks`: the update marks those dates make by redates.py (SKALD-82;
+    no baseline, no re-dated day), [{"day", "at", "sources": ["sitemap"],
+    "others"}]. `about`: {"day", "dated", "missing", "invalid", "future",
+    "redates"} of the last day merged (redates: the re-dated days), or None."""
+    from . import redates, sitemap, sitemap_dates
     if folder is None or not sitemap.enabled(config):
         return {}, None
     kept = sitemap_dates.load(folder)
     pairs: dict[str, list] = {}
+    cut = set()
     for path, entry in kept.items():
         pairs.setdefault(_norm(path), []).extend(
             (str(d), str(day)) for d, day in entry.get("seen") or [])
+        if len(entry.get("seen") or []) >= sitemap_dates.CAP:
+            cut.add(_norm(path))
     out = {}
     for path, got in pairs.items():
         got.sort(key=lambda x: (x[1], x[0]))
@@ -262,12 +272,36 @@ def sitemap_changes(config: dict, folder) -> tuple[dict, dict | None]:
                 seen.append([d, day])
         out[path] = {"lastmod": max(dates) if dates else None,
                      "lastmod_seen": seen[-sitemap_dates.CAP:]}
+    marks, bulk = redates.judge({p: [(d, day) for d, day in got] for p, got in pairs.items()},
+                                cut)
+    for path, entry in out.items():
+        entry["marks"] = [{"day": d, "at": d, "sources": ["sitemap"], "others": n}
+                          for d, n in (marks.get(path) or {}).items()]
     day = sitemap_dates.last_day(folder)
     entry = (sitemap.entry_for(folder, date.fromisoformat(day)) if day else None)
     counts = (entry[1].get("lastmod") or {}) if entry and entry[0] == day else {}
     about = ({"day": day, **{k: counts.get(k) for k in ("dated", "missing", "invalid",
-                                                       "future")}} if day else None)
+                                                       "future")}, "redates": bulk}
+             if day else None)
     return out, about
+
+
+def _redates(own: dict, bulk: list, lastmod: dict | None) -> list:
+    """The days the sitemap re-dated many pages (SKALD-82, redates.py), as
+    page_index's meta says them: by the page dates' rows when the site has any,
+    else by the sitemap history."""
+    return bulk if own else ((lastmod or {}).get("redates") or [])
+
+
+def redated(config: dict, folder, history=None, site: str | None = None) -> list:
+    """page_index's `redates` for the site (audit_page_dates and audit_lastmod
+    compare it with their own count)."""
+    from .config import site_name
+    from .window import zone
+    _, about = sitemap_changes(config, Path(folder) if folder is not None else None)
+    own, bulk = (own_dates_all(history, site or site_name(config or {}), zone(config or {}))
+                 if history is not None else ({}, []))
+    return _redates(own, bulk, about)
 
 
 def _updated(path: str, meta: dict, changes: dict,
@@ -288,9 +322,12 @@ def _dated(path: str, meta: dict, changes: dict, own: dict | None = None) -> dic
     updated, source = _updated(path, meta, changes, own)
     mine = changes.get(path) or {}
     page = (own or {}).get(path) or {}
+    # SKALD-82: the marks a page's sitemap history alone makes, for a page whose
+    # page dates' rows hold no sitemap date (else their `changes` judge them).
     return {"updated": updated, "updated_source": source,
             "updated_at": (page.get("modified") or {}).get("at") if source == "page" else None,
             "lastmod": mine.get("lastmod"), "lastmod_seen": mine.get("lastmod_seen") or [],
+            "lastmod_marks": [] if page.get("sitemap_rows") else mine.get("marks") or [],
             "published_at": (page.get("published") or {}).get("at"),
             "published_from": (page.get("published") or {}).get("from"),
             "changes": page.get("changes") or [], "check": page.get("check")}
@@ -345,7 +382,8 @@ def _build(p, site: str) -> dict:
     changes, about["lastmod"] = sitemap_changes(
         p.config, Path(folder) if folder is not None else site_folder(p.config, site))
     seen = _first_seen(p.history, site)
-    own = own_dates(p.history, site, p.tz)
+    own, bulk = own_dates_all(p.history, site, p.tz)
+    about["redates"] = _redates(own, bulk, about["lastmod"])
     marks = milestones(p.history, site, None, p.tz)
     landed, sent = _leads(p.config, p.tz)
     views = {"7": Counter(), "30": Counter(), "r30": Counter()}

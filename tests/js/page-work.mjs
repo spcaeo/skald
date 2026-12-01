@@ -143,6 +143,26 @@ const m = { today: "2026-10-22", anchor: "2026-10-21", firstDay: "2026-10-14", b
   assert.deepEqual(changeRows({ x: 1, y: 9 }, { y: 2, z: 4 }).map((x) => x.k), ["y", "z", "x"]);
   assert.equal(sayWhat(10, 9, []), "About as many people as the period before: 10 against 9.");
 
+  // SKALD-86: leads never connected (conversions.json's since is null, every day "before")
+  // say so, not "covers 0 of 7 days (the others not checked)".
+  const conv = (since, states) => ({ available: true, since, finished: ["completed"], lead_actions: ["contact"], demo_actions: ["demo"],
+    days: Object.entries(states).map(([d, state]) => (state === "ok" ? { day: d, state, stages: { contact: { completed: 2 } } } : { day: d, state })) });
+  const leadTile = (mm, ss) => {
+    const rr = D.rangeOf(mm, ss);
+    return [...keyTiles(mm, ss, rr, D.total(rr.days), C.compareOf(mm, ss))[1].querySelectorAll(".tile")].find((x) => /Leads/.test(x.textContent)).textContent;
+  };
+  const days7 = ["2026-10-15", "2026-10-16", "2026-10-17", "2026-10-18", "2026-10-19", "2026-10-20", "2026-10-21"];
+  const never = { ...m, x: { ...m.x, conversions: conv(null, Object.fromEntries(days7.map((d) => [d, "before"]))) } };
+  const nt = leadTile(never, s7);
+  assert.match(nt, /No lead has reached Skald yet/);
+  assert.doesNotMatch(nt, /covers 0 of 7/);
+  // First lead on 19 Oct: the days before it were not recorded, said with the date.
+  const late = { ...m, x: { ...m.x, conversions: conv("2026-10-19", Object.fromEntries(days7.map((d) => [d, d < "2026-10-19" ? "before" : "ok"]))) } };
+  assert.match(leadTile(late, s7), /covers 3 of 7 days \(recorded from 19 Oct\)/);
+  // A withheld day keeps the old words.
+  const held = { ...m, x: { ...m.x, conversions: conv("2026-10-01", Object.fromEntries(days7.map((d) => [d, d === "2026-10-20" ? "withheld" : "ok"]))) } };
+  assert.match(leadTile(held, s7), /covers 6 of 7 days \(the others not checked\)/);
+
   const wk = workCard(m, { ...s, range: "7d" }, r7, D.total(r7.days));
   assert.match(wk.textContent, /Left at once: the visit loaded that one page and no other/);
   assert.match(wk.textContent, /Improve the page/);
