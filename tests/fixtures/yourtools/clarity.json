@@ -1,0 +1,41 @@
+{
+ "_about": "Microsoft Clarity's Data Export API, project-live-insights, one answer per report. Shaped as Microsoft's documented sample (Traffic: totalSessionCount, totalBotSessionCount, distantUserCount as text, PagesPerSessionPercentage as a number, the dimension as its own field). The other blocks' field names are not documented by Microsoft: they are made up here to test the one rule that reads every block (names.py), not Clarity's real names. Sample data only (example.com).",
+ "totals": [
+  {"metricName": "Traffic", "information": [
+   {"totalSessionCount": "9554", "totalBotSessionCount": "8369", "distantUserCount": "7120",
+    "PagesPerSessionPercentage": 1.0931}]},
+  {"metricName": "ScrollDepth", "information": [{"averageScrollDepth": 54.2}]},
+  {"metricName": "RageClickCount", "information": [
+   {"sessionsCount": "9554", "sessionsWithMetricPercentage": 2.1, "subTotal": "301"}]},
+  {"metricName": "ScriptErrorCount", "information": [{"sessionsCount": "9554", "subTotal": null}]},
+  {"metricName": "PopularPages", "information": [
+   {"url": "https://example.com/", "visitsCount": "3100"},
+   {"url": "https://example.com/pricing/", "visitsCount": "1200"}]}
+ ],
+ "URL": [
+  {"metricName": "Traffic", "information": [
+   {"totalSessionCount": "3100", "totalBotSessionCount": "20", "distantUserCount": "2900",
+    "PagesPerSessionPercentage": 1.4, "URL": "https://example.com/"},
+   {"totalSessionCount": "1150", "totalBotSessionCount": "4", "distantUserCount": "1010",
+    "PagesPerSessionPercentage": 2.25, "URL": "https://example.com/pricing/"},
+   {"totalSessionCount": "50", "totalBotSessionCount": "0", "distantUserCount": "48",
+    "PagesPerSessionPercentage": 1.1, "URL": "https://example.com/pricing/?utm_source=news"}]},
+  {"metricName": "RageClickCount", "information": [
+   {"sessionsCount": "3100", "subTotal": "40", "URL": "https://example.com/"},
+   {"sessionsCount": "1150", "subTotal": "12", "URL": "https://example.com/pricing/"}]}
+ ],
+ "Device": [
+  {"metricName": "Traffic", "information": [
+   {"totalSessionCount": "6100", "totalBotSessionCount": "5000", "distantUserCount": "4400",
+    "PagesPerSessionPercentage": 1.2, "Device": "PC"},
+   {"totalSessionCount": "3454", "totalBotSessionCount": "3369", "distantUserCount": "2720",
+    "PagesPerSessionPercentage": 0.9, "Device": "Mobile"}]}
+ ],
+ "Channel": [
+  {"metricName": "Traffic", "information": [
+   {"totalSessionCount": "5000", "totalBotSessionCount": "4000", "distantUserCount": "3900",
+    "PagesPerSessionPercentage": 1.3, "Channel": "OrganicSearch"},
+   {"totalSessionCount": "4554", "totalBotSessionCount": "4369", "distantUserCount": "3220",
+    "PagesPerSessionPercentage": 0.8, "Channel": ""}]}
+ ]
+}

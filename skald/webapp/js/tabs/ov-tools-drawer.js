@@ -77,7 +77,7 @@ function reportTable(key, rep, name) {
       Object.keys(totals).length ? h("tfoot", null, h("tr", null, h("th", { scope: "row" }, `Total, as ${name} gave it`),
         ...metrics.map((mt) => h("td", { class: "num" }, said(totals[mt.name] ?? null, mt.unit))),
         totals[first.name] ? h("td", { class: "num" }, "100%") : null)) : null)),
-    h("p", { class: "note" }, `The top ${rows.length} rows, in the order ${name} gave them; the total is the one ${name} gave, so the rows may add up to less.`,
+    h("p", { class: "note" }, `The top ${rows.length} rows, in the order ${name} gave them${Object.keys(totals).length ? `; the total is the one ${name} gave, so the rows may add up to less` : ""}.`,
       flags.length ? ` As ${name} said: ${flags.join("; ")}.` : ""));
 }
 

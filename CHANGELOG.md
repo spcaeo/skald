@@ -4,6 +4,155 @@ All notable changes to Skald. Dates are UTC. Versions follow [Semantic Versionin
 
 ## Unreleased
 
+## 2.61.0 (2026-12-01)
+
+Microsoft Clarity can be connected as one of your own tools, with its figures per page beside
+each page (SKALD-71); the Search drawers drill down from a page to its searches and back, with
+the page's other addresses, its section links, before and after each update, and Google's view
+of it (SKALD-73); Positions says whether the site is moving up and flags the biggest drops and
+climbs (SKALD-74); searches that look automated are marked, with a CTR for people only
+(SKALD-75); and index status no longer reads an indexed page as "not seen by Google" because of
+its `#section` links (SKALD-72).
+
+### Upgrade
+
+- **Back up first** (`docker exec skald skald backup`). **No schema change:** Clarity's answers
+  go in `yourtools.sqlite` like every tool's.
+- **No recount.** Index status, the section links folded into a page and the "Likely automated"
+  marks are all worked out when the stored figures are read; nothing stored is changed.
+- **nginx:** the Docker image carries its own. If you run Skald behind your own nginx copied from
+  DEPLOY.md, add `search-query|search-find` to the `api/(?:...)` list of the per-site route
+  location (the whole line is in DEPLOY.md), then `nginx -t` and reload. Clarity's page route is
+  under `integrations/` and needs nothing.
+- **Outbound HTTPS** to `www.clarity.ms`, only for a site that connects Clarity.
+
+### Added
+
+- **Microsoft Clarity as one of your own tools, optional (SKALD-71).** Many sites Skald
+  measures already run Clarity for its free heatmaps and recordings; Palak asked whether Skald
+  could show it, as it shows Google Analytics and Vercel. Now a site's owner or admin can connect
+  Clarity in Settings › Leads & tools with the project's **Data Export token** (Clarity ›
+  Settings › Data Export, project admins only; it reads that project only). Once a day Skald
+  asks Clarity for the last 24 hours: its sessions, distinct users, pages per session and the
+  rest of its answer (scroll depth, rage and dead clicks...), for the site and by page, device
+  and channel. They show on Overview's **From your tools** card and drawer, and for each page
+  (Traffic › Pages: the page's drawer and its story, so a page opened from any list, even on a
+  day with no visits yet, reaches it) as **Microsoft Clarity**: the page's last 14 days, a day not asked
+  said so (never 0), with **Open heatmaps in Clarity**, **Recordings** and **Clarity
+  dashboard**. Heatmaps and recordings stay in Clarity: no Clarity API gives them. Labelled
+  "Counted from: Microsoft Clarity", never added to Skald's figures. Clarity is free; nothing to
+  buy.
+  - **Clarity's limits:** it gives only the last 1 to 3 days (so Skald keeps every day as it
+    comes; a missed day cannot be fetched later), 10 questions per project per day (Skald asks
+    4, once a day, and counts them: **Sync now** past the limit says to try after midnight UTC),
+    1,000 rows per answer (a full answer is flagged).
+  - **Framework:** a tool may now be asked less often than the 6-hourly sync (`every_hours`) and
+    within a daily number of questions (`daily_calls`); the scheduler's sync skips it while fresh.
+    The site check finds Clarity's project ID in its snippet and fills it in.
+  - **Who:** sites that connect Clarity. **Nothing to do** for anyone else; no schema change
+    (answers go in `yourtools.sqlite` as every tool's), no nginx change (the page route is under
+    `integrations/`).
+  - **Checked:** 33 new tests with answers shaped as Microsoft's documented sample (no
+    network): the calls, the figures (text counts read as numbers, a null never 0), once a day,
+    10 questions a day, every day kept, the recheck finding a changed figure or answer, the page
+    drawer's days and its own second road (`audit_clarity_pages.py`, which reads the stored
+    answers again by its own SQL and path parsing; a problem withholds Clarity), the route for a
+    viewer, and the drawer block in the browser test (`tests/js/page-clarity.mjs`). **Not yet
+    checked with a real token:** Microsoft documents only the Traffic block's fields, so every
+    other figure is read by one rule (every number in Clarity's answer), not by names. The real
+    field names, whether "1 day" is a rolling 24 hours or a UTC day, and a link to one page's
+    heatmap still wait for a real project's token.
+- **Search drawers drill down both ways (SKALD-73, GitHub #124).** On Traffic › Search, a
+  page's drawer now lists its searches (each opens that search's drawer), its section links,
+  the other addresses Google showed for the same searches (a language copy such as `/en-us/...`,
+  an old address with the same page name, another page) with "Add them together", the 7 days
+  before against the 7 days after each update of the page, its 5 most shown searches over time,
+  Skald's own people from Google with a link to what they did next, Google's view of it (index
+  status, canonical, Googlebot's latest fetch from the log) and a warning when its published
+  date is more than 90 days from the first day Google showed it or Skald saw it. A search's
+  drawer lists every page Google showed for it with each one's share, which page Google
+  preferred over time (one line per page) and the days it switched. Every step is a new entry
+  in the address (`sq=`), so Back walks the steps and closing the drawer leaves them all. The
+  page drawer on Traffic › Pages shows the same page parts. **Why:** the drawers said how much,
+  never why or what next; on one site a review page's figures were split across its old `/blog/`
+  address and its `/en-us/` copy, and a comparison search's main page moved twice in November,
+  and nothing showed it. **Who:** every site with Search Console connected. **Do:** nothing.
+  Country and device per search are not stored (Search Console gives them only when asked per
+  search), so the search drawer says so. Index status still asks about `#section` addresses
+  until SKALD-72 ships. **Checked:** tests of each part and of the helper's routes; a second road
+  (`audit_search_drill.py`, by SQL) recounts the section links, the other addresses, the
+  searches named and before and after each update for the 10 most shown pages, and each
+  search's pages and preferred page for the 10 most shown searches; on a copy of the live data
+  (26 Nov) it matched on all 15 sites with Search Console.
+
+- **Positions tell the story (SKALD-74, GitHub #125).** Traffic › Search › Positions now opens
+  with "Is the site moving up?": per day (week, month), how many searches sat in the top 3, 4 to
+  10, 11 to 20 and past 20, counting every search, not only the 100 tracked. The biggest drops
+  and climbs are flagged, judged on the first 3 against the last 3 final days (never one
+  provisional day), when a search moved 3 places or more and by a quarter or more of its
+  position. Tick up to 5 rows to compare them on one chart (kept in the address); a row's chart
+  draws its clicks as bars under the position line; "Search all" looks through every search or
+  page of the period. **Why:** the table showed falls nothing warned about ("asana
+  alternatives" from 3.0 to 21.9 over final days), and its search box covered only the 100
+  shown of 2,947. **Who:** every site with Search Console connected. **Do:** nothing.
+  **Checked:** tests; the second road (`audit_search_reports.py`) recounts the bands, each
+  row's clicks per bucket and trend by SQL; it matched the live data copy on all 15 sites.
+  The four drops in the issue are flagged on that copy; "best project management tool" reads
+  2.6 to 5.9 over final days (its 39.0 and 77.0 were single provisional days).
+
+- **Likely-automated searches are marked, with a people-only CTR (SKALD-75).** A search shown
+  in bursts and almost never clicked for its position (rank trackers, AI agents running Google
+  searches), or one of 9 words or more shown 20 times and never clicked, is marked "Likely
+  automated" on the Search tables, Opportunities, Positions and the drawers, judged over the last
+  90 days (the thresholds are in the guide). The CTR tile gives a second figure without them,
+  and Positions has All / People only / Likely automated views, its top chart too. Nothing is
+  deleted or hidden. **Why:** on one site "monday vs asana" was shown 559,589 times in 28 days
+  with 1 click and topped the Positions table, and its CTR read 0.07%; without the 261 marked
+  searches it is 0.26%. A steady search people make for another brand is not marked (it is not
+  bursty). **Who:** every site with Search Console connected. **Do:** nothing. **Checked:** tests
+  of each rule's edges; its own second road (`audit_search_auto.py`, by SQL) recounts the marks
+  and the people-only figures every day; it matched the live data copy on all 15 sites.
+
+### Changed
+
+- **A page's section links are its own figures on Traffic › Search (SKALD-73).** The Search
+  tab listed `page#section` addresses as rows apart, so its page row left them out, while the
+  page drawer on Traffic › Pages already added them: one page, two totals. The Search tab's
+  page table, Positions' pages and Opportunities' "shown most on" now add them to the page too,
+  and say how many section links a page has. Only the `#section` is folded: other spellings of
+  an address (http and https, www, a `?query`) stay rows of their own there, and the drawers add
+  them together by path, as before. Google counts each address it shows, so a result
+  that shows the page and a section link counts two impressions; the guide says so.
+- The page drawer's searches list holds the 200 with most clicks (was 25); the second road
+  recounts the same 200.
+
+### Fixed
+
+- **Index status said an indexed page was "not seen by Google yet" (SKALD-72, GitHub #123).**
+  Search Console lists Google's jump links into a page's sections as addresses of their own
+  (`https://example.com/review/#pricing`). Index status asked URL Inspection about each of
+  them, and Google answers "URL is unknown to Google" for every section link. The answer was
+  filed under the page's own path, so it became the page's newest status: an indexed page
+  read "not seen by Google yet" in the page drawer and in the MCP's `search_performance`, the
+  site's count of pages not seen by Google was far too high, and the day's inspection budget
+  went on addresses Google can never know.
+  - **Changed:** a section link is asked as its page, once (the `#...` dropped, its
+    impressions counted for the page). Every reading of the stored answers leaves out an
+    answer about an address with a `#`, so a page's status and the status counts come from
+    answers about the page itself. Old answers stay in history, unread. When two addresses
+    of one page (http and https) were answered in the same run, the https one is read, by
+    the page drawer, the MCP and the audit alike.
+  - **Who:** every site with Search Console connected. **Nothing to do**, no recount: the
+    stored answers are only read differently, and pages never asked as themselves are asked
+    in the next days within the usual budget.
+  - **Checked:** tests (a page asked once whatever its section links; a newer section-link
+    answer never hides the page's own; the audit finds a reading that lets one back in). On a
+    copy of production history (26 Nov, read-only, 15 sites): 4,049 of 21,685 stored answers
+    were about section links and every one said unknown; pages counted as not seen by Google
+    fell from 567 to 3 on one site, 267 to 3 and 124 to 0 on others; no section link is left
+    among the pages to ask; the audit's second road, which now also compares each audited
+    page's own status, matched on all 15 sites.
+
 ## 2.60.0 (2026-11-28)
 
 Search finds a page by its full address and by its title (SKALD-70); a click from a site that

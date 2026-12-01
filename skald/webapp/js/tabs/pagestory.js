@@ -11,6 +11,8 @@
 // `lastmod_seen` (each sitemap date with the day Skald first saw it) are the timeline's updates.
 // Beside the firsts: Googlebot's and Bingbot's latest fetch with its status (latestCrawls), and
 // under the chart the time on page from the log over the whole days (timeOnPageWords).
+// SKALD-71: after AI readiness, the page's Microsoft Clarity days and heatmap links
+// (page-clarity.js), as in the page drawer, when Clarity is connected.
 
 import { h, n, short, long, addDays, dayDiff } from "../ui.js";
 import { getJSON, ranked } from "../data.js";
@@ -22,6 +24,7 @@ import { time as tzTime } from "../tz.js";
 import { eventLabel } from "./events.js";
 import { withUrl } from "../urlactions.js";
 import { readyBlock } from "./aiready.js";
+import { pageClarity } from "./page-clarity.js";
 import { changeTracker } from "./pagechange.js";
 import { whenWords, fromWords, checkWords, searchHint } from "../page-dates.js";
 
@@ -143,7 +146,9 @@ export function pageStory(m, s) {
   const back = h("button", { type: "button", class: "btn ps-back", onclick: () => S.set({ page: "", psec: "" }) }, "← All pages");
   const body = h("div", { class: "ps" }, h("p", { class: "empty" }, "Telling the page's story…"));
   story(m, path).then((st) => {
-    if (!st) { body.replaceChildren(h("p", { class: "empty" }, `Nothing was recorded for ${path} in the stored days.`)); return; }
+    // Microsoft Clarity (SKALD-71): here too, so a page reached from any list has its Clarity
+    // days and heatmap links (page-clarity.js; not drawn when Clarity is not connected).
+    if (!st) { body.replaceChildren(...[h("p", { class: "empty" }, `Nothing was recorded for ${path} in the stored days.`), pageClarity(m, path)].filter(Boolean)); return; }
     const start = st.published || st.first_seen;
     const since = start ? dayDiff(start, m.anchor) + 1 : null;
     // A page older than the logs (its own publish date, SKALD-64): its days before them are "before",
@@ -185,6 +190,7 @@ export function pageStory(m, s) {
           st.time_on_page ? h("p", { class: "note ps-time" }, timeOnPageWords(st.time_on_page)) : null)),
       // AI readiness (2.35): can AI read it well? psec=ai opens the story here.
       readyBlock(m, s, path),
+      pageClarity(m, path),
       h("div", { class: "cols three" },
         panel("Where its visitors came from", "since publishing", blist(ranked(sum("sources")), { drill: "source", empty: st.local ? "Needs the server's page history." : "No visitor yet." })),
         panel("Countries", "since publishing", blist(ranked(sum("countries")), { drill: "country", empty: st.local ? "Needs the server's page history." : "No visitor yet." })),

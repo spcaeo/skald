@@ -27,8 +27,13 @@ const keyOf = (tab) => Object.keys(GO).find((x) => GO[x] === tab);
 // What this release added, shown once in the rail until opened. Newest first;
 // a third value names the Help guide (docs/help) the line links to.
 const NEW = {
-  id: "2026-11-28-2.60.0",
+  id: "2026-12-01-2.61.0",
   items: [
+    ["Microsoft Clarity, optional", "connect Clarity under Leads & tools: its sessions, users and clicks on Overview's From your tools, and each page's last 14 days in the page's drawer and story, with links to its heatmaps and recordings.", "your-tools"],
+    ["Search drawers drill down", "a page's drawer lists its searches, section links, other addresses, before and after each update and Google's view of it; a search's drawer lists every page Google showed and which one it preferred.", "search"],
+    ["Is the site moving up?", "Positions opens with how many searches sit in the top 3, 4 to 10, 11 to 20 and past 20, flags the biggest drops and climbs, and compares up to 5 rows on one chart.", "search"],
+    ["Likely-automated searches marked", "searches shown in bursts and almost never clicked are marked Likely automated, and the CTR tile gives a figure for people only.", "search"],
+    ["Index status fixed for section links", "an indexed page no longer reads \"not seen by Google yet\" because of its #section links.", "search"],
     ["Find a page by address or title", "the table search finds a page by its full address as copied from the browser, and Pages by its title too, shown under the path when Page dates is on.", "getting-started"],
     ["Hidden referral", "a click from a site that hid its address is split out of Direct when the log records the browser's Sec-Fetch-Site header.", "where-visitors-come-from"],
     ["Forms counted honestly", "Form started and Form sent count real forms only, not a pop-up's close button, pickers or quizzes; Events says Form sent counts presses, and shows forms received from your hooks beside it.", "tracking-script"],

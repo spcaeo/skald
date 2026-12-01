@@ -17,7 +17,9 @@ with what mcp/tools_search.figures gives, over the last WINDOW stored days:
   queries   (SKALD-64, the page drawer shows them) each of those pages' QUERIES
             largest queries over the window, summed by SQL from the query_page
             rows ("<query><TAB><address>"), against the tool's list
-  index     each address's newest answer, counted by status
+  index     each address's newest answer, counted by status, and each of those
+            pages' own newest answer against the tool's; an address with a
+            "#" (a section link, SKALD-72) is never a page's answer
 
 It shares only the table names, the status names and the window's rules.
 A problem is a figure the tool gives that this road does not.
@@ -28,7 +30,7 @@ from datetime import date, timedelta
 
 WINDOW = 28
 PAGES = 25
-QUERIES = 25                            # search/page_panel.TOP_QUERIES
+QUERIES = 200                           # search/page_panel.TOP_QUERIES
 TOL = 0.011
 
 
@@ -99,8 +101,10 @@ def check(db, site: str) -> tuple[list[str], int]:
     # The pages.
     pages, complete = own_pages(db, site, first, last)
     shown = sorted(pages, key=lambda p: (-sum(v[1] for v in pages[p].values()), p))[:PAGES]
+    index_told: dict = {}
     for path in shown:
         tool = figures(db, site, "google", path, first, last)
+        index_told[path] = tool.get("index")
         for row in tool["days"]:
             n += 1
             have = pages[path].get(row["day"])
@@ -162,7 +166,8 @@ def check(db, site: str) -> tuple[list[str], int]:
     try:
         own: dict = {}
         for (status,) in db.execute(
-                "SELECT status FROM search_inspect AS a WHERE site = ? AND inspected_at = "
+                "SELECT status FROM search_inspect AS a WHERE site = ? "
+                "AND a.url NOT LIKE '%#%' AND inspected_at = "
                 "(SELECT MAX(b.inspected_at) FROM search_inspect AS b "
                 " WHERE b.site = a.site AND b.url = a.url)", (site,)):
             own[status] = own.get(status, 0) + 1
@@ -174,4 +179,21 @@ def check(db, site: str) -> tuple[list[str], int]:
         n += 1
         if own != told:
             problems.append(f"search_performance {site} index: tool {told}, recount {own}")
+    # Each page's own newest answer (the page drawer's and the MCP's index line).
+    for path in shown:
+        try:
+            row = db.execute(
+                "SELECT status, inspected_at FROM search_inspect WHERE site = ? AND path = ? "
+                "AND url NOT LIKE '%#%' ORDER BY inspected_at DESC, url DESC LIMIT 1",
+                (site, path)).fetchone()
+        except Exception:                               # noqa: BLE001 - an older history
+            row = None
+        ix = index_told.get(path)
+        said = (ix["status"], ix["inspected_at"]) if isinstance(ix, dict) else None
+        if row is None and said is None:
+            continue
+        n += 1
+        if said != (tuple(row) if row else None):
+            problems.append(f"search_performance {site} {path} index: tool {said}, "
+                            f"recount {tuple(row) if row else None}")
     return problems, n

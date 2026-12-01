@@ -34,6 +34,11 @@ with these parts (docs/TOOLS.md, "Adding a tool"):
                   figures come from beside Skald's own, what its key can do)
   latest_only     True: only the newest answer of each report is kept (a tool
                   whose answer names people, or whose window moves every day)
+  every_hours     None: asked at every scheduled sync (conn.EVERY_HOURS); else at
+                  most once in that many hours (Clarity: 24). "Sync now" and
+                  `tools sync <tool>` ask anyway, within the daily questions
+  daily_calls     None, or the questions the tool allows a day (Clarity: 10), UTC
+                  days; calls_per_sync is how many one sync asks (sync.budget)
   scrub(answer, policy) -> Answer
                   before an answer is stored: the names and emails in it removed
                   as the site's People settings say (policy: {"identity": bool,
@@ -150,6 +155,9 @@ class Adapter:
     shares_key: str | None = None
     notes: tuple = ()
     latest_only = False
+    every_hours: int | None = None
+    daily_calls: int | None = None
+    calls_per_sync = 1
 
     def grant(self, who: str | None) -> str:
         return ""

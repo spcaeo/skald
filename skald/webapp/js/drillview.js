@@ -25,6 +25,7 @@ import { botDetail } from "./tabs/crawlercost.js";
 import { drillFlow } from "./tabs/flowview.js";
 import { readsSection, foldReads, foldWords } from "./tabs/ai-reads.js";
 import { pageSearch } from "./tabs/page-search.js";
+import { pageClarity } from "./tabs/page-clarity.js";
 import { rowFor, titleOf } from "./page-dates.js";
 
 const STATUS_CLASS = (code) => (code >= 500 ? "5xx" : code === 404 ? "404" : code >= 400 ? "4xx" : code >= 300 ? "3xx" : "2xx");
@@ -330,6 +331,9 @@ export function drillView(m, s) {
   if ((dim === "path" || dim === "landing") && chain.length === 1) {
     const gs = pageSearch(m, value, { days: r.kind === "history" ? r.length : 28, width: chartWidth() });
     if (gs) body.append(gs);
+    // Microsoft Clarity's own figures and heatmap links (SKALD-71; tabs/page-clarity.js)
+    const cl = pageClarity(m, value);
+    if (cl) body.append(cl);
   }
 
   // ---- a crawler's cost and what it fetched (crawler_cost.json)

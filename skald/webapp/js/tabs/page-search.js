@@ -2,7 +2,9 @@
 // path:<path>; SKALD-64): the page's published and last updated dates, Search Console's
 // clicks, impressions, CTR and average position over Google's own days against the days
 // before, a chart of impressions and position with a mark for each of the page's updates,
-// and the page's top queries and countries.
+// the page's searches (each opening its Search drawer), section links, other addresses,
+// before and after each update, Google's view of it (SKALD-73: the same parts as Traffic ›
+// Search's page drawer, tabs/tr-search-drill.js), and its countries.
 //
 // From GET <page>/api/page-search?path=&days= (search/page_panel.py: the MCP's audited
 // per-page figures, never Skald's own count) and page_index.json (the dates). Google has
@@ -10,12 +12,12 @@
 
 import { h, n, short, esc, tip, untip } from "../ui.js";
 import { getJSON, need } from "../data.js";
-import * as S from "../state.js";
 import { table } from "../table.js";
 import { rove } from "../place.js";
 import { ALPHA3 } from "../countries.js";
 import { countryWords } from "./readers.js";
 import { rowFor, datesLine, updateMarks, markerSvg, checkWords } from "../page-dates.js";
+import { pageParts } from "./tr-search-drill.js";
 
 const SETTINGS = "#settings/site/leads?tool=search";
 const BAR = "var(--g-search_engines)";
@@ -98,15 +100,6 @@ function chart(days, marks, width) {
   return el;
 }
 
-function queries(got) {
-  if (!got.queries?.length) return h("p", { class: "empty" }, "No query is listed for this page in these days: Google keeps each day's largest query and page pairs only.");
-  return table([
-    { key: "query", label: "Query" }, { key: "clicks", label: "Clicks", num: true }, { key: "impressions", label: "Impressions", num: true },
-    { key: "ctr", label: "CTR", num: true, fmt: pct }, { key: "position", label: "Position", num: true, fmt: pos },
-  ], { caption: "The page's queries", rows: got.queries, sortKey: "clicks", dir: -1, limit: 10, file: "page-queries.csv",
-    rowClass: () => "go", onRow: (q) => S.set({ tab: "traffic/search", dd: "", sq: `query.google:${q.query}` }) });
-}
-
 function countries(got) {
   if (!got.countries?.length) return null;
   return table([
@@ -144,7 +137,7 @@ export function pageSearch(m, path, { days = 28, width = 640 } = {}) {
         missing ? ` ${n(missing)} day${missing === 1 ? " was" : "s were"} below that day's top list of pages, so ${missing === 1 ? "it is" : "they are"} a gap and not in the sums.` : "",
         got.provisional_days?.length ? " Light bars and dashes: provisional, Google may still change them." : "",
         got.before?.totals_partial || got.before?.missing_days?.length ? " No change is shown: Skald does not hold every day of the days before." : ""].join("")),
-      h("h3", null, "Its queries"), queries(got), where ? h("h3", null, "Its countries") : "", where || ""].filter(Boolean));
+      ...pageParts(got, { path: got.address, marks, dates: p }), where ? h("h3", null, "Its countries") : "", where || ""].filter(Boolean));
   }).catch(() => box.remove());
   return box;
 }

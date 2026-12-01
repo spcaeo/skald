@@ -17,7 +17,13 @@ kept, the opportunity thresholds) and the query_page key's separator.
              other way; ordered by impressions, clicks, query
   positions  every key's sums by SQL over the period, the TRACK most shown;
              each bucket by SQL with the bucket worked out from the day
-             (julianday), counted back from the period's last day
+             (julianday), counted back from the period's last day; a page's
+             "#section" addresses added to the page (SKALD-73, by its own
+             cut of the key); each bucket's clicks; the trend from the first
+             and last TREND_N final buckets with a position (a bucket is final
+             when every stored row of its days is); the bands: every query's
+             position per bucket, counted per band, and again without the
+             queries audit_search_auto marks (SKALD-74)
   opportunities  query sums by SQL, the thresholds applied; the page by SQL
              over query_page, the most shown (then most clicked, then first
              by address)
@@ -32,8 +38,8 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from .search.days import QP_SEP
-from .search.reports import (BUCKET, HIGH, LIST, LOW_CTR, MANY, NEAR, PERIODS, SOME,
-                             TRACK)
+from .search.reports import (BANDS, BUCKET, FLAG_MOVE, FLAG_SHARE, HIGH, LIST, LOW_CTR,
+                             MANY, NEAR, PERIODS, SOME, TRACK, TREND_N)
 
 TOL = 0.011
 
@@ -52,18 +58,35 @@ SELECT json_extract(r.value, '$[0]'),
 """
 
 
+def _cut(kind, key) -> str:
+    """A page's address up to its "#" (SKALD-73); a query_page key's page part too."""
+    key = str(key)
+    start = key.find(QP_SEP) if kind == "query_page" else 0 if kind == "page" else -1
+    if start < 0:
+        return key
+    mark = key.find("#", start)
+    return key if mark < 0 else key[:mark]
+
+
+def _add(out: dict, key, v) -> None:
+    got = out.get(key)
+    out[key] = v if got is None else tuple(a + b for a, b in zip(got, v))
+
+
 def _sums(db, site, kind, first, last) -> dict:
-    return {k: (c, i, w, s) for k, c, i, w, s in
-            db.execute(SUMS.format(extra="", group=""), (site, kind, first, last))}
+    out: dict = {}
+    for k, c, i, w, s in db.execute(SUMS.format(extra="", group=""), (site, kind, first, last)):
+        _add(out, _cut(kind, k), (c, i, w, s))
+    return out
 
 
 def _sums_by_bucket(db, site, kind, first, last, size) -> dict:
     """{(key, bucket counted back from `last`): sums}."""
     extra = f", CAST((julianday('{last}') - julianday(d.day)) / {int(size)} AS INTEGER)"
-    out = {}
+    out: dict = {}
     for k, c, i, w, s, b in db.execute(SUMS.format(extra=extra, group=", 6"),
                                        (site, kind, first, last)):
-        out[(k, b)] = (c, i, w, s)
+        _add(out, (_cut(kind, k), b), (c, i, w, s))
     return out
 
 
@@ -89,7 +112,7 @@ def _day(d: date) -> str:
     return d.isoformat()
 
 
-def recount(db, site: str) -> dict:
+def recount(db, site: str, marked: dict | None = None) -> dict:
     """{str(N): {"coverage", "changes", "positions", "opportunities"}} by SQL."""
     last_row = db.execute("SELECT MIN(day), MAX(day) FROM search_days WHERE site = ? AND "
                           "engine = 'google' AND kind = 'total'", (site,)).fetchone()
@@ -127,7 +150,7 @@ def recount(db, site: str) -> dict:
             "empty": bool(have) and not sum(totals[d] or 0 for d in have)}}
         got["earlier"] = _earlier(db, site, n, first, len(have) == n, day_final)
         got["changes"] = _changes(db, site, n, last_final, day_final, with_query)
-        got["positions"] = _positions(db, site, n, first, last)
+        got["positions"] = _positions(db, site, n, first, last, day_final, marked or {})
         got["opportunities"] = _opportunities(db, site, days, with_query, with_qp)
         out[str(n)] = got
     return out
@@ -188,20 +211,87 @@ def _changes(db, site, n, last_final, day_final, with_query) -> dict:
             "queries_now": len(cur), "queries_before": len(old), "folded_days": folded}
 
 
-def _positions(db, site, n, first, last) -> dict:
+def _band(pos) -> int:
+    at = 0
+    while at < len(BANDS) and pos > BANDS[at]:
+        at += 1
+    return at
+
+
+def _trend(points, final_bucket) -> tuple | None:
+    seen = [p for p, f in zip(points, final_bucket) if p is not None and f]
+    if len(seen) < 2 * TREND_N:
+        return None
+    a, b = round(sum(seen[:TREND_N]) / TREND_N, 2), round(sum(seen[-TREND_N:]) / TREND_N, 2)
+    move = round(a - b, 2)
+    if abs(move) < FLAG_MOVE or abs(move) < FLAG_SHARE * min(a, b):
+        return (a, b, move, None)
+    return (a, b, move, "climb" if move > 0 else "drop")
+
+
+EDGE = 0.006          # a position this close to a band's edge may round either way
+
+
+def _bands_agree(shown, want, edge) -> bool:
+    """The same counts, or differences no larger than the positions at an edge allow."""
+    if shown is None or want is None:
+        return shown == want
+    for name in ("all", "people"):
+        a, b = shown.get(name) or [], want.get(name) or []
+        if len(a) != len(b):
+            return False
+        for i, (x, y) in enumerate(zip(a, b)):
+            off = sum(abs(p - q) for p, q in zip(x, y))
+            if off > 2 * ((edge or {}).get(name) or [0] * len(b))[i]:
+                return False
+    return True
+
+
+def _flag_edge(trend) -> bool:
+    """A move a hair from a flag's line: either flag is right."""
+    a, b, move, _ = trend
+    return abs(abs(move) - FLAG_MOVE) <= TOL or abs(abs(move) - FLAG_SHARE * min(a, b)) <= TOL
+
+
+def _positions(db, site, n, first, last, day_final, marked) -> dict:
     size = BUCKET[n]
     k = -(-n // size)
     out = {"buckets": k}
+    # oldest first: bucket k-1 counted back is the oldest; final when every stored day is
+    final_bucket = []
+    for b in range(k - 1, -1, -1):
+        span = [_day(last - timedelta(days=b * size + j)) for j in range(size)
+                if last - timedelta(days=b * size + j) >= first]
+        final_bucket.append(all(day_final[d] for d in span if d in day_final))
     for kind in ("query", "page"):
         total = _sums(db, site, kind, _day(first), _day(last))
         keep = sorted(total.items(), key=lambda kv: (-kv[1][1], -kv[1][0], kv[0]))[:TRACK]
-        cells = _sums_by_bucket(db, site, kind, _day(first), _day(last), size) if keep else {}
+        cells = _sums_by_bucket(db, site, kind, _day(first), _day(last), size) if total else {}
+        if kind == "query":
+            every = [[0] * (len(BANDS) + 1) for _ in range(k)]
+            people = [[0] * (len(BANDS) + 1) for _ in range(k)]
+            # A position a hair from a band's edge may round to either side when the two
+            # roads add the same floats in another order: counted, and allowed for.
+            edge = {"all": [0] * k, "people": [0] * k}
+            for (key, b), (_c, _i, w, s) in cells.items():
+                if not s:
+                    continue
+                at = _band(_r(_p(w, s)))
+                near = any(abs(_p(w, s) - e) < EDGE for e in BANDS)
+                every[k - 1 - b][at] += 1
+                edge["all"][k - 1 - b] += near
+                if key not in marked:
+                    people[k - 1 - b][at] += 1
+                    edge["people"][k - 1 - b] += near
+            out["bands"] = {"all": every, "people": people}
+            out["bands_edge"] = edge
         rows = []
         for key, v in keep:
-            # oldest first: bucket k-1 counted back is the oldest
-            points = [_r(_p(*cells[(key, b)][2:])) if (key, b) in cells else None
-                      for b in range(k - 1, -1, -1)]
-            rows.append((key, v[0], v[1], _r(_p(v[2], v[3])), points))
+            got = [cells.get((key, b)) for b in range(k - 1, -1, -1)]
+            points = [_r(_p(*c[2:])) if c else None for c in got]
+            clicked = [c[0] if c else None for c in got]
+            rows.append((key, v[0], v[1], _r(_p(v[2], v[3])), points, clicked,
+                         _trend(points, final_bucket)))
         out[kind] = {"keys": len(total), "rows": rows}
     return out
 
@@ -329,7 +419,7 @@ def _compare_positions(where, a, b) -> list[str]:
                        f"tracked, recount {want['keys']} / {len(want['rows'])}")
             continue
         for x, y in zip(got["rows"], want["rows"]):
-            key, clicks, shown, pos, points = y
+            key, clicks, shown, pos, points, clicked, trend = y
             if x["key"] != key or not (_close(x["clicks"], clicks) and _close(x["impressions"], shown)
                                        and _close(x["position"], pos)):
                 out.append(f"{where}: positions {kind} {x['key']!r}: shown {x['clicks']}/"
@@ -341,6 +431,22 @@ def _compare_positions(where, a, b) -> list[str]:
                 out.append(f"{where}: positions {kind} {key!r}: points {x['points']}, "
                            f"recount {points}")
                 break
+            if len(x.get("clicked") or []) != len(clicked) or \
+                    not all(_close(p, q) for p, q in zip(x["clicked"], clicked)):
+                out.append(f"{where}: positions {kind} {key!r}: clicks per bucket "
+                           f"{x.get('clicked')}, recount {clicked}")
+                break
+            t = x.get("trend")
+            shown_trend = None if t is None else (t["from"], t["to"], t["change"], t["flag"])
+            if (shown_trend is None) != (trend is None) or (trend is not None and not (
+                    _close(shown_trend[0], trend[0]) and _close(shown_trend[1], trend[1])
+                    and _close(shown_trend[2], trend[2])
+                    and (shown_trend[3] == trend[3] or _flag_edge(trend)))):
+                out.append(f"{where}: positions {kind} {key!r}: trend {shown_trend}, "
+                           f"recount {trend}")
+                break
+    if not _bands_agree(a.get("bands"), b.get("bands"), b.get("bands_edge")):
+        out.append(f"{where}: position bands {a.get('bands')}, recount {b.get('bands')}")
     return out
 
 
@@ -367,8 +473,10 @@ def _compare_opps(where, a, b) -> list[str]:
 def check(db, site: str) -> list[str]:
     """The tab's reports against the recount; empty when they match."""
     from .search import reports
+    from .audit_search_auto import recount_marks
     try:
         shown = reports.for_site(db, site)
     except Exception as why:            # noqa: BLE001 - a crash is a finding, said plainly
         return [f"search reports: could not be worked out ({type(why).__name__}: {why})"]
-    return compare(shown, recount(db, site))
+    marks = recount_marks(db, site)
+    return compare(shown, recount(db, site, (marks or {}).get("queries") or {}))

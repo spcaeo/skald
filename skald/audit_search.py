@@ -29,6 +29,12 @@ sync's code (search/days.py, search/sync.py):
   5. The MCP's search_performance (per page and day, and the index status
      counts) is recounted by SQL (audit_search_pages.py).
 
+  6. The likely-automated searches and the people-only figures (SKALD-75,
+     audit_search_auto.py), and the Search drawers' drill-down figures
+     (SKALD-73: a page's section links, other addresses and before/after
+     each update; a search's pages and the page Google preferred,
+     audit_search_drill.py), are worked out again by SQL.
+
 A mismatch ends run-daily as "withheld" (audit_more): the search tables say
 the day is in question rather than draw it. The cross-check against Skald's
 own visits (search/data.py) is a comparison, never a check: the two count
@@ -65,6 +71,10 @@ def daily(ctx, day) -> list[str] | None:
                 found += audit_search_reports.check(db, ctx.site)
                 from . import audit_search_pages
                 found += audit_search_pages.check(db, ctx.site)[0]
+                from . import audit_search_auto, audit_search_drill
+                found += audit_search_auto.check(db, ctx.site)
+                from .window import zone
+                found += audit_search_drill.check(db, ctx.site, ctx.config, zone(ctx.config))
             found += refetch(ctx, db, engine)
             # The Search tab says what the second road found, in plain words.
             state.update(Path(ctx.db_path).parent, ctx.site, engine, audit={

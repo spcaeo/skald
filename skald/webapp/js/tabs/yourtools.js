@@ -90,6 +90,8 @@ export function peopleList(t) {
 /* The tool's own notes (where its figures come from) and the lines Skald worked out. */
 export function toolNotes(t) {
   const lines = [...(t.notes || []), ...((t.more && t.more.lines) || [])];
+  // SKALD-71: a tool with a daily limit of questions (Clarity's 10) says how many are used.
+  if (t.calls) lines.push(`Questions today (UTC): ${t.calls.used} of ${t.calls.most}; one sync asks ${t.calls.per_sync}.`);
   return lines.map((line) => h("p", { class: "note yt-note" }, line));
 }
 

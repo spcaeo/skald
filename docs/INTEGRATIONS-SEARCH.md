@@ -197,7 +197,11 @@ kept 16 months.
 Which pages: the pages Search Console showed in the last 28 days (most
 impressions first), then the pages people read that Googlebot fetched
 (`page_milestones`); never asked first, then the longest ago; none asked
-twice within 20 hours. At most `search_console.inspect_per_day` a Pacific day
+twice within 20 hours. A section link Search Console lists (`page#section`)
+is asked as its page, once (SKALD-72): Google answers "URL is unknown to Google"
+for every section link, so asking about one wasted the day's budget and, before
+SKALD-72, made an indexed page read "unknown". Answers kept from before are never
+read (docs/DATA-CONTRACT-SEARCH.md). At most `search_console.inspect_per_day` a Pacific day
 (default 200, at most 2,000, Google's daily limit per property; 0 turns it
 off). A refusal (no access, quota) is kept under `inspect` in the site's sync
 state and never fails the sync, in Google's own words (for example when

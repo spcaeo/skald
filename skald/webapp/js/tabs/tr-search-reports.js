@@ -1,8 +1,9 @@
 // Traffic > Search: Search Console's reports, from the days Skald already synced
 // (skald/search/reports.py, each period of search.json): where a page could win
 // more clicks (opportunities), the queries that came and went (new and lost, on whole
-// days only), each query's and page's average position over time, and how much of the
-// period the history holds (coverage). Drawn by tabs/tr-search.js, one section at a time.
+// days only), the drawers' position chart (clicks as bars under it, SKALD-74), and how
+// much of the period the history holds (coverage). Drawn by tabs/tr-search.js, one
+// section at a time; Positions is tabs/tr-search-positions.js.
 //
 // The address keeps every choice (tablestate.js subView, <ns>_view): the rule shown
 // (seopr), new or lost (senl), queries or pages (sepk), and which list is fully shown
@@ -16,6 +17,7 @@ import { table } from "../table.js";
 import { help } from "../ui/help.js";
 import { pill } from "../ui/pill.js";
 import { subView } from "../tablestate.js";
+import { autoPill } from "./tr-search-drill.js";
 
 export const KEPT = { rule: subView("seopr"), side: subView("senl"), kind: subView("sepk"), all: subView("seall") };
 const COLOR = "var(--g-search_engines)";
@@ -172,17 +174,23 @@ export function spark(points, { W = 84, H = 22 } = {}) {
 }
 
 /* A query's or a page's position per bucket, for its drawer: 1 at the top, dashed into a
-   provisional bucket, a hollow ring on it, a gap where it had no row. */
+   provisional bucket, a hollow ring on it, a gap where it had no row; and (SKALD-74) its
+   clicks as bars under the line, so a fall that cost visits stands apart from one that did
+   not. Each bucket says its figures on hover (a <title>). */
 export function positionChart(posBlock, row, marks = []) {
   const b = posBlock?.buckets || [];
   const pts = row?.points || [];
   if (!b.length || !pts.some((p) => p != null)) return null;
-  const W = 520, H = 180, L = 36, R = 10, T = 12, B = 26;
+  const clicked = row?.clicked || [];
+  const hasClicks = clicked.some((c) => c);
+  const W = 520, L = 36, R = 10, T = 12, B = 26, BAR = hasClicks ? 40 : 0;
+  const H = 180 + (BAR ? BAR + 10 : 0);
+  const lineBottom = H - B - (BAR ? BAR + 18 : 0);
   const have = pts.filter((p) => p != null);
   const top = Math.max(1, Math.floor(Math.min(...have))), bottom = Math.max(top + 1, Math.ceil(Math.max(...have)));
   const k = b.length, slot = (W - L - R) / Math.max(1, k);
   const x = (i) => L + slot * (i + 0.5);
-  const y = (v) => T + ((v - top) / (bottom - top)) * (H - T - B);
+  const y = (v) => T + ((v - top) / (bottom - top)) * (lineBottom - T);
   const out = [];
   const step = Math.max(1, Math.ceil((bottom - top) / 4));
   for (let v = top; v <= bottom; v += step) out.push(`<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text x="${L - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${v}</text>`);
@@ -199,11 +207,26 @@ export function positionChart(posBlock, row, marks = []) {
     if (b[i].provisional) out.push(`<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="4" fill="var(--surface)" stroke="${COLOR}" stroke-width="2"/>`);
     else if (lone) out.push(`<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="3.5" fill="${COLOR}"/>`);
   });
+  if (BAR) {
+    const most = Math.max(1, ...clicked.map((c) => c || 0));
+    const floor = H - B;
+    out.push(`<line class="axis" x1="${L}" x2="${W - R}" y1="${floor}" y2="${floor}"/><text x="${L - 6}" y="${floor - BAR + 9}" text-anchor="end">${esc(n(most))}</text><text x="${L - 6}" y="${floor}" text-anchor="end">0</text>`);
+    clicked.forEach((c, i) => {
+      if (!c) return;
+      const hgt = (c / most) * BAR, bw = Math.max(1, slot * 0.6);
+      out.push(`<rect class="se-clk" x="${(x(i) - bw / 2).toFixed(1)}" y="${(floor - hgt).toFixed(1)}" width="${bw.toFixed(1)}" height="${hgt.toFixed(1)}" fill="var(--g-people)" opacity="${b[i].provisional ? 0.35 : 0.7}"/>`);
+    });
+  }
   // SKALD-64: the page's updates, a dashed mark in their day's slot (page-dates.js).
-  out.push(markerSvg(marks, b, x, T, H - B));
+  out.push(markerSvg(marks, b, x, T, lineBottom));
+  b.forEach((bk, i) => {
+    const when = bk.first === bk.last ? short(bk.first) : `${short(bk.first)} to ${short(bk.last)}`;
+    const words = `${when}${bk.provisional ? " (provisional)" : ""}: position ${pos(pts[i])}, ${n(clicked[i] ?? 0)} clicks, ${n(row.shown?.[i] ?? 0)} impressions`;
+    out.push(`<rect x="${(L + slot * i).toFixed(1)}" y="${T}" width="${slot.toFixed(1)}" height="${H - T - B}" fill="transparent"><title>${esc(pts[i] == null ? `${when}: no row` : words)}</title></rect>`);
+  });
   const el = h("div", { class: "chart se-poschart" });
   const per = posBlock.size === 1 ? "day" : `${posBlock.size} days`;
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(`Average position per ${per}, from ${pos(have[0])} to ${pos(have.at(-1))}; 1 is the top`)}">${out.join("")}</svg>`;
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(`Average position per ${per}, from ${pos(have[0])} to ${pos(have.at(-1))}; 1 is the top${BAR ? "; clicks as bars below" : ""}`)}">${out.join("")}</svg>`;
   return el;
 }
 
@@ -244,7 +267,7 @@ export function opportunities(period, { open, label }) {
       (k) => { KEPT.rule.set(k, "all"); KEPT.all.set(""); paint(); });
     const t = table([
       // The rule's pill under the query (the switch above picks a rule); the copy is the query alone.
-      { key: "query", label: "Query", copy: "text", copyValue: (x) => x.query, fmt: (v, x) => h("span", { class: "se-q" }, h("span", null, v), pill(RULE_KIND[x.rule], RULE_WORDS[x.rule])) },
+      { key: "query", label: "Query", copy: "text", copyValue: (x) => x.query, fmt: (v, x) => h("span", { class: "se-q" }, h("span", null, v), pill(RULE_KIND[x.rule], RULE_WORDS[x.rule]), autoPill(x.auto)) },
       { key: "rule", label: "Rule", hide: true, copy: false, filter: "enum", fmt: (v) => RULE_WORDS[v] },
       { key: "path", label: "Page", path: true, href: (x) => x.page, fmt: (v) => v ?? h("span", { class: "muted" }, "Not known"), csv: (x) => x.page || "" },
       { key: "impressions", label: "Impressions", num: true, fmt: (v, x) => hit(x, "impressions", n(v)) },
@@ -312,42 +335,4 @@ export function changes(period, { open, label }) {
   return wrap;
 }
 
-// ------------------------------------------------------------------ positions
-
-export function positions(period, { open, label }) {
-  const p = period.positions;
-  if (!p) return null;
-  const per = p.size === 1 ? "day" : `${p.size} days`;
-  const prov = (p.buckets || []).filter((b) => b.provisional).length;
-  const helpEl = help("Position tracking", { guide: "search#position-tracking", text: [
-    "Google's position is an average: the site's best place in each result shown, added up and divided by the times it was shown (weighted by impressions). It is not a rank you can check by searching: it differs by place, device and person.",
-    `Each point is one ${per}. Lower is better: 1 is the top result. Move compares the first point with the latest.`,
-    "Gaps: a point where the query or page had no row (not shown, or below that day's top list) is empty, never 0. Rare and personal queries are not in Google's rows at all.",
-    prov ? `The newest ${prov === 1 ? "point is" : `${prov} points are`} provisional: Google may still change ${prov === 1 ? "it" : "them"}. In a drawer's chart they are hollow and dashed.` : "Every point here is from final days.",
-    "The 100 queries and the 100 pages shown most in these days are tracked.",
-  ] });
-  const wrap = h("section", { class: "s se-rep" });
-  const paint = () => {
-    const kind = KEPT.kind.get() === "page" ? "page" : "query";
-    const block = p[kind] || { rows: [], keys: 0 };
-    const rows = block.rows.map((r) => ({ ...r, label: kind === "page" ? pathOf(r.key) : r.key }));
-    const tools = seg("Queries or pages", [["query", "Queries"], ["page", "Pages"]], kind, (k) => { KEPT.kind.set(k, "query"); KEPT.all.set(""); paint(); });
-    const t = table([
-      kind === "page" ? { key: "label", label: "Page", path: true, href: (r) => r.key } : { key: "label", label: "Query" },
-      { key: "position", label: "Average", type: "num", fmt: pos, title: `Average position over ${label}` },
-      { key: "first", label: "Start", type: "num", fmt: pos },
-      { key: "last", label: "Latest", type: "num", fmt: pos },
-      { key: "change", label: "Move", type: "num", fmt: moveWords, title: "Up: a better place (a smaller number)" },
-      { key: "impressions", label: "Impressions", num: true },
-      { key: "points", label: `Per ${per}`, copy: false, filter: false, sort: (r) => r.change ?? -999, fmt: (v) => spark(v || []), csv: (r) => (r.points || []).map((x) => (x == null ? "" : x)).join(" ") },
-    ], { caption: kind === "page" ? "Position of pages" : "Position of queries", ns: kind === "page" ? "sepospg" : "seposq", rows, file: `search-positions-${kind}.csv`, sortKey: "impressions", limit: 10,
-      placeholder: kind === "page" ? "Search pages" : "Search queries", empty: "No position in these days.", rowDrill: false,
-      onRow: (r) => open(kind, r.key) });
-    const tracked = block.keys > block.rows.length ? ` The ${n(block.rows.length)} shown most of ${n(block.keys)} are tracked.` : "";
-    wrap.replaceChildren(headOf("Position tracking", helpEl, tools),
-      h("p", { class: "se-line" }, `Google's position is an average, weighted by impressions; 1 is the top. One point per ${per}.${tracked}`),
-      keepAll(t, `pos-${kind}`));
-  };
-  paint();
-  return wrap;
-}
+// Positions: tabs/tr-search-positions.js (SKALD-74).

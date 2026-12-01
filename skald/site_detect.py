@@ -86,14 +86,19 @@ TAGS = {"ga4": re.compile(r"(?:googletagmanager\.com/gtag/js\?id=|gtag\(\s*['\"]
         "neetocal": re.compile(r"\b((?!cdn\.)[a-z0-9-]{1,40}\.neetocal\.com/[A-Za-z0-9_-]{1,60})"),
         "stripe": re.compile(r"\b((?:js|buy|checkout)\.stripe\.com)\b"),
         "hubspot": re.compile(r"\b(js\.(?:hs-scripts\.com|hsforms\.net|hs-analytics\.net)"
-                              r"|[a-z0-9-]{1,30}\.hsforms\.com)\b")}
+                              r"|[a-z0-9-]{1,30}\.hsforms\.com)\b"),
+        # SKALD-71: Microsoft Clarity's project ID (its script's address, or the last
+        # argument of its snippet), so Leads & tools can fill in the Clarity connection.
+        "clarity": re.compile(r"(?:clarity\.ms/tag/|[\"']clarity[\"']\s*,\s*[\"']script[\"']"
+                              r"\s*,\s*[\"'])([a-z0-9]{6,20})\b")}
 TAG_SHAPES = {"ga4": re.compile(r"G-[A-Z0-9]{4,15}"),
               "calendly": re.compile(r"calendly\.com/[A-Za-z0-9_-]{1,60}(?:/[A-Za-z0-9_-]{1,60})?"),
               "calcom": re.compile(r"(?:app\.)?cal\.com/[A-Za-z0-9_-]{1,60}(?:/[A-Za-z0-9_-]{1,60})?"),
               "neetocal": re.compile(r"[a-z0-9-]{1,40}\.neetocal\.com/[A-Za-z0-9_-]{1,60}"),
               "stripe": re.compile(r"(?:js|buy|checkout)\.stripe\.com"),
               "hubspot": re.compile(r"js\.(?:hs-scripts\.com|hsforms\.net|hs-analytics\.net)"
-                                    r"|[a-z0-9-]{1,30}\.hsforms\.com")}
+                                    r"|[a-z0-9-]{1,30}\.hsforms\.com"),
+              "clarity": re.compile(r"[a-z0-9]{6,20}")}
 FORMS_MOST = 20                    # <form> tags counted on the home page, at most
 
 

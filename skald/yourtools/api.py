@@ -10,6 +10,10 @@ is locked reads but cannot change):
                                        "From your tools" card). No key, no error text.
                                        Under integrations/ so the nginx location that
                                        reaches the helper needs no change
+  GET  integrations/yourtools/page?tool=clarity&path=&days=
+                                       any member: one page's figures from a tool that
+                                       gives them per page (Microsoft Clarity's days,
+                                       clarity_page.py), for Traffic > Pages' drawer
   GET  integrations/yourtools[?site=]  admins: every tool Skald knows, its state, where
                                        its key lives and its robot's address (never
                                        the key), its options, what Skald suggests,
@@ -24,7 +28,9 @@ is locked reads but cannot change):
   POST integrations/yourtools/remove   {site, tool}: the key taken out, the tool off;
                                        its answers and figures stay
   POST integrations/yourtools/sync     {site, tool}: "Sync now", in the background;
-                                       at most once in SYNC_MINUTES per site and tool
+                                       at most once in SYNC_MINUTES per site and tool,
+                                       and within a tool's questions a day (Clarity's
+                                       10: 429 in plain words; sync.budget)
 
 `view(config, folder, site, admin)` is the answer's core, for MCP's your_tools too.
 """
@@ -44,9 +50,11 @@ from .base import BadKey
 from .names import COUNTED_FROM, TOOL_FLAGS, TOOL_REPORTS, TOOL_UNITS
 
 PATH = re.compile(base.PAGE + r"(?P<act>integrations/yourtools"
-                              r"(?:/(?:figures|key|set|pause|remove|sync))?)$")
-GETS = {"integrations/yourtools/figures", "integrations/yourtools"}
+                              r"(?:/(?:figures|page|key|set|pause|remove|sync))?)$")
+GETS = {"integrations/yourtools/figures", "integrations/yourtools/page", "integrations/yourtools"}
 MEMBERS = "integrations/yourtools/figures"
+PAGE = "integrations/yourtools/page"
+PAGE_TOOLS = ("clarity",)               # the tools with a page's own figures (SKALD-71)
 SYNC_MINUTES = 10
 MOST = 16 * 1024
 ROOT = Path(__file__).resolve().parents[2]
@@ -101,6 +109,8 @@ def handle(h, write: bool, config, live_dir, allowed: set[str], same_origin,
         c = base.Ctx(h, db, session, m.group("site"), role, org, config, live_dir, config_path)
         if act == MEMBERS:
             return c.ok(**view(base._site_config(c, c.site), c.folder, c.site, admin=False))
+        if act == PAGE:
+            return page(c, h.path)
         if not (role in base.ADMIN or c.install_admin):
             return c.no(403, "Tools are for admins.", role=role)
         form = {}
@@ -158,6 +168,11 @@ def tool_view(config: dict, folder, site: str, tool: str, part: dict, db, admin:
                    key={k: key.get(k) for k in ("set", "where", "who", "problem")},
                    in_env=keys.in_env(config, site, tool), options=part.get("options") or {},
                    audit=part.get("audit"))
+        if adapter.daily_calls:             # SKALD-71: Clarity's 10 questions a day
+            today = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).date()
+            out["calls"] = {"most": adapter.daily_calls, "per_sync": adapter.calls_per_sync,
+                            "used": int(part.get("calls_used") or 0)
+                            if part.get("calls_day") == today.isoformat() else 0}
     if st["state"] == "withheld":
         out["withheld"] = ("Withheld: Skald's recheck of the stored answer did not match "
                            "(skald tools audit). Nothing from this tool is shown until it does.")
@@ -254,6 +269,23 @@ def overview(c, form):
                  option_specs={k: {"label": o.label, "words": o.words, "required": o.required,
                                    "example": o.example} for k, o in adapter.options.items()})
     return c.ok(**got, sync_minutes=SYNC_MINUTES)
+
+
+def page(c, raw_path: str):
+    """One page's figures from a tool that gives them per page (SKALD-71)."""
+    from urllib.parse import parse_qsl
+    q = dict(parse_qsl(raw_path.split("?", 1)[1] if "?" in raw_path else "")[:10])
+    tool = q.get("tool") or "clarity"
+    if tool not in PAGE_TOOLS:
+        return c.no(400, f"Per-page figures come from: {', '.join(PAGE_TOOLS)}.")
+    from . import clarity_page
+    got = clarity_page.answer(c.folder, c.site, q.get("path", ""),
+                              q.get("days", clarity_page.DEFAULT_DAYS))
+    if not got.get("ok"):
+        return c.no(400, got.get("error") or "Not a page.")
+    got.pop("ok", None)
+    return c.ok(tool=tool, name=get(tool).name, counted_from=f"{COUNTED_FROM}: {get(tool).name}",
+                **got)
 
 
 # ---------------------------------------------------------------- changing
@@ -361,6 +393,13 @@ def sync_now(c, form):
             return c.no(429, f"Asked a moment ago: try again in "
                              f"{int(wait.total_seconds() // 60) + 1} minutes.",
                         retry_after=int(wait.total_seconds()))
+    from .sync import budget
+    adapter = get(tool)
+    left, used = budget(adapter, part, now)
+    if not left:
+        return c.no(429, f"{adapter.name} allows {adapter.daily_calls} questions a day; Skald "
+                         f"has asked {used} today and one sync asks {adapter.calls_per_sync}. "
+                         f"Try again after midnight UTC.")
     conn.update(c.folder, site, tool, asked_at=conn.now_text(now))
     try:
         spawn(c, site, tool)
