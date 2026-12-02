@@ -769,6 +769,10 @@ file set, such lines stay Not recorded (stored as `Unknown`).
   midnight UTC. When the ingest root's filesystem has less than
   `ingest.min_free_gb` (5) free, every batch gets 507 (`Retry-After: 600`).
   Either way the shipper keeps the lines and tries again.
+  The count is written without an fsync (a soft daily cap; each site's log and state keep
+  theirs), and a post closes its accounts connection before it waits for this lock or its
+  site's (SKALD-87: a burst of waiting posts once filled the helper's 1,024 open files). The
+  helpers raise their open-file limit to the hard limit, at most 65,536, when they start.
 - The shipper runs as its own user with read access to the logs only, sends
   over HTTPS with certificate checks, follows no redirects, and never writes
   the token to its journal.

@@ -418,6 +418,7 @@ def _handle(h, config, live_dir, config_path) -> None:
             max_mb=float(setting(config, "ingest", "max_mb", ingest_log.MAX_MB)),
             archive=Keeper(config, live_dir)(site))
         if writer.seen(shipper, seq):
+            db.close()                                 # never held across a lock (SKALD-87)
             writer.append(shipper, seq, b"")          # counted as a duplicate
             return _answer(h, 200, {"ok": True, "accepted": 0, "rejected": 0,
                                     "duplicate": True})
@@ -429,6 +430,10 @@ def _handle(h, config, live_dir, config_path) -> None:
         if refusal:
             return no(h, 429, refusal, {"Retry-After": "3600"})
         cap = daily_cap(db, config, entry["org_id"])
+        # SKALD-87: the accounts connection (the database and its WAL files) is closed
+        # before the post waits for the organisation's and the site's locks. Held across
+        # them, a burst of posts queued behind a slow fsync filled the helper's open files.
+        db.close()
         if not ingest_log.reserve(ingest_root, entry["org_id"], len(data), cap):
             return no(h, 429, DAY_WORDS.format(mb=_mb(cap)),
                       {"Retry-After": str(ingest_log.to_midnight())})

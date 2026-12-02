@@ -27,8 +27,9 @@ const keyOf = (tab) => Object.keys(GO).find((x) => GO[x] === tab);
 // What this release added, shown once in the rail until opened. Newest first;
 // a third value names the Help guide (docs/help) the line links to.
 const NEW = {
-  id: "2026-12-01-2.62.0",
+  id: "2026-12-02-2.62.1",
   items: [
+    ["Log posts keep coming in under load", "a burst of shipped log lines no longer fails with \"too many open files\" during the live count and the daily run.", "getting-started"],
     ["A drawer's figure equals its row", "a page, country, source or assistant opens on its figure, the same number as its row; with Traffic's filter on it counts only the matching visits, and a part that can't be split says so.", "getting-started"],
     ["Not counted yet is never 0", "Yesterday before its day is stored says so, in the drawer and on the filter's chips, instead of showing 0.", "getting-started"],
     ["A page's Google figures follow the period", "the drawer's Google Search part shows Google's days for the period you picked, draws a day not known as such, and has a legend and round axes.", "search"],

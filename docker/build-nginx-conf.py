@@ -84,9 +84,12 @@ def build(text: str) -> str:
 worker_processes 2;
 pid {RUN}/nginx.pid;
 error_log stderr warn;
+# SKALD-87: a burst of log posts (a drain, many Workers at once) needs two connections
+# each, the sender's and the helper's; 512 a worker ran out on 1 Dec 2026.
+worker_rlimit_nofile 16384;
 
 events {{
-    worker_connections 512;
+    worker_connections 4096;
 }}
 
 http {{
