@@ -636,6 +636,8 @@ class BeaconServer(ThreadingHTTPServer):
 
 
 def main(argv=None) -> int:
+    from . import fdlimit
+    fdlimit.raise_nofile()                # SKALD-87: room for a burst, before anything
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--config", required=True)
     p.add_argument("--port", type=int, default=8766)

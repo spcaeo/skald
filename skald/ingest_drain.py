@@ -360,6 +360,7 @@ def _keep(h, db, config, live_dir, site, name, org, fmt, raw, body, ingest_root,
     if refusal:
         return ingest.no(h, 429, refusal, dict(extra, **{"Retry-After": "3600"}))
     cap = ingest.daily_cap(db, config, org)
+    db.close()                          # never held across the locks (SKALD-87); handle closes again
     if not ingest_log.reserve(ingest_root, org, len(data), cap):
         return ingest.no(h, 429, ingest.DAY_WORDS.format(mb=ingest._mb(cap)),
                          dict(extra, **{"Retry-After": str(ingest_log.to_midnight())}))

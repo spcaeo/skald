@@ -4,6 +4,43 @@ All notable changes to Skald. Dates are UTC. Versions follow [Semantic Versionin
 
 ## Unreleased
 
+## 2.62.1 (2026-12-02)
+
+Log posts no longer fail with "Too many open files" (SKALD-87).
+
+### Upgrade
+
+- **Back up first** (`docker exec skald skald backup`). **No schema change, no recount, no
+  setting.** Nothing to do: the helpers raise their open-file limit by themselves, and the
+  image's own nginx takes more connections. Behind your own nginx, nothing changes.
+
+### Fixed
+
+- **Log posts no longer fail with "Too many open files" (SKALD-87).** On the live install the
+  helper that takes log posts (shippers, Vercel and Netlify drains, Cloudflare Worker records)
+  hit its limit of 1,024 open files for 3 to 5 seconds at a time, during live rounds and the
+  daily run: on 1 Dec 2026, 83, 115 and 32 posts failed in three bursts, with "ingest: failed
+  (OSError: [Errno 24] Too many open files)" and "(OperationalError: unable to open database
+  file)", and two dashboard requests failed with them. Older versions did the same: their log
+  said only "ingest: failed (OSError)". A post that failed was not kept unless its sender
+  tried again. Why: every post waits for one lock per organisation (its daily byte count,
+  written with an fsync) and one per site, and it held its accounts database open (two
+  files) while it waited; when the disk was busy, a few hundred posts queued up and filled the
+  1,024. Now:
+  - a post closes the accounts database before it waits, so a waiting post holds one file
+    (its connection), not three;
+  - the organisation's byte count is written without an fsync (it is a soft daily cap; each
+    site's log and state keep theirs), so one site's slow disk write no longer holds up every
+    other site of the organisation;
+  - the helpers raise their open-file limit to the container's hard limit (at most 65,536)
+    when they start;
+  - the image's nginx takes 4,096 connections a worker (was 512; it logged "worker_connections
+    are not enough" in the same burst).
+  Affects installs that take log posts. Nothing to do: the next image carries it. Checked:
+  tests (no accounts connection open at the locks, for a shipper's batch, a repeated batch, a
+  Vercel drain and an edge record; the limit; no fsync on the count; nginx), and 100 posts held
+  at the organisation's lock: 3.0 open files each before, 1.0 after.
+
 ## 2.62.0 (2026-12-01)
 
 A page's drawer tells one story: its figure equals its row and follows Traffic's filter, and

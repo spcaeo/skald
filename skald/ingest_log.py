@@ -105,12 +105,17 @@ def _locked(folder: Path, name: str = LOCK):
             os.close(fd)
 
 
-def _write_json(path: Path, body: dict) -> None:
+def _write_json(path: Path, body: dict, durable: bool = True) -> None:
+    """Written whole, then put in place. `durable`: fsynced first (a site's state,
+    which says what its log holds). The organisation's byte counter is not
+    (SKALD-87): it is a soft daily cap, and its fsync, under the one lock every
+    site of the organisation takes, made each post wait for the slowest disk."""
     tmp = path.with_name(path.name + ".tmp")
     with open(tmp, "w", encoding="utf-8") as handle:
         json.dump(body, handle, separators=(",", ":"))
-        handle.flush()
-        os.fsync(handle.fileno())
+        if durable:
+            handle.flush()
+            os.fsync(handle.fileno())
     os.replace(tmp, path)
 
 
@@ -300,7 +305,7 @@ def reserve(base: Path, org_id, nbytes: int, cap: int, now: float | None = None)
         if nbytes and used + nbytes > cap:
             return False
         usage["orgs"][str(org_id)] = used + int(nbytes)
-        _write_json(Path(base) / ORG_USAGE, usage)
+        _write_json(Path(base) / ORG_USAGE, usage, durable=False)
         return True
 
 
@@ -311,7 +316,7 @@ def release(base: Path, org_id, nbytes: int, now: float | None = None) -> None:
         usage = _org_usage(base, _day(now))
         used = int(usage["orgs"].get(str(org_id), 0))
         usage["orgs"][str(org_id)] = max(0, used - int(nbytes))
-        _write_json(Path(base) / ORG_USAGE, usage)
+        _write_json(Path(base) / ORG_USAGE, usage, durable=False)
 
 
 def to_midnight(now: float | None = None) -> int:
