@@ -107,6 +107,10 @@ class Extras:
         # a view across the groups. The whole site's tally only: None for a view.
         from .security import Collector as Security
         self.security = Security()
+        # Who asked for each missing address, one row per 404 and 410 that is not a
+        # probe, memory only (nf_kept.py, SKALD-93). The whole site's tally only.
+        from .nf_kept import Collector as NotFoundKept
+        self.nf_kept = NotFoundKept()
         # The same hourly figures keyed by the UTC hour they started
         # ("YYYY-MM-DDTHH"), so a reader's chosen zone can re-bucket them
         # exactly - the day the clocks go back has two local 01:00 hours.
@@ -220,6 +224,8 @@ class Extras:
             utm = (dim.query(hit.url).get("utm_source") or "").strip().lower()[:40]
             key = (hit.path[:100], int(status), nf_group(verdict), bool(verdict.probe),
                    source, kind, utm)
+            if self.nf_kept is not None:
+                self.nf_kept.add(hit, verdict, key[2])
             got = self.nf.get(key)
             if got is None:
                 self.nf[key] = [1, hit.when, hit.when]
@@ -294,6 +300,9 @@ class Extras:
                                              None),
                           "gaps": gaps},
         }
+        # The requests behind those rows, kept by nf_kept.record while the site
+        # keeps addresses (None for a view: the whole site's only).
+        totals.nf_kept = self.nf_kept
         nf_rows = [{"path": k[0], "status": k[1], "group": k[2], "probe": k[3],
                     "source": k[4], "source_kind": k[5], "utm_source": k[6], "n": v[0],
                     "first": self._local(v[1]), "last": self._local(v[2])}

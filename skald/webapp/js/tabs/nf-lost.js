@@ -19,6 +19,8 @@ import { withCopy } from "../urlactions.js";
 import { tiles } from "./tiles.js";
 import { MARKS, loadMarks, markItem, markOf } from "./todo-marks.js";
 import { MATCH_WORDS } from "./todos.js";
+// SKALD-93: who asked for each address, one request at a time (owners and admins).
+import { canAsk, whoButton, whoNote } from "./nf-who.js";
 
 export const KINDS = [["lost", "Lost pages"], ["md", "AI asks for Markdown"], ["fixed", "After the fix"]];
 export const SERVERS = [["nginx", "nginx"], ["apache", "Apache"]];
@@ -63,14 +65,17 @@ function button(words, item, state, redraw) {
   return b;
 }
 
-function lostPanel(f, s, redraw) {
+function lostPanel(f, s, redraw, today) {
   const server = serverOf(s);
   const rows = f.lost || [];
   const pick = h("div", { class: "seg plain", role: "group", "aria-label": "Your web server" },
     SERVERS.map(([k, name]) => h("button", { type: "button", "aria-pressed": String(k === server), onclick: () => S.set({ nfsrv: k === "nginx" ? "" : k }, { replace: true }) }, name)));
   const lines = rows.filter((r) => r[server]).length;
+  // The window's days and today so far: who asked today shows too (the counts are whole days).
+  const span = { first: f.window?.first || today, last: today };
   const columns = [
     { key: "path", label: "Old address", path: true },
+    ...(canAsk() ? [{ key: "who", label: "Who asked", csv: () => "", sort: (r) => r.people + r.search + r.ai, fmt: (_, r) => whoButton(r.path, span) }] : []),
     { key: "people", label: "People", num: true },
     { key: "search", label: "Search engines", num: true },
     { key: "ai", label: "AI", num: true },
@@ -86,6 +91,7 @@ function lostPanel(f, s, redraw) {
       h("button", { type: "button", class: "btn", disabled: lines ? null : true, onclick: () => download(`redirects-${server}.conf`, redirectMap(rows, server), "text/plain;charset=utf-8") }, `Download the ${server === "apache" ? "Apache" : "nginx"} lines (${n(lines)})`)),
     table(columns, { caption: "Old pages, most asked for first", rows, file: "lost-pages.csv", ns: "lp", limit: 12, sortKey: "people", empty: "No old address fails for people, search engines or AI in these days. Good." }),
     f.marks ? null : h("p", { class: "note" }, MARKS.why || "Marking an address fixed needs accounts."),
+    rows.length ? whoNote() : null,
   ];
 }
 
@@ -146,13 +152,13 @@ export function lostPages(m, s) {
   const f = m.x.lost_pages;
   const box = h("section", { class: "s lp-box", "aria-label": "Lost pages" });
   if (!f) return null;
-  const draw = () => box.replaceChildren(...body(f, S.read(), draw));
-  box.replaceChildren(...body(f, s, draw));
+  const draw = () => box.replaceChildren(...body(f, S.read(), draw, m.today));
+  box.replaceChildren(...body(f, s, draw, m.today));
   if (!MARKS.loaded) loadMarks().then(draw);
   return box;
 }
 
-function body(f, s, redraw) {
+function body(f, s, redraw, today) {
   const w = f.window || {};
   const when = w.first ? `${short(w.first)} to ${short(w.last)}, ${w.days} whole day${w.days === 1 ? "" : "s"} · its own period, not the date range above` : "no whole day yet";
   const out = [h("div", { class: "td-top" }, h("h2", null, "Old addresses still asked for"), h("span", { class: "period" }, when))];
@@ -167,6 +173,6 @@ function body(f, s, redraw) {
   const kind = kindOf(s);
   out.push(h("div", { class: "seg plain lp-kinds", role: "tablist", "aria-label": "Lost pages" },
     KINDS.map(([k, name]) => h("button", { type: "button", role: "tab", "aria-selected": String(k === kind), "aria-pressed": String(k === kind), onclick: () => S.set({ nfk: k === "lost" ? "" : k }) }, name))));
-  out.push(h("div", { class: "lp-panel", role: "tabpanel" }, kind === "md" ? mdPanel(f, s) : kind === "fixed" ? fixedPanel(f, redraw) : lostPanel(f, s, redraw)));
+  out.push(h("div", { class: "lp-panel", role: "tabpanel" }, kind === "md" ? mdPanel(f, s) : kind === "fixed" ? fixedPanel(f, redraw) : lostPanel(f, s, redraw, today)));
   return out;
 }

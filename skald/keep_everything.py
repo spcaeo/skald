@@ -30,8 +30,8 @@ docs/SETTINGS.md, "Keep everything"):
                   the AI fetches (prune.prune_kept, store_visits.prune_sites)
     people        visits with addresses past privacy.keep_days, every visit
                   when keep_ips turns off, the shortening when it turns short,
-                  and the scanner rows kept the same days (people/visits.py,
-                  security_kept.py)
+                  and the scanner and not-found rows kept the same days
+                  (people/visits.py, security_kept.py, nf_kept.py)
     conversions   leads, removed rows, journeys, identities, deliveries, replay
                   hashes and payment links (conversions/store.prune); the hook
                   spool (conversions/spool.prune); names and emails past the

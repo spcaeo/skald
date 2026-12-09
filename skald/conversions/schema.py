@@ -12,7 +12,7 @@ import hashlib
 
 from . import ALIASES
 
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 
 CONVERSIONS_V2 = """CREATE TABLE IF NOT EXISTS {name} (
   id INTEGER PRIMARY KEY, site TEXT NOT NULL, action TEXT NOT NULL,
@@ -127,6 +127,23 @@ CREATE TABLE IF NOT EXISTS security_days (
   rows INTEGER NOT NULL, written_at TEXT NOT NULL, PRIMARY KEY (site, day));
 """
 
+# Schema 12 (SKALD-93): who asked for each missing address - every 404 and 410
+# that is not a scanner probe, one row each (nf_kept.py; written only while the
+# site keeps addresses), and the days written.
+NF_TABLES = """CREATE TABLE IF NOT EXISTS nf_rows (
+  site TEXT NOT NULL, day TEXT NOT NULL, seq INTEGER NOT NULL, at TEXT NOT NULL,
+  path TEXT NOT NULL, status INTEGER NOT NULL, grp TEXT NOT NULL, rule TEXT NOT NULL,
+  ip TEXT NOT NULL, user_agent TEXT, agent TEXT, ref_host TEXT, ref_path TEXT, country TEXT,
+  PRIMARY KEY (site, day, seq));
+CREATE INDEX IF NOT EXISTS nf_rows_ip ON nf_rows (ip);
+CREATE INDEX IF NOT EXISTS nf_rows_path ON nf_rows (site, path, day);
+CREATE TABLE IF NOT EXISTS nf_days (
+  site TEXT NOT NULL, day TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('whole', 'today')),
+  rows INTEGER NOT NULL, dropped INTEGER NOT NULL DEFAULT 0, written_at TEXT NOT NULL,
+  PRIMARY KEY (site, day));
+"""
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """ + CONVERSIONS.format(name="conversions") + INDEXES + RECEIVED_INDEX + """;
@@ -158,7 +175,7 @@ CREATE INDEX IF NOT EXISTS outbox_due ON outbox (state, next_at);
 CREATE TABLE IF NOT EXISTS hook_replays (
   site TEXT NOT NULL, digest TEXT NOT NULL, received_at TEXT NOT NULL,
   PRIMARY KEY (site, digest));
-""" + PEOPLE_TABLES + SECURITY_TABLES + MONEY_TABLES
+""" + PEOPLE_TABLES + SECURITY_TABLES + MONEY_TABLES + NF_TABLES
 
 # Schema 2 (Phase 4b step 3): the stages "won" and "lost" (a CHECK cannot be
 # changed in place, so the table is copied into a new one), one name per
@@ -216,7 +233,9 @@ UPGRADES: dict[int, list[str]] = {2: [
          "ALTER TABLE journeys ADD COLUMN click_id TEXT"],
     # 11 (#57): the page each form was sent from, beside its time (NULL on
     # every older row: the day was counted without it).
-    11: ["ALTER TABLE visits ADD COLUMN posts_from TEXT"]}
+    11: ["ALTER TABLE visits ADD COLUMN posts_from TEXT"],
+    # 12 (SKALD-93): who asked for each missing address (NF_TABLES).
+    12: [sql.strip() + ";" for sql in NF_TABLES.split(";\n") if sql.strip()]}
 
 # The SCHEMA this code set a file up with (see accounts/db.py): a file
 # stamped with it at SCHEMA_VERSION skips the script on connect.

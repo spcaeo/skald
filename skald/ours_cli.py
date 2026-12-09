@@ -32,12 +32,15 @@ def cmd_list(ctx) -> int:
     if not entries:
         ctx.out("No internal addresses.")
         return 0
+    names = ours_store.org_names(ctx.config) if any(e.get("org") for e in entries) else {}
     for e in entries:
         if e["source"] == "config":
             state, where, since = "always on", "config.yml", "-"
         else:
             state = "active" if e["active"] else f"paused since {e['paused_since']}"
             where, since = "page", e.get("added_at") or "-"
+            if e.get("org"):          # SKALD-92: one organisation's sites only
+                where = f"page, {names.get(e['org']) or 'organisation ' + e['org']}'s sites"
         ctx.out(f"{e['label']}\t{where}\t{state}\tsince {since}")
     ctx.out(f"{len(entries)} of at most {ours_store.LIMIT} entries.")
     return 0

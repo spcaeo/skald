@@ -188,15 +188,17 @@ def page_added(config: dict) -> list[tuple]:
     addresses added on the page: the JSON file `ours.file` (else ours.json
     beside the history), read here on its own terms. Deleted and edited
     entries stay in the file with `removed_at` and are kept here, so the
-    days before still recount the same."""
+    days before still recount the same. An entry with `org` counts only on
+    that organisation's sites (SKALD-92): the site's organisation is read
+    here on its own (_site_org), not through ours_store."""
     import json
     import os
     from datetime import datetime, timezone
+    made = (((config or {}).get("_resolved") or {}).get("history_db")
+            or ((config or {}).get("history") or {}).get("db"))
+    made = os.path.expanduser(str(made)) if made else ""
     raw = ((config or {}).get("ours") or {}).get("file")
     if not raw:
-        made = (((config or {}).get("_resolved") or {}).get("history_db")
-                or ((config or {}).get("history") or {}).get("db"))
-        made = os.path.expanduser(str(made)) if made else ""
         if not os.path.isabs(made):
             return []
         raw = os.path.join(os.path.dirname(made), "ours.json")
@@ -206,9 +208,15 @@ def page_added(config: dict) -> list[tuple]:
     except (OSError, ValueError):
         return []
     out = []
+    org = ...                          # the site's organisation, read once if an entry has one
     for e in (data.get("entries") or []) if isinstance(data, dict) else []:
         if not isinstance(e, dict) or not e.get("ip") or not e.get("label"):
             continue
+        if e.get("org"):
+            if org is ...:
+                org = _site_org(config, made)
+            if org is None or str(e["org"]) != org:
+                continue
         try:
             when = datetime.fromisoformat(str(e.get("added_at") or ""))
         except ValueError:
@@ -217,6 +225,29 @@ def page_added(config: dict) -> list[tuple]:
                     when if when.tzinfo else when.replace(tzinfo=timezone.utc),
                     _iso(e.get("removed_at")), _stops(e.get("paused"))))
     return out
+
+
+def _site_org(config: dict, history: str) -> str | None:
+    """The organisation id (text) of the config's site, from accounts.sqlite
+    (`access.accounts`, else beside the history), read-only; None when either
+    is not known."""
+    import os
+    import sqlite3
+    site = (config or {}).get("site") or {}
+    name = site.get("name") or next(iter(site.get("hosts") or []), None)
+    path = ((config or {}).get("access") or {}).get("accounts") or (
+        os.path.join(os.path.dirname(history), "accounts.sqlite") if os.path.isabs(history) else "")
+    if not name or not path or not os.path.isfile(str(path)):
+        return None
+    try:
+        db = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+        try:
+            row = db.execute("SELECT org_id FROM sites WHERE name = ?", (str(name),)).fetchone()
+        finally:
+            db.close()
+    except sqlite3.Error:
+        return None
+    return str(row[0]) if row and row[0] is not None else None
 
 
 def trail_of(lines: list, is_page, where_of) -> tuple[list[str], list, int]:

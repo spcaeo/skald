@@ -84,9 +84,11 @@ From then on, visits from that address count as an ordinary visitor's again. Day
 
 Each line shows the **Address or range**, its **Label**, **Since** (the day it was added), and **Status**: **Active** or **Paused** (with the time it was paused).
 
-- The list holds at most 50 entries. When it is full, remove one before you add another.
-- Some lines show a lock and the word **locked**. They were set on the server, in its config file, and can only be changed there. Ask whoever runs your server.
-- The list applies to every site on your Skald server, not only the one you are looking at.
+- Each line says where it applies: **for every site of the install**, or **for** your organisation's sites (for example **for Example Org's sites**).
+- An organisation's list holds at most 50 entries, and so does the install-wide list. When one is full, remove an entry before you add another.
+- Lines marked **Always on** were set on the server, in its config file, and can only be changed there. Ask whoever runs your server.
+- An address you add as an organisation's owner or admin applies to every site of your organisation, including sites you add later. It never applies to another organisation's sites.
+- An address an install admin adds applies to every site on your Skald server, not only the one you are looking at.
 
 ## What changes in the figures, and from when
 
@@ -124,14 +126,18 @@ It depends on how people sign in to your server.
 
 | Server type | Who may add or remove | Who may see the list |
 | --- | --- | --- |
-| Team accounts | An install admin only, because the list applies to every site on the server | Install admins see every entry. Other admins see the entries added on their own sites, but cannot change them |
-| One shared login | Admins | Everyone who signs in; viewers cannot change it |
+| Team accounts | An organisation's **owners and admins**, for their organisation's sites. An **install admin**, for every site on the server, and for any organisation | Owners and admins see their organisation's entries, and the install-wide ones added on their sites (locked: only an install admin changes those). Install admins see every entry |
+| One shared login | Admins, for every site | Everyone who signs in; viewers cannot change it |
 
-Pausing, resuming, editing and deleting follow the same rule as adding.
+Pausing, resuming, editing and deleting follow the same rule as adding. Another organisation never sees your organisation's addresses, and cannot change them.
 
 On a server with team accounts, a viewer does not see the addresses at all. The page says the list is for admins, because it holds the addresses of the people who work on the site.
 
-If the buttons are greyed out, hover over one to see why. Ask an install admin to add your address for you. See [Sign-in and team](sign-in-and-team.md) for roles.
+Two organisations may each list the same address for their own sites.
+
+An admin who sees only some of the organisation's sites cannot add or change these addresses, because they apply to every site of the organisation. They see the ones added on their sites. Ask an owner.
+
+If a line says **only an install admin can change it**, it applies to every site on the server. Ask an install admin. See [Sign-in and team](sign-in-and-team.md) for roles.
 
 ## Privacy
 
@@ -148,11 +154,15 @@ See [Privacy](privacy.md) for more.
 | "is not an IP address or range" | Check the address for typing mistakes |
 | "that range is too wide" | Use a narrower range: at most `/16` for IPv4, `/32` for IPv6 |
 | "is already listed" | The address is in the list already, perhaps as a locked line |
+| "that address is not in your organisation's list" | Only your organisation's own lines can be changed here. A line for every site belongs to an install admin |
+| "listed for more than one scope" | Install admins: change it from its row on the page, which names which one |
 | "is already paused" / "is not paused" | Someone changed it a moment ago. Reload the page |
 | "that entry is in config.yml" | The line is set on the server and always applies. Ask whoever runs your server |
 | "The list is full" | Remove an entry first; the list holds 50 |
 | "your address is not known here" | The server cannot see your address. Add it by hand instead |
 | "Only an install admin can change this" | Ask an install admin |
+| "You see only some of this organisation's sites" | Ask an owner, or an admin who sees every site of the organisation |
+| "only an owner, or an admin who sees every one of them, can change it" | The line is your organisation's, and you see only some of its sites. Ask an owner |
 
 ## From the server's command line
 

@@ -240,6 +240,11 @@ nothing to do there. No schema change and no recount in 2.61.0.
 every page Google gives for the days it fetches (it kept each day's 300 most clicked), so the
 history file grows a little faster (about 7 MB a month over 14 sites on one install).
 
+**2.63.0:** `conversions.sqlite` moves to schema 12 (two new tables, `nf_rows` and `nf_days`,
+for Site › Not found's **Who asked**); the upgrade copies the file aside as `.v11.bak` first.
+Take a backup first, as for every schema change. No recount, nothing to set, no nginx change.
+Who asked is kept from the upgrade on, only while `privacy.keep_ips` keeps addresses.
+
 ## Docker
 
 An image is never changed in place: `upgrade` in a container says to pull the

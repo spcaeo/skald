@@ -150,6 +150,8 @@ def keep_day(ctx, day: date, totals) -> None:
         ctx.err(f"{day}: visits with addresses not kept: {type(why).__name__}: {why}")
     from ..security_kept import keep_day as keep_scanners   # Security's addresses (2.21)
     keep_scanners(ctx, day, totals)
+    from ..nf_kept import keep_day as keep_not_found        # who asked for 404s (SKALD-93)
+    keep_not_found(ctx, day, totals)
 
 
 def keep_live(config: dict, db_path, site: str, day: date, totals) -> None:
@@ -165,6 +167,8 @@ def keep_live(config: dict, db_path, site: str, day: date, totals) -> None:
               file=sys.stderr)
     from ..security_kept import keep_live as keep_scanners  # Security's addresses (2.21)
     keep_scanners(config, db_path, site, day, totals)
+    from ..nf_kept import keep_live as keep_not_found       # who asked for 404s (SKALD-93)
+    keep_not_found(config, db_path, site, day, totals)
 
 
 def shorten_kept(db, site: str) -> int:
@@ -235,6 +239,11 @@ def prune_kept(ctx) -> int | None:
         prune_scanners(ctx)
     except (OSError, sqlite3.Error, RuntimeError) as why:
         ctx.err(f"security prune: {type(why).__name__}: {why}")
+    from ..nf_kept import prune_kept as prune_not_found       # the same days (SKALD-93)
+    try:
+        prune_not_found(ctx)
+    except (OSError, sqlite3.Error, RuntimeError) as why:
+        ctx.err(f"not-found requests prune: {type(why).__name__}: {why}")
     return gone
 
 

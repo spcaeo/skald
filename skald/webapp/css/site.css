@@ -59,3 +59,7 @@ td.q-why, th.q-why { min-width: 320px; }
 .q-why-list .q-tag { margin-right: 4px; }
 /* Page speed not set up yet (speed.js) */
 .sp-setup { margin-bottom: 14px; }
+/* Site > Not found: who asked for one address (SKALD-93, js/tabs/nf-who.js). */
+.nf-who > .seg { margin: 6px 0 10px; flex-wrap: wrap; }
+.nf-who .ua { font-size: 11.5px; word-break: break-all; }
+.nf-who-b { white-space: nowrap; }

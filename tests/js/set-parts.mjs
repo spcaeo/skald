@@ -163,6 +163,65 @@ assert.equal(P.valueOf("mail.smtp.host", SETTINGS.settings["mail.smtp.host"]).te
   root.remove();
 }
 
+// ---- SKALD-92: an organisation's owner who is not an install admin adds for its sites; an
+// install-wide entry shows its real state, locked, with why. An older server (no may_change)
+// keeps the old rule: no Add for them.
+{
+  const keep = { ...OURS };
+  Object.assign(ME, { install_admin: false });
+  Object.assign(OURS, { may_change: true, add_scope: "every site of Example Org", entries: [
+    { ip: "203.0.113.7", label: "Office", active: true, added_at: "2026-12-01T10:00:00Z", org: "1", scope: "org", scope_words: "Example Org's sites", editable: true },
+    { ip: "198.51.100.9", label: "Install-wide", active: true, added_at: "2026-11-01T10:00:00Z", scope: "install", scope_words: "Every site of the install", editable: false }] });
+  let root = await page("settings/site/details", "internal");
+  let rows = root.querySelectorAll(".set-row");
+  assert.equal(primaries(root).length, 1);
+  assert.ok(primaries(root)[0].textContent.includes("Add an address"), "an org owner may add");
+  assert.deepEqual(rows.map((r) => r.querySelector(".ui-pill").textContent), ["Active", "Active"], "locked is not 'Always on'");
+  assert.ok(rows[0].textContent.includes("for Example Org's sites"), rows[0].textContent);
+  assert.ok(rows[1].textContent.includes("every site of the install"), rows[1].textContent);
+  primaries(root)[0].click();
+  await tick();
+  assert.ok(dialog().textContent.includes("An address added here applies to every site of Example Org."), "the add panel says where");
+  closeAll();
+  rows[0].querySelector("button.set-chg").click();
+  await tick();
+  dialog().querySelectorAll("button").find((b) => b.textContent === "Pause it").click();
+  await tick();
+  assert.deepEqual(posted.filter(([p]) => p === "ours/pause").pop()[1], { ip: "203.0.113.7", scope: "1" }, "the row's scope goes with it");
+  closeAll();
+  rows[1].querySelector("button.set-chg").click();
+  await tick();
+  assert.ok(dialog().textContent.includes("only an install admin can change it"));
+  assert.ok(!dialog().querySelectorAll("button").some((b) => b.textContent === "Pause it"));
+  closeAll();
+  root.remove();
+  // audit, 8 Dec: an admin limited to some sites saw "Applies to every site of the install:
+  // only an install admin" on the organisation's own row; it names the row's scope and the
+  // server's reason now.
+  const why = "You see only some of this organisation's sites, so you cannot change its internal addresses: each one applies to all of them. An owner, or an admin who sees every site, can.";
+  Object.assign(OURS, { may_change: false, no_change_why: why, entries: OURS.entries.map((e) => ({ ...e, editable: false })) });
+  root = await page("settings/site/details", "internal");
+  assert.equal(primaries(root).length, 0, "no Add for a limited admin");
+  assert.ok(root.textContent.includes(why), "the note under the list gives the server's reason");
+  assert.ok(!root.textContent.includes("Only an install admin"), root.textContent);
+  root.querySelectorAll(".set-row")[0].querySelector("button.set-chg").click();
+  await tick();
+  assert.ok(dialog().textContent.includes("Applies to Example Org's sites: only an owner, or an admin who sees every one of them, can change it."), dialog().textContent);
+  assert.ok(!dialog().textContent.includes("every site of the install"), dialog().textContent);
+  assert.ok(!dialog().querySelectorAll("button").some((b) => b.textContent === "Pause it"));
+  closeAll();
+  root.remove();
+  delete OURS.no_change_why;
+  delete OURS.may_change;
+  root = await page("settings/site/details", "internal");
+  assert.equal(primaries(root).length, 0, "an older server: the old rule");
+  closeAll();
+  root.remove();
+  Object.assign(OURS, keep);
+  delete OURS.add_scope;
+  Object.assign(ME, { install_admin: true });
+}
+
 // ---- Client reports: a row each with its pill, New report the one primary, branding as rows.
 {
   const root = await page("settings/site/mail", "reports");

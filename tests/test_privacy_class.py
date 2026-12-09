@@ -180,7 +180,7 @@ class EveryPathAsks(unittest.TestCase):
     """Each module keep_everything.py's list names decides through Keeper or
     of() (which ask the organisation rule), never through install_on alone."""
 
-    PATHS = ("prune.py", "store_visits.py", "people/visits.py", "security_kept.py",
+    PATHS = ("prune.py", "store_visits.py", "people/visits.py", "security_kept.py", "nf_kept.py",
              "conversions/store.py", "conversions/spool.py", "conversions/people_days.py",
              "conversions/outgoing.py", "events.py", "beacon.py", "answers/run.py", "alerts.py",
              "backup.py", "ingest.py", "ingest_drain.py", "site_data.py",
@@ -188,7 +188,8 @@ class EveryPathAsks(unittest.TestCase):
     # Where the decision for a module is made by its caller, which passes the keeper in.
     DECIDED_BY = {"store_visits.py": "prune.py", "conversions/store.py": "prune.py",
                   "conversions/spool.py": "cli_conversions.py", "beacon.py": "events.py",
-                  "security_kept.py": "security_kept.py", "people/visits.py": "people/visits.py"}
+                  "security_kept.py": "security_kept.py", "people/visits.py": "people/visits.py",
+                  "nf_kept.py": "nf_kept.py"}
 
     def test_each_decides_through_the_keeper(self):
         pkg = ROOT / "skald"

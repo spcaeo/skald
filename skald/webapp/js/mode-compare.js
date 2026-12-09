@@ -134,10 +134,13 @@ export function compareOf(m, s) {
 /* For charts and older callers (tabs/common.js compareFor re-exports this):
    prev - the day of B at the same place as a day of A, for charts.js `prev`, or null;
           it carries .label, the words charts use for the dashed line
-   legend - the dashed line's legend entry; note - null (the tab's banner says why not). */
+   legend - the dashed line's legend entry, for a chart with one dashed line (columns' total);
+   ghosts(series) - for lines(), which draws one dashed line per series in its own colour: one
+          entry each, "Visitors, previous period", the words its tooltip uses (SKALD-91);
+   note - null (the tab's banner says why not). */
 export function compareFor(m, s) {
   const c = compareOf(m, s);
-  if (!c.ok) return { ...c, prev: null, note: null, legend: [] };
+  if (!c.ok) return { ...c, prev: null, note: null, legend: [], ghosts: () => [] };
   const words = c.kind === "custom" ? `B (${spanWords(c.b)})` : c.name;
   const prev = (d) => {
     const day = addDays(d.day, -c.shift);
@@ -145,8 +148,9 @@ export function compareFor(m, s) {
     const e = m.byDay.get(day);
     return e && e.state === "ok" ? e : null;
   };
-  prev.label = words.charAt(0).toLowerCase() + words.slice(1);
-  return { ...c, prev, note: null, legend: [[words, "var(--ink-3)", "ghost"]] };
+  prev.label = c.kind === "custom" ? words : words.charAt(0).toLowerCase() + words.slice(1);  // "B (…)" keeps its capital
+  const ghosts = (series) => series.map((x) => [`${x.name}, ${prev.label}`, x.color, "ghost"]);
+  return { ...c, prev, note: null, legend: [[words, "var(--ink-3)", "ghost"]], ghosts };
 }
 
 // ----------------------------------------------------------------- figures

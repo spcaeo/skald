@@ -24,7 +24,7 @@ an internal or enterprise site (`retention.keep_everything: true`, Docker
 `keep_everything: true`) none of these tables loses or changes a row by itself:
 `privacy.keep_days`, turning `keep_ips` off or short, the People days that clear names and
 emails, `conversions.retention_days` and `journeys.vid_days` all leave `visits`,
-`visit_days`, `security_rows`, `security_days`, `conversions`, `removed`, `journeys`,
+`visit_days`, `security_rows`, `security_days`, `nf_rows`, `nf_days`, `conversions`, `removed`, `journeys`,
 `identities`, `deliveries`, `hook_replays`, `pay_links`, `outbox`, the hook spool and the
 recorded journeys' `recorded_events` as they are. Only `skald forget` / `skald conversions forget`, run by hand, delete a person.
 

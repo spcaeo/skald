@@ -14,7 +14,9 @@ What skald keeps about one address, and what forget does to each:
   * the visits kept with the address (people/visits.py, conversions.sqlite
     `visits`, 2.4.0): every row of the address is deleted, and on a site
     that keeps addresses shortened (`privacy.keep_ips: short`) every row of
-    its shortened form, which may hold other people's visits too;
+    its shortened form, which may hold other people's visits too; Security's
+    suspect rows (security_kept.py) and the not-found requests (nf_kept.py,
+    SKALD-93) kept with it go the same way;
   * from now on: the address goes on a forgotten list (forgotten.json
     beside the history) as its SHA-256 only, with an expiry 15 days ahead -
     past the web server's 14 days of logs - so the next live runs, which
@@ -258,6 +260,8 @@ def _forget_visits(ctx, ip: str, dry_run: bool) -> tuple[int, int]:
     try:
         from .security_kept import forget_ip as forget_scanner   # Security's rows (2.21)
         forget_scanner(db, ip, dry_run, short)
+        from .nf_kept import forget_ip as forget_not_found       # who asked for 404s (SKALD-93)
+        forget_not_found(db, ip, dry_run, short)
         recorded = forget_recorded(db, None, ip=(ip, policy.shorten(ip)) if short else (ip,),
                                    dry_run=dry_run)
         return forget_ip(db, ip, dry_run, short), recorded

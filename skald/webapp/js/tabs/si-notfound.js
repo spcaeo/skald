@@ -7,7 +7,7 @@
 // (nf_*, nfp_*); and this is the one place for the pages people could not find
 // (D15 in docs/plans/2026-10-12-ui-consolidation-map.md: Health and Pages link here).
 
-import { h, n, short, share } from "../ui.js";
+import { h, n, short, share, addDays } from "../ui.js";
 import { figures, pathMatch, ranked, chartDays, color } from "../data.js";
 import { columns, legend } from "../charts.js";
 import { table } from "../table.js";
@@ -18,6 +18,8 @@ import { grid } from "../grid.js";
 // 2.35: the old addresses still asked for, with the closest live page (js/tabs/nf-lost.js).
 import { lostPages } from "./nf-lost.js";
 import { copyIf } from "../urlactions.js";
+// SKALD-93: who asked for each address, one request at a time (owners and admins).
+import { canAsk, whoButton, whoNote } from "./nf-who.js";
 
 const FIX = {
   fixed: ["fixed", "Fixed: the path answers again"],
@@ -117,6 +119,8 @@ export default function notFound(m, s) {
 
   const groups = {};
   for (const p of paths) for (const [g, v] of Object.entries(p.groups || {})) groups[g] = (groups[g] || 0) + v;
+  // The grid's own period, the last 30 days and today: the requests kept for them.
+  const span = { first: addDays(m.today, -30), last: m.today };
   const each = grid({
     ns: "nfp", caption: "Missing pages real people hit", file: "broken-links-people.csv",
     columns: [
@@ -126,6 +130,7 @@ export default function notFound(m, s) {
       { key: "first_day", label: "First seen", type: "date", fmt: (v) => (v ? short(v) : "-"), csv: (row) => row.first_day || "" },
       { key: "last_day", label: "Last seen", type: "date", fmt: (v) => (v ? short(v) : "-"), csv: (row) => row.last_day || "" },
       { key: "fix", label: "Status", type: "badge", fmt: (_, row) => fixBadge(row), csv: (row) => row.fix || "open", sort: (row) => (isOpen(row) ? 0 : 1) },
+      ...(canAsk() ? [{ key: "who", label: "Who asked", csv: () => "", sort: (row) => row.n || 0, fmt: (_, row) => whoButton(row.path, span) }] : []),
     ],
     rows: people, sortKey: "people", placeholder: "Search pages and where people came from",
     segments: [
@@ -138,7 +143,7 @@ export default function notFound(m, s) {
   });
   const fold = fixed("Each broken path, with where people came from and its fix", "last 30 days and today",
     h("p", { class: "sub" }, `${n(open.length)} still broken: people hit these and nothing redirects them. Fix the open ones first: add a redirect to the page they meant.`),
-    each,
+    each, people.length ? whoNote() : null,
     h("div", { class: "cols", style: { marginTop: "14px" } },
       panel("Who hit missing pages", "Every 404 and 410 by group, probes included", blist(ranked(groups), { label: (g) => GROUP_NAME[g] || g, color: "var(--ink-3)" })),
       panel("Other missing pages", "Hit by crawlers and assistants, not by people", blist(others.map((p) => [p.path, p.n]).sort((a, b) => b[1] - a[1]), { drill: "path", color: color("answer_engines"), empty: "None." }))));

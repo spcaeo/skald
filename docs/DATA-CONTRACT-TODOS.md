@@ -152,3 +152,33 @@ passes:
 | POST `settings/todo-check` | `{item, start}` (`start` 0, or the `next` the last answer gave) -> `{ok, check, marked, page, marks, checks_withheld}`: the to-do's own check now (2.43.0). `check`: `{item, at, sweep, mode, verdict, words, log, checked, ok, total, next, bad: [the rows still failing, at most 200], bad_total, by, by_who}`. Owners and admins; the CSRF value; 30 checks an hour a site and one start a minute a to-do (429); a stale `start` 409 |
 | GET `settings/todo-rows?item=<id>` | -> `{ok, todo}`: the to-do with every row from the rows file (Fix this > Me's lines and CSV). Anyone who may read the site |
 | POST `settings/todo-send` | `{item, to}` (`to`: a confirmed member's account id) -> `{ok, sent_to, file}`: mails one to-do with its rows as a CSV file and the link to it, through the install's mail server; owners and admins; 10 an hour (429). Without a mail server the answer says why |
+
+## Who asked for each missing address (conversions.sqlite, schema 12)
+
+SKALD-93. History's `not_found` rows hold counts only. Each request behind them - every
+404 and 410 of the site's hosts that is not a scanner probe - is kept one row each, only
+while the site keeps addresses (`privacy.keep_ips` full or short), for the days inside
+`privacy.keep_days`, written by the daily run (state `whole`) and every live run (today,
+state `today`, replaced each run); pruned with the kept visits (a keep_everything site
+loses nothing); deleted by `skald forget --ip`. At most 20,000 rows a day; past that the
+day counts the rest in `dropped`. Module `skald/nf_kept.py`.
+
+| table | columns |
+|---|---|
+| `nf_rows` | `site`, `day`, `seq` (log order), `at` (UTC), `path` (its first 100 characters, as `not_found` keys it), `status` (404/410), `grp` (`not_found`'s group: people, search_engines, ai_asked, ai_training, bots, ours), `rule` (requests_feed's rule in words), `ip` (in full; shortened with `keep_ips: short`; `(removed)` for a forgotten address), `user_agent`, `agent` (browser or bot name), `ref_host`, `ref_path` (the three null when removed), `country` |
+| `nf_days` | `site`, `day`, `state` (`whole`/`today`), `rows`, `dropped`, `written_at` |
+
+`GET <page>/people/notfound?first=D&last=D[&path=P]` (people/api.py): owners and admins
+only, with the page's CSRF value (basic mode: a same-origin request), at most 400 days; one
+audit row "not-found requests viewed" (the period, one address or every address, and the
+row count; never the path or an address). Answer: `{"ok","mode" (full/short/off),"keep_days",
+"path","total","kept_from","days": [{"day","state","rows","dropped"}],"rows": [{"day","seq",
+"at","path","status","group","rule","ip","user_agent","agent","os","device","ref_host",
+"ref_path","country","country_name"}]}`, newest first, at most 5,000 rows (`total` counts all).
+
+Second count: `audit_nf_kept.py` (registered in audit_more.RECOUNTS). On a whole kept day it
+recounts the raw 404 and 410 lines that are not probes (audit_extras' probe rule) and sets
+the kept rows against it: the day's own row count, rows plus dropped against the total, the
+rows per path, status and who asked (when nothing was dropped), and each kept address
+against the recount's (in full, shortened by the documented rule, or `(removed)`, not
+checked). A mismatch withholds the day; no address is written into a problem.
