@@ -215,8 +215,10 @@ OURS_WORDS = {"add": "added", "remove": "removed", "pause": "paused", "resume": 
 
 
 def _ours_changes(config: dict) -> list[dict]:
-    """ours_store's change log: time, action, label, ADDRESS, from. The
-    address (fourth field) is never read into a marker."""
+    """ours_store's change log: time, action, label, ADDRESS, from, by, and
+    an organisation's id for its own entries. The address (fourth field) is
+    never read into a marker. A line with an organisation shows on that
+    organisation's sites only (SKALD-92)."""
     raw = _setting(config, "ours", "change_log")
     if not raw:
         return []
@@ -225,10 +227,17 @@ def _ours_changes(config: dict) -> list[dict]:
     except OSError:
         return []
     out = []
+    mine = ...                     # the site's organisation, read once when a line needs it
     for line in lines:
         parts = line.split("\t")
         if len(parts) < 3:
             continue
+        if len(parts) > 6 and parts[6].strip():
+            if mine is ...:
+                from .ours_store import site_org
+                mine = site_org(config)
+            if mine != parts[6].strip():
+                continue
         try:
             when = _aware(datetime.fromisoformat(parts[0]))
         except ValueError:

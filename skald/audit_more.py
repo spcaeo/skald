@@ -59,7 +59,9 @@ RECOUNTS = {"funnels": "audit_funnels", "engagement": "audit_engagement",
             "direct_likely": "audit_direct_likely", "social_networks": "audit_social",
             "landings": "audit_landings", "ai_status": "audit_ai_status",
             "ai_reads": "audit_ai_reads", "agent_files": "audit_agent_files",
-            "visit_combos": "audit_visit_combos"}
+            "visit_combos": "audit_visit_combos",
+            # who asked for each missing address, kept with addresses (SKALD-93)
+            "nf_kept": "audit_nf_kept"}
 DAILY: dict[str, str] = {"conversions": "audit_conversions", "alerts": "audit_alerts",
                          "search": "audit_search", "retention": "audit_retention",
                          "ai_answers": "audit_ai_answers",

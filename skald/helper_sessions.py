@@ -87,12 +87,93 @@ def need(h, who: dict, install: bool) -> bool:
     return True
 
 
-def ours_listing(config, who: dict) -> list[dict]:
-    """The internal addresses this caller may see."""
+def ours_org(config, who: dict, live_dir=None) -> str | None:
+    """The organisation whose entries this caller changes (SKALD-92): the site's
+    organisation for its owner or admin who is not an install admin and sees
+    every site of it (an entry applies to all of them, so an admin limited to
+    some sites gets none); None for an install admin, a limited admin or anyone
+    else."""
+    if who.get("install_admin") or who.get("role") not in ("owner", "admin"):
+        return None
+    org = who.get("org") or {}
+    if org.get("id") is None or _limited(config, live_dir, org["id"], who.get("user_id")):
+        return None
+    return str(org["id"])
+
+
+def _limited(config, live_dir, org_id, user_id) -> bool:
+    """Whether the member is limited to some of the organisation's sites
+    (accounts/users.py site_access); True when it cannot be read."""
+    import sqlite3
+
+    from .accounts.users import site_access
+    from .settings_store import accounts_file
+    path = accounts_file(config) or (accounts_file(config, live_dir) if live_dir else None)
+    if path is None or user_id is None:
+        return True
+    try:
+        db = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+        try:
+            return site_access(db, org_id, user_id) is not None
+        finally:
+            db.close()
+    except sqlite3.Error:
+        return True
+
+
+LIMITED_WORDS = ("You see only some of this organisation's sites, so you cannot change its "
+                 "internal addresses: each one applies to all of them. An owner, or an admin "
+                 "who sees every site, can.")
+
+
+def ours_why(config, who: dict, live_dir=None) -> str | None:
+    """Why this caller may not change the internal addresses, in their own case
+    (audit, 8 Dec: a limited admin and a viewer were told "only an install
+    admin"); None when they may."""
+    if who.get("install_admin"):
+        return None
+    if who.get("role") not in ("owner", "admin"):
+        return "admins only"
+    if ours_org(config, who, live_dir) is not None:
+        return None
+    org = who.get("org") or {}
+    return LIMITED_WORDS if org.get("id") is not None else INSTALL_WORDS
+
+
+def ours_add_words(config, who: dict, live_dir=None) -> str:
+    """Where an address this caller adds will apply, for the add panel."""
+    from . import ours_store
+    org = ours_org(config, who, live_dir)
+    if org is None:
+        return "every site of the install"
+    name = ours_store.org_names(config, live_dir).get(org)
+    return f"every site of {name}" if name else "every site of this organisation"
+
+
+def ours_listing(config, who: dict, live_dir=None) -> list[dict]:
+    """The internal addresses this caller may see. Each says its scope
+    (`scope`: "install" or "org", `scope_words` for the page): an install
+    admin sees and changes all; an owner or admin of the site's organisation
+    sees and changes its own entries, and sees the install-wide ones added on
+    their sites, locked (SKALD-92)."""
     from . import ours_store
     if who["install_admin"]:
-        return ours_store.listing(config)
-    return ours_store.for_sites(config, who["admin_sites"])
+        rows = ours_store.listing(config)
+    else:
+        org = ours_org(config, who, live_dir)
+        rows = (ours_store.for_org(config, org, who["admin_sites"]) if org is not None
+                else [{**e, "editable": False, "pausable": False}      # read only
+                      for e in ours_store.for_sites(config, who["admin_sites"])])
+    names = ours_store.org_names(config, live_dir) if any(e.get("org") for e in rows) else {}
+    out = []
+    for e in rows:
+        if e.get("org"):
+            name = names.get(e["org"])
+            out.append({**e, "scope": "org", "scope_words":
+                        f"{name}'s sites" if name else "One organisation's sites"})
+        else:
+            out.append({**e, "scope": "install", "scope_words": "Every site of the install"})
+    return out
 
 
 # -------------------------------------------------------- the sites list

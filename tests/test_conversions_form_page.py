@@ -198,7 +198,7 @@ class Schema11(unittest.TestCase):
         db.close()
         db = store.connect(self.path)
         try:
-            self.assertEqual(store.schema_version(db), 11)
+            self.assertEqual(store.schema_version(db), store.SCHEMA_VERSION)   # 11 and later
             self.assertEqual([tuple(r) for r in db.execute(
                 "SELECT ip, posts, posts_from FROM visits")],
                 [("192.0.2.9", json.dumps([at("09:00:30")]), None)], "the old row stays, NULL")
@@ -216,16 +216,18 @@ class Schema11(unittest.TestCase):
         finally:
             old.close()
 
-    def test_an_older_skald_refuses_a_schema_11_file_plainly(self):
+    def test_an_older_skald_refuses_a_newer_file_plainly(self):
         store.connect(self.path).close()
-        with mock.patch.object(store, "SCHEMA_VERSION", 10):
-            with self.assertRaisesRegex(RuntimeError, "conversions file is schema 11, this code "
-                                        "understands 10; upgrade skald before reading"):
+        now = store.SCHEMA_VERSION            # 11 (#57), 12 (SKALD-93), ...
+        with mock.patch.object(store, "SCHEMA_VERSION", now - 1):
+            with self.assertRaisesRegex(RuntimeError, f"conversions file is schema {now}, this "
+                                        f"code understands {now - 1}; upgrade skald "
+                                        "before reading"):
                 store.connect(self.path)
         db = sqlite3.connect(self.path)
         try:
             self.assertEqual(db.execute("SELECT value FROM meta WHERE key = "
-                                        "'schema_version'").fetchone()[0], "11", "untouched")
+                                        "'schema_version'").fetchone()[0], str(now), "untouched")
         finally:
             db.close()
 

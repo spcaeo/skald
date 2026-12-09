@@ -34,6 +34,15 @@
                                        value (basic mode: same-origin); written
                                        to the audit log ("security addresses
                                        viewed", the period and the row count)
+    GET <page>/people/notfound?first=D&last=D[&path=P]
+                                       Site > Not found: who asked for the
+                                       period's missing addresses (one when
+                                       path is given; nf_kept.listing), admins
+                                       and owners only, with the session's CSRF
+                                       value (basic mode: same-origin); written
+                                       to the audit log ("not-found requests
+                                       viewed", the period and the row count,
+                                       never the path or an address)
     GET /traffic-api/v1/<site>/people?q=Q
                                        a person, for an API token with the
                                        read_private scope (tokens.PRIVATE)
@@ -50,7 +59,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 PAGE = r"^/traffic/(?P<site>[a-z0-9.-]+)/(?:(?P<view>[a-z0-9-]+)/)?"
-PEOPLE_PATH = re.compile(PAGE + r"people(?:/(?P<act>left-out|conversions|visitor|cohort|leads|security))?$")
+PEOPLE_PATH = re.compile(PAGE + r"people(?:/(?P<act>left-out|conversions|visitor|cohort|leads|security|notfound))?$")
 PRIVATE_ROLES = ("owner", "admin")
 KINDS = ("cancelled", "removed", "test")
 
@@ -110,6 +119,9 @@ def handle(h, config, live_dir, history_path=None, config_path=None, sessions_mo
                       h.who if sessions_mode else None, user)
     if act == "security":
         return _security(h, q, cfg, folder, site, private, config, live_dir,
+                         h.who if sessions_mode else None, user)
+    if act == "notfound":
+        return _notfound(h, q, cfg, folder, site, private, config, live_dir,
                          h.who if sessions_mode else None, user)
     if act == "cohort":
         return _cohort(h, q, cfg, folder, site, private, config, live_dir,
@@ -203,6 +215,34 @@ def _security(h, q: dict, cfg, folder, site: str, private: bool, config, live_di
     _audit(config, live_dir, site, who, user, "people.security",
            f"security addresses viewed {first.isoformat()}..{last.isoformat()} "
            f"rows={len(got['rows'])}")
+    return h._json(200, got)
+
+
+def _notfound(h, q: dict, cfg, folder, site: str, private: bool, config, live_dir, who,
+              user: str):
+    """people/notfound?first=&last=[&path=]: who asked for Site > Not found's addresses."""
+    from ..nf_kept import listing
+    from ..security_kept import span
+    from ..window import today, zone
+    if not private:
+        return h._json(403, {"ok": False, "error": "Only an admin or an owner sees who asked "
+                                                   "for a missing page: it shows addresses."})
+    if not _names_allowed(h, who):
+        return h._json(403, {"ok": False, "error": "The page is out of date. Reload it and "
+                                                   "try again."})
+    try:
+        first, last = span(str(q.get("first") or ""), str(q.get("last") or ""),
+                           today(zone(cfg)))
+    except ValueError as why:
+        return h._json(400, {"ok": False, "error": str(why)})
+    path = q.get("path")
+    if path is not None and (not path.startswith("/") or len(path) > 2000):
+        return h._json(400, {"ok": False, "error": "path is an address on the site, "
+                                                   "starting with /"})
+    got = listing(cfg, folder, site, first, last, path)
+    _audit(config, live_dir, site, who, user, "people.notfound",
+           f"not-found requests viewed {first.isoformat()}..{last.isoformat()} "
+           f"{'one address' if path is not None else 'every address'} rows={len(got['rows'])}")
     return h._json(200, got)
 
 

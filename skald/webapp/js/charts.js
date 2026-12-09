@@ -397,10 +397,11 @@ export function band(parts, total, play = true) {
 }
 
 /* items: [name, color, kind]; kind "line" draws that one item as a line, "mark" as a ◆
-   (an update or marker line), "hatch" as a not-known strip, "ghost" as a faint line. */
+   (an update or marker line), "hatch" as a not-known strip, "ghost" as a dashed line in its
+   colour (a compared period's line; grey when no colour is given). */
 export function legend(items, line = false) {
   return h("ul", { class: "legend" }, items.map(([name, color, kind]) =>
     h("li", null, kind === "mark" ? h("span", { class: "mk-sw", "aria-hidden": "true", style: color ? { color } : null }, "◆")
       : h("span", { class: `sw${line || kind === "ghost" || kind === "line" ? " line" : ""}${kind === "hatch" ? " hatch" : ""}${kind === "ghost" ? " ghost" : ""}`,
-        style: kind === "hatch" || kind === "ghost" ? null : { background: color } }), name)));
+        style: kind === "hatch" ? null : kind === "ghost" ? (color ? { borderTopColor: color } : null) : { background: color } }), name)));
 }

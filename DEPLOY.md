@@ -244,6 +244,11 @@ after a `.v7.bak` copy; history gains the day kind `security` (no table change).
 before the upgrade read "not recorded" in Security until `backfill` counts them again from
 the raw lines still on the server.
 
+Not found (SKALD-93): `conversions.sqlite` schema 12 adds `nf_rows` and `nf_days` (who
+asked for each missing address, written only while `privacy.keep_ips` keeps addresses), after
+a `.v11.bak` copy. Nothing in history changes. Days before the upgrade have counts only;
+the drawer says from which day it has rows.
+
 ### Deploying a new version
 
 An install made by install.sh from a published release upgrades with `skald upgrade`

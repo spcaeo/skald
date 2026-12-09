@@ -230,6 +230,7 @@ the People days or a plan's cap says. Each path below asks the keeper first:
 | Per-page and per-visit detail past `report.retention_days`, and the AI fetches past 180 days | `History.prune_extras` | kept |
 | Visits with addresses past `privacy.keep_days`; every visit when `keep_ips` turns off; the shortening when it turns `short` | `people/visits.prune` | kept, unchanged |
 | Security's scanner rows (the same three) | `security_kept.prune` | kept, unchanged |
+| Not found's "who asked" rows (the same three; SKALD-93) | `nf_kept.prune` | kept, unchanged |
 | Leads, removed rows and lead journeys past `conversions.retention_days`; journeys of an ID with no lead past `journeys.vid_days`; identities nothing points to; deliveries (90 days), replay hashes and payment links | `conversions/store.prune` | kept |
 | Recorded journeys (2.43) past `journeys.vid_days`; their addresses and emails past the People days | `recorded/store.prune` | kept, unchanged (docs/JOURNEYS.md) |
 | The hook spool's lines | `conversions/spool.prune` | kept (with every site kept, no file is opened) |
@@ -865,8 +866,34 @@ gives the same figures. **Edit** (label and/or address) ends the old entry now a
 one now; **Delete** marks the entry `removed_at` and keeps it in the file. Neither changes a
 day before it, on the main road or in the audit. Entries from config.yml always apply and
 cannot be paused, edited or deleted on the page. Who may do this: the same people who may add
-(an install admin with accounts; an admin with one shared login). `skald ours list` shows
-entries by label only, never the address.
+(below). `skald ours list` shows entries by label only, never the address.
+
+**Scope (SKALD-92, 2026-12-08).** An entry with no `org` applies to every site of the install.
+With accounts, only an install admin adds or changes one; with one shared login, an admin.
+An owner or admin of a site's organisation who is not an install admin adds entries carrying
+the organisation's id (`org`): they apply to that organisation's sites only, including sites
+added to it later, and never to another organisation's. That owner or admin pauses, edits and
+deletes only the organisation's own entries. They see install-wide entries added on their sites
+as locked rows, and config.yml lines not at all. The classifier
+(`ours_store.applying`), the "our own traffic" box (`config.ours_rules`), the audit's own road
+(`audit_visits.page_added`, which reads the site's organisation itself) and the chart markers
+(the change log's seventh field is the organisation) all apply the same rule. The site's
+organisation comes from accounts.sqlite, opened read-only. Without that file an `org` entry
+applies nowhere: its visits stay visitors and are never hidden by mistake. The limit (50) and
+the duplicate check count per scope. Two organisations may list the same address, and an
+organisation may list one that is also listed for every site (refusing would tell its admin the
+install-wide list holds it). An organisation's admin gets one answer for anything outside its
+own list ("that address is not in your organisation's list"), whether it is a config.yml line,
+an install-wide entry or nothing. An install admin's row sends its scope (`scope`: `install` or
+the organisation's id), so the same address in two scopes names one entry. Only owners and admins
+who see every site of the organisation get this. An admin limited to some sites (`members.sites`)
+sees the entries added on their sites, read-only, and changes nothing. The list's answer says why
+a caller may not change it (`no_change_why`): "admins only" for a viewer, the limited admin's own
+reason, or the install-admin sentence; a refused change answers 403 with the same words, and a
+locked row names its own scope. An organisation's rows in
+the file, deleted ones included, are capped at 500. A recount uses the site's organisation at the
+time of the recount: a site moved to another organisation recounts its past days without the old
+organisation's entries.
 
 ## The audit log
 

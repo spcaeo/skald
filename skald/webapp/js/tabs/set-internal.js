@@ -3,8 +3,11 @@
 // Always on for a config-file line). "Add an address" is the page's one button (edit=ip-add);
 // a row's Change opens its drawer (edit=ip-<code>: a code of the address, never the address)
 // with Pause or Resume, Edit and Delete. The figures (ours.js) wait behind a fold.
-// The helper behind <page>/ours checks who asks; with accounts only an install admin changes
-// the list (it applies to every site of the install), an organisation's admin reads it.
+// The helper behind <page>/ours checks who asks. With accounts (SKALD-92): an install admin
+// changes every entry and adds ones for every site of the install; an owner or admin of the
+// site's organisation adds and changes the organisation's own (they apply to its sites only)
+// and sees install-wide entries added on its sites, locked. `may_change` says which; each
+// row's `scope_words` says where it applies.
 
 import { h, long, toast } from "../ui.js";
 import { time as tzTime } from "../tz.js";
@@ -20,7 +23,14 @@ const API = { list: "ours", add: "ours/add", remove: "ours/remove", add_mine: "o
 const ABOUT = "Requests from these addresses count as our own traffic, not as visitors: the office, home connections and test machines. Changes apply from now on; days already counted are not recounted. Pause an address while you test the site as a visitor, and turn it back on when you are done. Lines from the config file always apply and cannot be paused here.";
 const VIEWER_WORDS = "The address list is for admins: it holds the addresses of the people who work on the site.";
 
-const st = { api: API, entries: [], limit: 0, can: true, loaded: false, redraw: () => {} };
+const st = { api: API, entries: [], limit: 0, can: true, may: null, why: "", scope: "", loaded: false, redraw: () => {} };
+/* Why a page-added row is locked, by its scope (audit, 8 Dec: an organisation's row read
+   "every site of the install" to an admin limited to some of its sites). */
+const lockedWords = (e) => (e.scope === "org"
+  ? `Applies to ${e.scope_words || "one organisation's sites"}: only an owner, or an admin who sees every one of them, can change it.`
+  : "Applies to every site of the install: only an install admin can change it.");
+// Why this caller may not change the list: the server's own words for their case, else the old rule's.
+const whyNot = () => st.why || INSTALL_ONLY;
 
 /* An address's code for the address bar: a hash, never the address itself. */
 export function ipCode(ip) {
@@ -28,15 +38,23 @@ export function ipCode(ip) {
   for (const c of String(ip)) { x ^= c.charCodeAt(0); x = Math.imul(x, 16777619) >>> 0; }
   return x.toString(36);
 }
-const fixedOf = (e) => e.editable === false || e.source === "config";
+const fixedOf = (e) => e.source === "config";
+/* A page-added entry this caller may not change (an install-wide one, for an organisation's admin). */
+const lockedOf = (e) => !fixedOf(e) && e.editable === false;
 export const pillOf = (e) => (fixedOf(e) ? ["info", "Always on"] : e.active !== false ? ["good", "Active"] : ["off", "Paused"]);
 const sinceOf = (e) => (e.added_at ? `added ${long(String(e.added_at).slice(0, 10))}` : fixedOf(e) ? "from the config file" : "");
 const mayRead = () => !(sessions() && isViewer());
-const mayChange = () => mayRead() && !installOnly() && st.can;
+// The server says whether this caller may change entries (may_change); an older server does not, so the old rule.
+const mayAdd = () => mayRead() && st.can && (st.may ?? !installOnly());
+const mayChange = (e) => mayAdd() && !fixedOf(e) && !lockedOf(e);
 
 async function load() {
   const r = await call(st.api.list);
-  if (r.ok) { st.entries = r.entries || []; st.limit = r.limit || 0; st.can = r.can_add !== false; st.loaded = true; }
+  if (r.ok) {
+    st.entries = r.entries || []; st.limit = r.limit || 0; st.can = r.can_add !== false;
+    st.may = typeof r.may_change === "boolean" ? r.may_change : null; st.why = r.no_change_why || "";
+    st.scope = r.add_scope || ""; st.loaded = true;
+  }
   return r;
 }
 const after = (r, words) => { if (!r.ok) return r.error || "Refused."; toast(words); st.redraw(); return ""; };
@@ -49,7 +67,8 @@ function row(e, m) {
   const since = sinceOf(e);
   return h("div", { class: "set-row" }, h("span", { class: "grow sr-t" }, h("b", null, copyIf("text", e.label || "", null, { label: "label", cls: "" })),
     h("small", null, copyIf("ip", e.ip || "", e.ip, { label: "address", cls: "" }), since ? ` · ${since}` : "",
-      e.active === false && e.paused_since ? ` · paused since ${tzTime(e.paused_since, { date: true })}` : "")), pill(kind, word), go);
+      e.active === false && e.paused_since ? ` · paused since ${tzTime(e.paused_since, { date: true })}` : "",
+      e.scope_words ? ` · for ${e.scope === "install" ? "every site of the install" : e.scope_words}` : "")), pill(kind, word), go);
 }
 
 export function internalTab(m, s, opts = {}) {
@@ -57,7 +76,7 @@ export function internalTab(m, s, opts = {}) {
   const figures = fold("Our own traffic, in figures", () => ours(m, s, opts), { cls: "set-figs" });
   if (!m.x?.ours?.api) return [quietLine("Internal addresses", "Managing internal addresses here is coming with the next data update. Until then they are set in the config file."), figures];
   if (!mayRead()) return [quietLine("Internal addresses", VIEWER_WORDS), figures];
-  const go = installOnly() ? null : primary("Add an address", () => openEdit("ip-add", m), { iconName: "plus" });
+  const go = h("span", { class: "set-go" });      // filled once the list says who may add
   const slot = h("div", null, h("p", { class: "empty" }, "Loading the address list..."));
   const draw = (r) => {
     if (!r.ok) {
@@ -66,11 +85,12 @@ export function internalTab(m, s, opts = {}) {
       return;
     }
     const q = help("Internal addresses", { text: ABOUT, guide: "internal-traffic" });
-    const notes = [installOnly() && st.entries.length ? h("p", { class: "note" }, INSTALL_ONLY) : null,
+    go.replaceChildren(...(mayAdd() ? [primary("Add an address", () => openEdit("ip-add", m), { iconName: "plus" })] : []));
+    const notes = [!mayAdd() && st.can && st.entries.length ? h("p", { class: "note" }, whyNot()) : null,
       st.can ? null : h("p", { class: "note" }, "Adding addresses here is not set up on this server: it has no folder to keep the list in. Until it does, they are set in the config file."),
       st.limit && st.entries.length ? h("p", { class: "set-foot muted" }, `${st.entries.length} of at most ${st.limit} entries.`) : null];
     slot.replaceChildren(st.entries.length ? rowsCard(`Internal addresses (${st.entries.length})`, st.entries.map((e) => row(e, m)), { help: q })
-      : quietLine("No internal addresses yet", installOnly() ? INSTALL_ONLY : "Add this computer's address, so your own visits are not counted as visitors."), ...notes.filter(Boolean));
+      : quietLine("No internal addresses yet", !mayAdd() && st.can ? whyNot() : "Add this computer's address, so your own visits are not counted as visitors."), ...notes.filter(Boolean));
   };
   st.redraw = () => load().then(draw);
   st.redraw();
@@ -103,12 +123,14 @@ function addBody(ctx) {
     const bad = after(r, `Added ${ip.value.trim()}.`);
     if (bad) msg.say(bad); else ctx.close();
   });
-  return [h("section", { class: "set-sec" }, h("h3", null, "This computer"), h("div", { class: "af-row" }, field("Label", mineLabel), mine)),
+  const where = st.scope ? h("p", { class: "note" }, `An address added here applies to ${st.scope}.`) : null;
+  return [where, h("section", { class: "set-sec" }, h("h3", null, "This computer"), h("div", { class: "af-row" }, field("Label", mineLabel), mine)),
     h("section", { class: "set-sec" }, h("h3", null, "Another address or range"), form), msg];
 }
-editPart("ip-add", { title: "Add an address", body: (m, s, ctx) => {
+editPart("ip-add", { title: "Add an address", body: async (m, s, ctx) => {
   if (!mayRead()) return "Not available to your role.";
-  if (installOnly()) return INSTALL_ONLY;
+  if (!st.loaded) { st.api = { ...API, ...(m.x?.ours?.api || {}) }; await load(); }
+  if (!mayAdd()) return whyNot();
   return addBody(ctx);
 } });
 
@@ -123,12 +145,15 @@ async function entryBody(m, ctx, id) {
   const head = h("div", { class: "set-row" }, h("span", { class: "grow sr-t" }, h("b", null, copyIf("text", e.label || "", null, { label: "label", cls: "" })),
     h("small", null, copyIf("ip", e.ip, e.ip, { label: "address", cls: "" }), sinceOf(e) ? ` · ${sinceOf(e)}` : "")), pill(kind, word));
   if (fixedOf(e)) return [head, h("p", { class: "note" }, "Set in the config file: it always applies and cannot be paused, edited or deleted here. Change it there.")];
-  if (!mayChange()) return [head, h("p", { class: "note" }, INSTALL_ONLY)];
+  if (lockedOf(e)) return [head, h("p", { class: "note" }, lockedWords(e))];
+  if (!mayChange(e)) return [head, h("p", { class: "note" }, whyNot())];
   const on = e.active !== false;
+  // The row's scope, so an address listed both for every site and by an organisation names one entry (SKALD-92).
+  const who = { ip: e.ip, ...(e.scope ? { scope: e.org || "install" } : {}) };
   const sw = h("button", { type: "button", class: "btn primary" }, on ? "Pause it" : "Count it again");
   sw.addEventListener("click", async () => {
     sw.disabled = true;
-    const r = await call(on ? st.api.pause : st.api.resume, { ip: e.ip });
+    const r = await call(on ? st.api.pause : st.api.resume, who);
     sw.disabled = false;
     const bad = after(r, on ? `Paused ${e.label}. From now on its visits count as visitors.` : `${e.label} is active again. From now on its visits count as our own traffic.`);
     if (bad) msg.say(bad); else ctx.close();
@@ -139,7 +164,7 @@ async function entryBody(m, ctx, id) {
   const form = h("form", { class: "af-col", novalidate: true }, field("Address or range", ipIn), field("Label", labelIn, "The change applies from now on. Days before keep the old label and address."), h("div", null, save));
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
-    const body = { ip: e.ip };
+    const body = { ...who };
     if (ipIn.value.trim() !== e.ip) body.new_ip = ipIn.value.trim();
     if (labelIn.value.trim() !== e.label) body.label = labelIn.value.trim();
     if (!body.new_ip && !body.label) { msg.say("Nothing changed."); return; }
@@ -159,7 +184,7 @@ async function entryBody(m, ctx, id) {
     no.addEventListener("click", () => confirm.replaceChildren());
     yes.addEventListener("click", async () => {
       yes.disabled = true;
-      const bad = after(await call(st.api.remove, { ip: e.ip }), `Deleted ${e.label}. From now on its visits count as visitors.`);
+      const bad = after(await call(st.api.remove, who), `Deleted ${e.label}. From now on its visits count as visitors.`);
       if (bad) msg.say(bad); else ctx.close();
     });
     no.focus();

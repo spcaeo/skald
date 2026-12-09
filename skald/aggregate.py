@@ -468,6 +468,7 @@ def summarise_views(
         t.extras.ai_status = None
         t.extras.agent_files = None
         t.extras.security = None
+        t.extras.nf_kept = None
     whole.extras.security.verifier = getattr(classifier, "verifier", None)
     verifier = whole.extras.security.verifier
     if verifier is not None and getattr(verifier, "cdn_known", lambda: None)():

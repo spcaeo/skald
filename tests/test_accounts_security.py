@@ -2,8 +2,9 @@
 
   1  the nginx check refuses addresses nginx would read differently, and the
      raw address and nginx's own path must name the same site
-  2  install-wide settings (bot policy, funnels, internal addresses) need an
-     install admin; the address list shows each admin only what is theirs
+  2  install-wide settings (bot policy, funnels, internal addresses for every
+     site) need an install admin; the address list shows each admin only what
+     is theirs (an organisation's own addresses: tests/test_ours_org.py)
   4  forty sign-ins at once after the limit get at most one real check;
      a busy password checker answers 503 with Retry-After
   5  the helper takes identity and role from the session cookie, never from
@@ -103,18 +104,22 @@ class InstallWideSettings(Server):
 
     def test_owner_who_is_not_install_admin_cannot_change_them(self):
         cookie, csrf = self.session()
-        for path, body in (("ours/add", {"ip": "203.0.113.5", "label": "x"}),
-                           ("ours/remove", {"ip": "192.0.2.50"}),
-                           ("ours/add-mine", {"label": "x"}),
-                           ("ours/pause", {"ip": "192.0.2.50"}),
-                           ("ours/resume", {"ip": "192.0.2.50"}),
-                           ("ours/edit", {"ip": "192.0.2.50", "label": "y"}),
-                           ("funnels/save", {"name": "f", "steps": "/a\n/b"}),
+        for path, body in (("funnels/save", {"name": "f", "steps": "/a\n/b"}),
                            ("funnels/delete", {"name": "f"}),
                            ("bot-policy", {"owners": {}, "crawlers": {}})):
             got = self.post(T + path, body, cookie, csrf)
             self.assertEqual(got.status, 403, path)
             self.assertIn("install admin", got.json["error"], path)
+        # SKALD-92: the owner adds the organisation's own internal addresses
+        # (tests/test_ours_org.py), but a config.yml line stays out of reach, and
+        # the answer does not say it is there.
+        for path, body in (("ours/remove", {"ip": "192.0.2.50"}),
+                           ("ours/pause", {"ip": "192.0.2.50"}),
+                           ("ours/resume", {"ip": "192.0.2.50"}),
+                           ("ours/edit", {"ip": "192.0.2.50", "label": "y"})):
+            got = self.post(T + path, body, cookie, csrf)
+            self.assertEqual(got.status, 400, path)
+            self.assertEqual(got.json["error"], ours_store.NOT_YOURS, path)
 
     def test_an_install_admin_can(self):
         install_admin(self, "owner@example.com")

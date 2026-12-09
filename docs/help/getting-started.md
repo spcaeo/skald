@@ -363,7 +363,7 @@ Compare is on by default: with 7, 30 or 90 days, Yesterday or a custom period, e
 - **Same period last year**: 52 weeks earlier, so the weekdays match.
 - **Custom period**: any whole days you pick, up to 12 months.
 
-Tables then show A (the period in the top bar), B (the one you chose) and the change. Charts show B as a dashed line. A tab that does not compare has no **Compare with…** button, and says so in one line only when a link asked for a compare. Previous period and last year compare only when both periods are whole and checked; a custom period counts whole days and names any it left out. **Turn compare off** in the same menu; it stays off as you move between tabs and periods (`cmp=off`).
+Tables then show A (the period in the top bar), B (the one you chose) and the change. Charts show B as a dashed line: on a chart of several lines, each line gets its own dashed line in the same colour, and the legend names each one (for example **Visitors, previous period**). A tab that does not compare has no **Compare with…** button, and says so in one line only when a link asked for a compare. Previous period and last year compare only when both periods are whole and checked; a custom period counts whole days and names any it left out. **Turn compare off** in the same menu; it stays off as you move between tabs and periods (`cmp=off`).
 
 These tabs compare: Overview > Summary, Traffic > Sources, Pages and Places & devices, Leads & sales > Summary, AI & bots > Assistants and Crawlers, and Site > Health. Leads, demos booked and every completed action are compared too, when every day of both periods has checked conversions.
 

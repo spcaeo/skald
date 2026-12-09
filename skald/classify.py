@@ -660,11 +660,12 @@ class Classifier:
         report.py's --days mode dropped ours.addresses, and counted the
         owner's own visits, including a citation click, as readers.
         """
-        from .ours_store import load, path_of
+        from .ours_store import applying
         from .bot_verify import from_config
         ours = (config or {}).get("ours") or {}
+        # SKALD-92: an organisation's entries only on its own sites.
         made = cls(ours.get("user_agents") or None, ours.get("referrers") or None,
-                   ours.get("addresses") or None, load(path_of(config)))
+                   ours.get("addresses") or None, applying(config))
         made.legacy = legacy_paths(config)
         made.verifier = from_config(config)
         return made

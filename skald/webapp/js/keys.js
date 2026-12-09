@@ -27,8 +27,11 @@ const keyOf = (tab) => Object.keys(GO).find((x) => GO[x] === tab);
 // What this release added, shown once in the rail until opened. Newest first;
 // a third value names the Help guide (docs/help) the line links to.
 const NEW = {
-  id: "2026-12-02-2.62.1",
+  id: "2026-12-09-2.63.0",
   items: [
+    ["Who asked for a missing address", "Site › Not found has a Who asked button on each address: every 404 with its time, browser or bot, the rule that counted it and where it came from.", "crawl-health"],
+    ["Your own internal addresses", "an organisation's owners and admins add, pause and delete internal addresses for their organisation's sites, without an install admin.", "internal-traffic"],
+    ["Each dashed line named", "with Compare on, Overview's day chart names each dashed line in its own colour: visitors and pages read for the compared period.", "getting-started"],
     ["Log posts keep coming in under load", "a burst of shipped log lines no longer fails with \"too many open files\" during the live count and the daily run.", "getting-started"],
     ["A drawer's figure equals its row", "a page, country, source or assistant opens on its figure, the same number as its row; with Traffic's filter on it counts only the matching visits, and a part that can't be split says so.", "getting-started"],
     ["Not counted yet is never 0", "Yesterday before its day is stored says so, in the drawer and on the filter's chips, instead of showing 0.", "getting-started"],

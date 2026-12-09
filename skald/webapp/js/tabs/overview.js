@@ -19,7 +19,7 @@ import { open as openDrill } from "../drill.js";
 import { head, nothing, fileName, compareFor } from "./common.js";
 import { others, top } from "./tiles.js";
 import { keyTiles } from "./ov-tiles.js";
-import { compareOf } from "../mode-compare.js";
+import { compareOf, spanWords } from "../mode-compare.js";
 import { serverLoad, LOAD_NAMES } from "./load.js";
 import { hourLabels, label as tzLabel } from "../tz.js";
 import { convFile, convDay, dayLeads } from "./leadfigs.js";
@@ -88,15 +88,18 @@ export default function overview(m, s) {
       { label: "Visitors by hour", unit: "visitors", every: 3, H: 180, onPick: (i) => openDrill("hour", HOURS[i]) }))));
   } else {
     const marks = leadMarks(m);
+    const series = [
+      { name: "Visitors", color: color("people"), get: (d) => d.readers ?? null, area: true },
+      { name: "Pages read", color: "var(--views)", get: (d) => d.views ?? null },
+    ];
+    // SKALD-91: one dashed entry per dashed line, in its colour, and the help names B's dates.
+    const was = cmp.prev ? ` Dashed lines are the same figures for the period compared (${spanWords(cmp.b)}), in the same colours, day by day: the first day over the first day. Point at a day to see both.` : "";
     out.push(h("section", { class: "s" }, h("h2", null, marks ? "Visitors, pages read and leads, by day" : "Visitors and pages read, by day", " ",
-        help("About this chart", { text: `A line breaks at a day that is not whole. Purple marks are releases and changes; select a day to narrow the period to it.${marks ? " Pink dots on the base line are the day's leads (forms sent and demos booked), on whole days with checked conversions only." : ""}` })),
+        help("About this chart", { text: `A line breaks at a day that is not whole. Purple marks are releases and changes; select a day to narrow the period to it.${marks ? " Pink dots on the base line are the day's leads (forms sent and demos booked), on whole days with checked conversions only." : ""}${was}` })),
       null,
       cmp.note,
-      h("div", { class: "sheet" }, legend([["Visitors", color("people")], ["Pages read", "var(--views)"], ...(marks ? [["Leads", "var(--leads)"]] : []), ...cmp.legend], true),
-        lines(chartDays(r), [
-          { name: "Visitors", color: color("people"), get: (d) => d.readers ?? null, area: true },
-          { name: "Pages read", color: "var(--views)", get: (d) => d.views ?? null },
-        ], { label: "Visitors and pages read per day", prev: cmp.prev, H: 220, marks }))));
+      h("div", { class: "sheet" }, legend([...series.map((x) => [x.name, x.color]), ...(marks ? [["Leads", "var(--leads)"]] : []), ...cmp.ghosts(series)], true),
+        lines(chartDays(r), series, { label: "Visitors and pages read per day", prev: cmp.prev, H: 220, marks }))));
   }
 
   out.push(others(t));

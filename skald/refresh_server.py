@@ -460,41 +460,63 @@ def make_handler(runner: Runner, allowed: set[str], config: dict | None = None,
                     if self.who["role"] not in ("owner", "admin"):
                         return self._json(403, {"ok": False, "error": "admins only",
                                                 "role": self.who["role"]})
-                    entries = helper_sessions.ours_listing(config, self.who)
+                    entries = helper_sessions.ours_listing(config, self.who, live_dir)
                 else:
                     entries = ours_store.listing(config)
+                why = helper_sessions.ours_why(config, self.who, live_dir) if sessions_mode else None
                 return self._json(200, {"ok": True, "limit": ours_store.LIMIT,
                                         "entries": entries,
-                                        "can_add": ours_store.path_of(config) is not None})
-            who = self._admin(install=True)        # the list applies to every site
+                                        "can_add": ours_store.path_of(config) is not None,
+                                        "may_change": why is None,
+                                        "no_change_why": why or "",
+                                        "add_scope": helper_sessions.ours_add_words(config, self.who, live_dir)
+                                        if sessions_mode else ""})
+            # SKALD-92: an install admin changes install-wide entries; an owner or
+            # admin of the site's organisation changes that organisation's own.
+            org = helper_sessions.ours_org(config, self.who, live_dir) \
+                if sessions_mode and self.who else None
+            if sessions_mode and self.who and org is None and not self.who["install_admin"]:
+                # Their own reason, not "only an install admin" (audit, 8 Dec).
+                return self._json(403, {"ok": False, "role": self.who["role"], "error":
+                                        helper_sessions.ours_why(config, self.who, live_dir)})
+            who = self._admin(install=org is None)
             if who is None:
                 return None
-            site = helper_sessions.site_of(self.path) or ""
-            listed = (lambda: helper_sessions.ours_listing(config, self.who)) if sessions_mode \
-                else (lambda: ours_store.listing(config))
             form = self._body()
             if form is None:
                 return None
             form = {k: str(v) for k, v in form.items()}
+            if org is not None:
+                scope = {"org": org}
+            else:
+                # An install admin's row says its scope, so an address listed both for
+                # every site and by an organisation names one entry (SKALD-92).
+                named = form.get("scope") or ""
+                scope = ({"org": ours_store.INSTALL} if named == "install" else
+                         {"org": named[:64]} if named else {})
+            site = helper_sessions.site_of(self.path) or ""
+            listed = (lambda: helper_sessions.ours_listing(config, self.who, live_dir)) if sessions_mode \
+                else (lambda: ours_store.listing(config))
+            made = {"org": org} if org is not None else {}    # an install admin adds for every site
             try:
                 if action == "add":
                     ours_store.add(config, form.get("ip"), form.get("label"), "page", by=who,
-                                   site=site)
+                                   site=site, **made)
                 elif action == "add-mine":
                     mine = caller_address(self.headers, self.client_address[0], config)
                     if mine is None:
                         raise ours_store.Invalid("your address is not known here")
                     ours_store.add(config, mine, form.get("label") or "My address",
-                                   "page (my address)", by=who, site=site)
+                                   "page (my address)", by=who, site=site, **made)
                 elif action == "pause":
-                    ours_store.pause(config, form.get("ip"), by=who)
+                    ours_store.pause(config, form.get("ip"), by=who, **scope)
                 elif action == "resume":
-                    ours_store.resume(config, form.get("ip"), by=who)
+                    ours_store.resume(config, form.get("ip"), by=who, **scope)
                 elif action == "edit":
                     ours_store.edit(config, form.get("ip"), label=form.get("label"),
-                                    ip=form.get("new_ip"), by=who)
+                                    ip=form.get("new_ip"), by=who, **scope)
                 else:
-                    ours_store.remove(config, form.get("ip"), by=who)
+                    ours_store.remove(config, form.get("ip"), by=who, **scope)
             except ours_store.Full as why:
                 return self._json(409, {"ok": False, "error": str(why), "entries": listed()})
             except (ours_store.Invalid, OSError) as why:

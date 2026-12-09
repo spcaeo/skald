@@ -51,6 +51,7 @@
 
 ## What's new
 
+- **2.63.0: Site › Not found shows who asked for each missing address (time, browser or bot, the rule that counted it, where from); organisation owners and admins add their own internal addresses; Overview's day chart names each dashed line** ([changelog](CHANGELOG.md#2630-2026-12-09)).
 - **2.62.1: shipped log lines no longer fail with "too many open files" during busy minutes** ([changelog](CHANGELOG.md#2621-2026-12-02)).
 - **2.62.0: a drawer's figure equals its row and follows Traffic's filter; not counted yet is never 0; a page's Google figures follow the period, with unknown days drawn honestly; searches written with operators marked likely automated; More countries is one searchable list; a faster live count; update marks are page updates, not sitemap re-dates** ([changelog](CHANGELOG.md#2620-2026-12-01)).
 - **2.61.0: Microsoft Clarity as an optional tool, with each page's Clarity days; Search drawers drill down from a page to its searches and back; Positions says whether the site is moving up; likely-automated searches marked, with a people-only CTR; index status fixed for section links** ([changelog](CHANGELOG.md#2610-2026-12-01)).

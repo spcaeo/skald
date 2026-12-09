@@ -51,7 +51,8 @@ from . import FINISHED, REFUNDED, STAGES
 from .money import REFUND_CURRENCY_NOTE, REFUND_OVER_NOTE
 # The tables and their upgrades (schema.py, split out in 2.32), re-exported.
 from .schema import (COLUMNS, CONVERSIONS, CONVERSIONS_V2, CONVERSIONS_V8,  # noqa: F401
-                     CONVERSIONS_V9, INDEXES, MONEY_INDEXES, MONEY_TABLES, PEOPLE_TABLES,
+                     CONVERSIONS_V9, INDEXES, MONEY_INDEXES, MONEY_TABLES, NF_TABLES,
+                     PEOPLE_TABLES,
                      RECEIVED_INDEX,
                      SCHEMA, SCHEMA_STAMP, SCHEMA_VERSION, SECURITY_TABLES, UPGRADES)
 

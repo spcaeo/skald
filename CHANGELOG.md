@@ -4,6 +4,71 @@ All notable changes to Skald. Dates are UTC. Versions follow [Semantic Versionin
 
 ## Unreleased
 
+## 2.63.0 (2026-12-09)
+
+Site › Not found shows who asked for each missing address; organisation owners and admins add
+their own internal addresses; Overview's day chart names each dashed line (SKALD-93, SKALD-92,
+SKALD-91).
+
+### Upgrade
+
+- **Back up first** (`docker exec skald skald backup`), and keep a copy off the server: this
+  release changes the schema.
+- **Schema:** `conversions.sqlite` schema 12 (two new tables for Not found, `nf_rows` and
+  `nf_days`; the upgrade copies the file aside as `.v11.bak` first). History does not change.
+- **No recount, no setting.** Days before the upgrade have Not found counts only; who asked is
+  kept from the upgrade on, and only while `privacy.keep_ips` keeps addresses.
+- **No nginx change:** `people/*` is already routed.
+
+### Changed
+
+- **Overview's day chart names each dashed line (SKALD-91).** With Compare on, Overview ›
+  Summary's chart "Visitors, pages read and leads, by day" draws two dashed lines, one blue
+  (visitors) and one green (pages read), but its legend had one grey "Previous period" entry,
+  so people could not tell which dashed line was which. The legend now has one dashed entry per
+  line in that line's colour, "Visitors, previous period" and "Pages read, previous period" (the
+  tooltip's words; "last year" or "B (dates)" for the other kinds), and the chart's "?" says the
+  dashed lines are the compared period's dates, day by day. A custom B now reads "B (…)", not
+  "b (…)", in the tooltip. Bar charts with one grey dashed total keep their single entry.
+  Affects everyone who compares; nothing to do. Checked by tests/js/compare-legend.mjs and in a
+  local container in Chrome.
+- **Organisation owners and admins add their own internal addresses (SKALD-92).** Settings ›
+  This site › Site › Internal traffic showed no **Add an address** to an organisation's owner or
+  admin. Only an install admin could add, because every entry applied to every site of the
+  install. An owner or admin of the organisation could not keep their own office out of their
+  visitor figures. Now they can add, pause, edit and delete addresses for their organisation.
+  Each such entry applies to that organisation's sites only, including sites added later, and
+  never to another organisation's. Install-wide entries and config.yml lines stay with install
+  admins, shown locked to others. An admin who sees only some of the organisation's sites gets
+  read-only rows, and answers never reveal hidden lines. A locked row and a refused change say
+  the caller's own reason: an organisation's row names its sites and who may change it, a
+  limited admin is told they see only some sites, a viewer that the list is for admins (the
+  local audit found "only an install admin" on all three). Each row says where it applies, and the limit of 50 counts
+  per organisation. The classifier, the "our own traffic" box, the audit's own road and the
+  chart markers all apply the same scope. As before, an entry applies from the moment it is
+  added, and stored days are not recounted. Affects installs with team accounts; nothing to
+  do. Checked by tests/test_ours_org.py (HTTP, counting, audit, markers, limits),
+  tests/js/set-parts.mjs and a local container.
+
+### Added
+
+- **Site > Not found: who asked for each missing address (SKALD-93).** Not found showed
+  only counts per address (People, Search engines, AI), so nobody could tell a real visitor
+  from a bot that looks like a browser, or from their own team testing. Each row of **Old
+  addresses still asked for** and **Each broken path** now has a **Who asked** button
+  (owners and admins). It opens every 404 and 410 answer for that address: the time, the
+  address and country, the browser or bot, what Skald counted it as and the rule that
+  decided it, where it came from, and the status, with a summary by who asked. Scanner
+  probes are never kept. The rows live in `conversions.sqlite` (schema 12: `nf_rows`,
+  `nf_days`), never in history, only while the site keeps visitors' addresses
+  (`privacy.keep_ips`), for `privacy.keep_days`, pruned and forgotten with the kept visits.
+  Read through the helper's `people/notfound`, each read written to the audit log. Second
+  count: `audit_nf_kept.py` recounts each whole day's 404s and 410s from the raw log, with
+  their addresses, against the kept rows. **What to do:** nothing; the conversions file is
+  upgraded by itself (a `.v11.bak` copy first). Days before the upgrade have counts only.
+  Checked by tests (capture, privacy modes, forget, prune, the day's cap, the route's
+  roles, the audit catching a swapped address and a lost row, the drawer).
+
 ## 2.62.1 (2026-12-02)
 
 Log posts no longer fail with "Too many open files" (SKALD-87).
