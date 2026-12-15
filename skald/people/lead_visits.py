@@ -26,9 +26,11 @@ callers who may see a person (admins and owners) get it, through `person`.
 visits are proven, by the same rule, to have sent a lead ("lead") or a step
 of someone who has paid ("customer": a paid row on the same reference), so
 the visit list and the visitor drawer show a small pill. Proven only: a likely link is never marked. Labels, never a
-figure: app.json's journeys carry them (`won`; no address, no reference, no
-name), put there by `mark_journeys` each run (dashboard_webapp.write). The
-second road is audit_lead_visits.marks_by_own_road.
+figure: no address, no reference, no name. Each run (dashboard_webapp.write) puts
+them on today's journeys in app.json (`won`, mark_journeys) and gives app.json the
+stored days' marks as a map (`won`, {"<day>.<seq>": mark}, won_map), which the page
+puts on the visits it loads from data/journeys/ (SKALD-99). The second road is
+audit_lead_visits.marks_by_own_road.
 """
 from __future__ import annotations
 
@@ -163,6 +165,39 @@ def visit_marks(db, site: str, lo: str, hi: str) -> dict[str, str]:
     return out
 
 
+def _marks(config: dict, folder, site: str, first: date, last: date) -> dict[str, str]:
+    """visit_marks for the visits of the local days [first, last]; {} when the site keeps
+    no visits or conversions, or the store cannot be read."""
+    if folder is None:
+        return {}
+    try:
+        path = store.path_for(config, Path(folder))
+        if path is None or not Path(path).is_file():
+            return {}
+        # A visit's day is local; the forms it sent are within a day of it in UTC.
+        lo = datetime.combine(first - timedelta(days=1), time(0), tzinfo=timezone.utc)
+        hi = datetime.combine(last + timedelta(days=2), time(0), tzinfo=timezone.utc)
+        db = sqlite3.connect(f"file:{Path(path).resolve()}?mode=ro", uri=True)
+        try:
+            have = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+            if not {"conversions", "visits"} <= have:
+                return {}
+            return visit_marks(db, site, store.stamp(lo), store.stamp(hi))
+        finally:
+            db.close()
+    except (OSError, ValueError, sqlite3.Error):
+        return {}
+
+
+def won_map(config: dict, folder, site: str, first: date, last: date) -> dict[str, str]:
+    """{"<day>.<seq>": "lead" or "customer"} for the visits of [first, last] proven to have
+    sent one (SKALD-99): app.json carries it for the stored days, whose visits are in files
+    of their own (journey_files.py) that a later lead must not have to rewrite."""
+    lo, hi = first.isoformat(), last.isoformat()
+    return {k: v for k, v in sorted(_marks(config, folder, site, first, last).items())
+            if lo <= k.split(".", 1)[0] <= hi}
+
+
 def mark_journeys(config: dict, folder, site: str, journeys: list[dict]) -> list[dict]:
     """The journeys with `won` ("lead" or "customer") on each visit proven to
     have sent one (visit_marks over the journeys' days). The journeys as they
@@ -173,23 +208,10 @@ def mark_journeys(config: dict, folder, site: str, journeys: list[dict]) -> list
     if not days or folder is None:
         return journeys
     try:
-        path = store.path_for(config, Path(folder))
-        if path is None or not Path(path).is_file():
-            return journeys
         first, last = date.fromisoformat(days[0]), date.fromisoformat(days[-1])
-        # A visit's day is local; the forms it sent are within a day of it in UTC.
-        lo = datetime.combine(first - timedelta(days=1), time(0), tzinfo=timezone.utc)
-        hi = datetime.combine(last + timedelta(days=2), time(0), tzinfo=timezone.utc)
-        db = sqlite3.connect(f"file:{Path(path).resolve()}?mode=ro", uri=True)
-        try:
-            have = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-            if not {"conversions", "visits"} <= have:
-                return journeys
-            marks = visit_marks(db, site, store.stamp(lo), store.stamp(hi))
-        finally:
-            db.close()
-    except (OSError, ValueError, sqlite3.Error):
+    except ValueError:
         return journeys
+    marks = _marks(config, folder, site, first, last)
     if not marks:
         return journeys
     return [{**j, "won": marks[k]} if (k := f"{j.get('day')}.{j.get('seq')}") in marks else j

@@ -216,6 +216,13 @@ def hook_states(site_config: dict, folder, site: str, db, now: datetime | None =
         when = ago(last["received_at"], now)
         if last["outcome"] in REFUSED:
             words = f"last delivery {when} was refused: {refused_words(last['outcome'], tool)}"
+            tried = never_kept(db, site, tool)
+            if tried:
+                # SKALD-105: nothing real was ever kept: say that first, not only the refusal.
+                words = ("no lead has ever arrived: " + (
+                    f"the only delivery so far ({when}) was refused: "
+                    f"{refused_words(last['outcome'], tool)}" if tried == 1 else
+                    f"all {tried} deliveries so far were refused; the {words}"))
             if waiting and last["outcome"] in KEY_REFUSALS:
                 words += (f"; {waiting} refused deliver{'y is' if waiting == 1 else 'ies are'} "
                           f"held for 24 h: save the right {key_word(tool)} and Skald takes "
@@ -229,6 +236,25 @@ def hook_states(site_config: dict, folder, site: str, db, now: datetime | None =
                          unplaced=unplaced(db, site, tool, site_config))
         out.append(entry)
     return out
+
+
+def never_kept(db, site: str, tool: str) -> int:
+    """SKALD-105: 0 when the hook ever brought something in, over all time, not
+    only the recent deliveries (50 refusals in a row must not hide hundreds of
+    leads): an accepted delivery (neither refused nor a test) or a kept row
+    that is not a test (deliveries are pruned; kept rows stay). Otherwise how
+    many real deliveries were refused."""
+    bad = (*REFUSED, *TESTS)
+    marks = ",".join("?" * len(bad))
+    kept = db.execute(
+        f"SELECT EXISTS (SELECT 1 FROM deliveries WHERE site = ? AND tool = ? AND outcome "
+        f"NOT IN ({marks})) OR EXISTS (SELECT 1 FROM conversions WHERE site = ? AND tool = ? "
+        "AND test = 0)", (site, tool, *bad, site, tool)).fetchone()[0]
+    if kept:
+        return 0
+    return db.execute(f"SELECT COUNT(*) FROM deliveries WHERE site = ? AND tool = ? AND "
+                      f"outcome NOT IN ({','.join('?' * len(TESTS))})",
+                      (site, tool, *TESTS)).fetchone()[0]
 
 
 KEPT_WORDS = {"recorded": "kept", "duplicate": "a repeat", "ignored": "not counted",

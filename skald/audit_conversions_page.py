@@ -110,7 +110,8 @@ def _from_trail(db, site: str, visit: tuple, post: int, start: int | None):
     return pages[-1], _path(pages)
 
 
-def recount(path: Path, site: str, tz, first: date, last: date) -> dict[str, Counter]:
+def recount(path: Path, site: str, tz, first: date, last: date,
+            marketing=()) -> dict[str, Counter]:
     """{day: Counter} keyed ("page", action, page), ("path", action, path)
     and ("link", action, road), for every finished row of [first, last], and
     ("form", action, "page_form") for each that took its form's own page."""
@@ -120,7 +121,7 @@ def recount(path: Path, site: str, tz, first: date, last: date) -> dict[str, Cou
                 f"CAST(strftime('%s', c.at) AS INTEGER) AS s, EXISTS (SELECT 1 FROM visit_days "
                 f"d WHERE d.site = c.site AND d.day = b.day) AS kept FROM conversions c JOIN b "
                 f"ON c.at >= b.lo AND c.at < b.hi WHERE c.site = ? AND c.test = 0 AND "
-                f"c.stage IN {_fin()} AND {once()})")
+                f"c.stage IN {_fin()} AND {once('c', marketing)})")
     out: dict[str, Counter] = {}
     db = _open(path)
     try:
@@ -182,13 +183,13 @@ def _flat(day: dict) -> Counter:
 
 
 def check(path: Path, site: str, tz, first: date, last: date,
-          days: list[dict]) -> dict[str, list[str]]:
+          days: list[dict], marketing=()) -> dict[str, list[str]]:
     """{day: problems} for every shown day whose page, path or link counts
     the SQL recount disagrees with."""
     shown = [d for d in days if d.get("state") == "ok"]
     if not shown:
         return {}
-    counted = recount(path, site, tz, first, last)
+    counted = recount(path, site, tz, first, last, marketing)
     out: dict[str, list[str]] = {}
     for d in shown:
         mine, theirs = _flat(d), +counted.get(d["day"], Counter())

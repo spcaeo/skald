@@ -19,15 +19,54 @@ file's: a projection, never a recount. Before a copy is written the audit
 not written, and the app reads the full file instead. The full files are not
 changed: the API, MCP and anyone reading data/<name>.json get all of it.
 DATA-CONTRACT.md, "The app's slim copies".
+
+Each copy starts with `"source"` (SKALD-100): the full file's content hash and this code's,
+so a redraw that keeps an unchanged full file (files.write_json) makes its copy again only
+when the copy is not of that file and that code (a round stopped between the two, a release
+that changes the projection or its audit).
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 from pathlib import Path
 
 from .files import packed, write_atomic
 
 FOLDER = "slim"
+SOURCE = re.compile(r'^\{"source":"([0-9a-f:]+)"')
+
+
+def _code() -> str:
+    """A hash of the projection's code and its audit's: a copy made by other code is made again."""
+    from . import audit_slim
+    text = Path(__file__).read_text(encoding="utf-8") + Path(audit_slim.__file__).read_text(encoding="utf-8")
+    return hashlib.sha1(text.encode("utf-8")).hexdigest()[:12]
+
+
+CODE = None
+
+
+def source_of(digest: str) -> str:
+    """What a copy of the full file with content hash `digest` is made from."""
+    global CODE
+    if CODE is None:
+        CODE = _code()
+    return f"{digest}:{CODE}"
+
+
+def current(folder: Path, name: str, source: str) -> bool:
+    """The copy beside `folder` is made from `source` (and has its gzip copy when it needs one)."""
+    path = path_of(folder, name)
+    try:
+        with open(path, "rb") as handle:
+            start = handle.read(80).decode("ascii", "replace")
+        size = path.stat().st_size
+    except OSError:
+        return False
+    found = SOURCE.match(start)
+    return bool(found and found.group(1) == source) and (size < 1024 or packed(path).exists())
 NAMES = ("not_found", "pages", "page_index")
 PAGE_PARTS = ("daily", "sources", "countries", "assistants")
 MILESTONES = ("googlebot", "human")
@@ -82,9 +121,10 @@ def remove(path: Path) -> None:
             pass
 
 
-def write(folder: Path, name: str, body: dict) -> Path | None:
+def write(folder: Path, name: str, body: dict, source: str | None = None) -> Path | None:
     """The slim copy of one data file, checked against it; None (and no copy
-    left behind) when the file failed or the copy does not match."""
+    left behind) when the file failed or the copy does not match. `source`
+    (source_of): written first in the copy, for current()."""
     from . import audit_slim
     path = path_of(folder, name)
     if name not in PROJECT or body.get("state") == "error":
@@ -95,6 +135,8 @@ def write(folder: Path, name: str, body: dict) -> Path | None:
     if audit_slim.problems(body, slim):
         remove(path)
         return None
+    if source:                       # after the audit: the full file has no such key
+        slim = {"source": source, **slim}
     write_atomic(path, json.dumps(slim, ensure_ascii=False, separators=(",", ":")) + "\n", pack=True)
     return path
 

@@ -55,7 +55,8 @@ display name, never an email) and saved_how ("made by Skald" | "pasted"), from
 the audit log, null when unknown; last_real {at, outcome, words}; since_saved
 {accepted, refused, unsigned}, null when saved_at is; held, refused deliveries
 waiting in the hold) and
-`duplicates`, the external refs that arrived from two tools. 2.43: `found`, what the
+`duplicates`, the external refs that arrived from two tools. SKALD-106: `leads`
+({first}: the site's first real lead's time, or null; null when not readable). 2.43: `found`, what the
 site check saw (FOUND_KEYS: the server, platform, framework, the tools named on the home
 page and its forms), or null when the site was never checked: Leads & tools and the "not
 connected yet" card say the recommended way from it (js/connect-plan.js).
@@ -269,6 +270,9 @@ def script(c: Ctx, site: str) -> dict:
                  "what": "take a ?skv= ID a link from your other domains brought, and take it "
                          "out of the address (without it: only from a data-link-domains "
                          "referrer)"},
+                {"attr": "data-clarity", "value": "true",
+                 "what": "give Microsoft Clarity, when it runs on the page, the visitor ID as "
+                         "its custom tag skald_vid (off unless set; SKALD-97)"},
                 {"attr": "data-endpoint", "value": "",
                  "what": "post somewhere else (default: /traffic-beacon beside the script's "
                          "own address, so this Skald for the tag above)"}]}
@@ -364,6 +368,7 @@ def overview(c: Ctx, form):
                     duplicates=duplicates(db, site),
                     yourtools=_yourtools(conf, c.folder, site),
                     found=found_of(c.db, site),
+                    leads=leads_of(db, site, _marketing(c.config, site, c.folder)),
                     locked=_locked(c, site))
     finally:
         if db is not None:
@@ -374,6 +379,27 @@ def overview(c: Ctx, form):
 # (js/connect-plan.js): never the addresses, redirects or errors of the check.
 FOUND_KEYS = ("server", "server_label", "platform", "platform_label", "framework",
               "framework_label", "hosted_builder", "tags", "forms", "checked_at")
+
+
+def leads_of(db, site: str, marketing=frozenset()) -> dict | None:
+    """SKALD-106: {"first": the site's first real lead's time, or None}; None when the
+    conversions file cannot be read (the set-up line then says "not checked").
+    `marketing`: the site's marketing labels, which never make a lead (SKALD-97)."""
+    if db is None:
+        return {"first": None}         # no conversions file: no lead ever stored
+    try:
+        return {"first": store.first_lead(db, site, marketing)}
+    except Exception:                  # noqa: BLE001 - a busy or older file: not known
+        return None
+
+
+def _marketing(config: dict, site: str, folder) -> frozenset:
+    """The site's marketing labels as the Leads figure reads them (people.leadlist)."""
+    try:
+        from .people.leadlist import _marketing as labels
+        return labels(config, site, folder)
+    except Exception:                  # noqa: BLE001 - none known: every finish counts
+        return frozenset()
 
 
 def found_of(db, site: str) -> dict | None:

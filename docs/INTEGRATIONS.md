@@ -94,6 +94,7 @@ server for `X-Forwarded-For`. Details: docs/BEACON.md, "Several sites".
 | `data-share-subdomains="true"` | off | keep the ID in a first-party cookie too, so `www.` and `app.` share it |
 | `data-link-domains` | - | comma list of other domains you own (`app.example.net, shop.example.org`): links to them get `?skv=<id>` when clicked, and an `skv` arriving from them is adopted (below) |
 | `data-accept-id="true"` | off | adopt a valid `?skv=<id>` whatever the referrer (below) |
+| `data-clarity="true"` | off | give Microsoft Clarity, when it runs on the page, the visitor ID as its custom tag `skald_vid` (SKALD-97) |
 
 ### What it does by itself
 
@@ -1009,7 +1010,7 @@ reads their tool, reference and stage from `conversions.sqlite` by its own SQL
 the lead recounts. run-daily compares the last 30 days
 (`conversions.audit_days`) with `conversions.sqlite`; a day that disagrees
 is withheld and run-daily ends "withheld". The beacon's counts of whole
-days are kept in the audit's own file (`conversions-audit.json` beside the
+days are kept in the audit's own file per site (`conversions-audit.<site>.json` beside the
 history) so each redraw reads only the newest spool files; `conversions
 forget` deletes it. Every figure of `conversions.json` is counted a second
 time by SQL (`audit_conversions_figures.py`); see DATA-CONTRACT.md.

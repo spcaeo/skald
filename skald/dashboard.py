@@ -28,7 +28,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from .classify import Group, ads_checks
-from .files import slug, write_atomic
+from .files import slug, write_atomic, write_changed
 from . import dashboard_breakdowns as bd
 from . import dashboard_visits as dv
 from . import countries, data_files
@@ -893,24 +893,30 @@ EXPORTS.update(dv.PERIOD_FILES)      # visit figures, paths, journeys
 
 def write_exports(directory: Path, history: History, key: str, anchor: date,
                   credit: tuple[str, str | None] | None,
-                  snap: dict | None = None) -> list[Path]:
+                  snap: dict | None = None, state: Path | None = None) -> list[Path]:
     """The CSV files a page links to, in <page>/exports/. Verified days only.
 
     today.csv exists only while there is a reconciled snapshot for today;
-    otherwise it is removed, so an old one is never served as today's.
+    otherwise it is removed, so an old one is never served as today's. With
+    `state` (the site's state folder), the others are made only when history
+    has changed since they were (export_kept.py, SKALD-103).
     """
-    from . import export
+    from . import export, export_kept
     credit_text = (credit[0] + (f" ({credit[1]})" if credit[1] else "")) if credit else None
-    written = []
     folder = Path(directory) / EXPORT_DIR
-    for name, (table_name, days, summed, filters) in EXPORTS.items():
+    written = [folder / name for name in EXPORTS]
+    kept_in = Path(state) / export_kept.NAME if state is not None else None
+    mark = export_kept.made(history, key, anchor, credit_text) if kept_in else None
+    todo = {} if export_kept.kept(kept_in, mark, written) else EXPORTS
+    for name, (table_name, days, summed, filters) in todo.items():
         rows, _ = export.rows_from_history(
             history, key, table_name, anchor - timedelta(days=days - 1), anchor,
             export.Filters(**filters), credit=credit_text)
         if summed:
             rows = export.total(rows, table_name)
-        write_atomic(folder / name, export.as_csv(rows))
-        written.append(folder / name)
+        write_changed(folder / name, export.as_csv(rows))   # unchanged: kept (SKALD-100)
+    if todo:
+        export_kept.save(kept_in, mark, written)
     current = bool(snap and snap.get("state") == "ok" and snap.get("day") == (
         anchor + timedelta(days=1)).isoformat())
     live_files = {"today.csv": ("daily", {})}
@@ -922,7 +928,7 @@ def write_exports(directory: Path, history: History, key: str, anchor: date,
         path = folder / name
         if current and name in live_files:
             table_name, filters = live_files[name]
-            write_atomic(path, export.as_csv(export.rows_from_live(
+            write_changed(path, export.as_csv(export.rows_from_live(
                 snap, table_name, export.Filters(**filters), credit=credit_text)))
             written.append(path)
         elif path.exists():
@@ -964,7 +970,7 @@ def write(out: Path, history: History, tz: ZoneInfo,
             write_atomic(page, render(history, site, tz, now, credit, snap,
                                       all_views=views, refresh=refresh))
             written.append(page)
-            written += write_exports(page.parent, history, site, anchor, credit, snap)
+            written += write_exports(page.parent, history, site, anchor, credit, snap, live_dir)
             # The data files (DATA-CONTRACT.md) beside the page: data_files.py.
             ai = live.load_ai(live.path_for(live_dir, site)) if live_dir is not None else None
             written += data_files.write(page.parent, data_files.Page(
@@ -976,8 +982,8 @@ def write(out: Path, history: History, tz: ZoneInfo,
                 write_atomic(page, render(history, site, tz, now, credit, part,
                                           view=view, all_views=views, refresh=refresh))
                 written.append(page)
-                written += write_exports(page.parent, history,
-                                         view_key(site, view.slug), anchor, credit, part)
+                written += write_exports(page.parent, history, view_key(site, view.slug),
+                                         anchor, credit, part, live_dir)
                 written += data_files.write(page.parent, data_files.Page(
                     history, view_key(site, view.slug), site, view, tz, now, part, config or {},
                     views, ai, refresh, credit, live_dir))

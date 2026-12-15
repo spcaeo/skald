@@ -223,44 +223,99 @@ def _when(raw) -> datetime | None:
 def _records(directory: Path, job: str) -> list[dict | None]:
     """The job's runs.json entry for the site, and for every other site of a
     multi-site install (sites/<name>/runs.json); None where there is none."""
-    dirs = [directory]
+    return [entry for _, entry in _named(directory, job)]
+
+
+def _named(directory: Path, job: str) -> list[tuple[str, dict | None]]:
+    """_records with each site's folder: "" for the install's own site (its
+    runs.json is beside the history), the folder's name for sites/<folder>."""
+    dirs = [("", directory)]
     others = directory / "sites"
     if others.is_dir():
-        dirs += sorted(d for d in others.iterdir() if (d / RUNS).is_file())
+        dirs += sorted((d.name, d) for d in others.iterdir() if (d / RUNS).is_file())
     out = []
-    for d in dirs:
+    for name, d in dirs:
         try:
             got = json.loads((d / RUNS).read_text())
         except (OSError, ValueError):
             got = {}
         entry = got.get(job) if isinstance(got, dict) else None
-        out.append(entry if isinstance(entry, dict) else None)
+        out.append((name, entry if isinstance(entry, dict) else None))
+    return out
+
+
+def _oldest(now: datetime, started: datetime | None) -> datetime:
+    """The oldest record that is still this run's (see verdict)."""
+    return (started - timedelta(minutes=START_SLACK_MINUTES) if started
+            else now - timedelta(minutes=FRESH_MINUTES))
+
+
+def site_names(config: dict, config_path: Path) -> dict[str, str] | None:
+    """{folder: site name} for the sites the install runs now: "" for its own
+    site, the sites/<folder> of each other one. None when the package cannot
+    say (it does not import, a site's file is missing)."""
+    try:
+        name, sites = _package("config").site_name, _package("multisite")
+        found = {"": name(config)}
+        for other in sites.site_configs(config, config_path):
+            found[sites.slug(name(other))] = name(other)
+        return found
+    except (Exception, SystemExit):     # noqa: BLE001 - the mail matters more
+        return None
+
+
+def failed_sites(directory: Path, job: str, now: datetime, started: datetime | None = None,
+                 names: dict[str, str] | None = None, own: str = "") -> list[str]:
+    """The sites this run failed on, each with the step its record names:
+    ["<site> (at audit)"], or "(no record of this run)" for a site that stopped
+    before its end. SKALD-94: the mail named the install's first site, which had
+    run fine, while two others had crashed. Only the sites in `names`
+    (site_names: those the install runs now), by their own name: a site held or
+    taken out keeps its old runs.json. A site that is waiting for its first log
+    lines, or withheld a day by design, did not fail. Without `names`, every
+    record, by folder (`own` for the install's own site)."""
+    oldest, out = _oldest(now, started), []
+    for folder, entry in _named(directory, job):
+        if names is not None and folder not in names:
+            continue
+        label = (names or {}).get(folder) or folder or own or "the install's own site"
+        at = entry and _when(entry.get("last_ok") if entry.get("last_exit") == 0
+                             else entry.get("last_fail"))
+        if not at or at < oldest:
+            out.append(f"{label} (no record of this run)")
+        elif entry.get("last_outcome") not in ("ok", "withheld", "waiting"):
+            step = entry.get("last_step")
+            out.append(label + (f" (at {step})" if step else ""))
     return out
 
 
 def verdict(directory: Path, job: str, code: int | None, now: datetime,
-            started: datetime | None = None) -> str | None:
+            started: datetime | None = None,
+            names: dict[str, str] | None = None) -> str | None:
     """None when this run stopped by design (a withheld day: no mail);
     otherwise what went wrong, in words, for the mail. `started` is when the run
     began: each site writes its record when it ends, and a run over every site of
     an install takes an hour, so the first site's record is that old (SKALD-46).
-    Without it, a record must be FRESH_MINUTES old at most (cron calls at once)."""
-    entries = _records(directory, job)
-    oldest = (started - timedelta(minutes=START_SLACK_MINUTES) if started
-              else now - timedelta(minutes=FRESH_MINUTES))
+    Without it, a record must be FRESH_MINUTES old at most (cron calls at once).
+    `names` (site_names): only the sites the install runs now, as failed_sites
+    reads them; a site held or taken out keeps an old runs.json that is not
+    this run's. A site waiting for its first log lines did not fail."""
+    oldest = _oldest(now, started)
     exits, withheld = [], False
-    for entry in entries:
+    for folder, entry in _named(directory, job):
+        if names is not None and folder not in names:
+            continue
         at = entry and _when(entry.get("last_ok") if entry.get("last_exit") == 0
                              else entry.get("last_fail"))
         if not at or at < oldest:
             return (f"{job} left no record of this run: it stopped before its end "
                     f"(a crash, or the code did not load)")
         outcome = entry.get("last_outcome")
-        if outcome not in ("ok", "withheld"):
+        if outcome not in ("ok", "withheld", "waiting"):
             return f"{job} ended with exit {entry.get('last_exit')}: a step failed"
         withheld = withheld or outcome == "withheld"
         exits.append(entry.get("last_exit"))
-    if code is not None and max(exits) != code:
+    if code is not None and exits and max(exits) != code:
         return f"{job} exited {code}, but its record says {max(exits)}"
     if withheld:
         return None
@@ -301,12 +356,17 @@ def tail(path: str | None, hidden: list[str], count: int = TAIL_LINES) -> list[s
 
 
 def build(cfg: dict, config: dict, job: str, code: int | None, why: str,
-          log: str | None, directory: Path, now: datetime) -> EmailMessage:
+          log: str | None, directory: Path, now: datetime,
+          started: datetime | None = None, names: dict[str, str] | None = None) -> EmailMessage:
     name = NAMES.get(job, f"Job {job}")
     site = (config.get("site") or {}).get("name") or ""
+    # The sites it failed on, from their own records; the install's own site
+    # only when nothing says which (SKALD-94).
+    sites = failed_sites(directory, job, now, started, names, site) or ([site] if site else [])
+    where = ", ".join(sites[:-1]) + " and " + sites[-1] if len(sites) > 1 else "".join(sites)
     hidden = [cfg["user"], cfg["password"]]
     text = "\n".join([
-        f"{name} failed: {job}" + (f" for {site}" if site else "")
+        f"{name} failed: {job}" + (f" for {where}" if where else "")
         + f", {now:%Y-%m-%d %H:%M} UTC" + (f", exit {code}" if code is not None else "") + ".",
         f"Why: {why}.",
         "Today's dashboard and mail may be missing or out of date.",
@@ -395,7 +455,8 @@ def notify(args, out=print) -> int:
     directory = state_dir(config, config_path)
     now = _now()
     began = getattr(args, "started", None)
-    why = verdict(directory, job, code, now, _when(began) if began else None)
+    names = site_names(config, config_path)
+    why = verdict(directory, job, code, now, _when(began) if began else None, names)
     if why is None:
         out(f"notify-failure: {job} stopped by design (a withheld day); no mail")
         return 0
@@ -408,7 +469,8 @@ def notify(args, out=print) -> int:
         return 0
     try:
         cfg = mail_settings(merged(config, config_path, out))
-        msg = build(cfg, config, job, code, why, args.log, directory, now)
+        msg = build(cfg, config, job, code, why, args.log, directory, now,
+                    _when(began) if began else None, names)
     except Refused as refused:
         out(f"notify-failure: NOT SENT: {refused}")
         return 1

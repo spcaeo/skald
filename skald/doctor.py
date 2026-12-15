@@ -522,12 +522,19 @@ def script_tag(config: dict, state: dict, live_dir, now: datetime, config_path=N
                     f"origins {shown}, but the helper does not serve /traffic-js/skald.js",
                     "Restart the beacon helper after setting beacon.origins.")
     spool = spool_dir(config, config_path, live_dir)
-    files = sorted(Path(spool).glob("*.jsonl")) if Path(spool).is_dir() else []
-    if not files:
+    # Day files and opens-<day> files alike: the newest by time, never the
+    # last by name ("opens-…" sorts after every "<day>.jsonl", SKALD-98).
+    stamps = []
+    for path in (Path(spool).glob("*.jsonl") if Path(spool).is_dir() else ()):
+        try:
+            stamps.append(path.stat().st_mtime)
+        except OSError:                 # pruned between the listing and the look
+            continue
+    if not stamps:
         return item("script", part, ATTENTION, f"origins {shown}; no event has arrived yet",
                     "Put the tag on every page, from one of these origins. nginx must send "
                     "/traffic-beacon and /traffic-js/ to the helper (docs/INTEGRATIONS.md).")
-    last = datetime.fromtimestamp(files[-1].stat().st_mtime, timezone.utc)
+    last = datetime.fromtimestamp(max(stamps), timezone.utc)
     when = _ago(last.isoformat(), now)
     if now - last > timedelta(hours=QUIET_HOURS):
         return item("script", part, ATTENTION, f"origins {shown}; the last event came {when}",

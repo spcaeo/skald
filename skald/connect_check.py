@@ -308,6 +308,16 @@ def search_words(part: dict, engine: str = "google") -> dict:
                     "Open Search Console & Bing in Settings › Leads & tools and connect it.")
     st, days = part.get("status") or {}, int((part.get("summary") or {}).get("days") or 0)
     b = st.get("backfill") or {}
+    # SKALD-104: a download whose process died (running, the site's sync not busy) or failed.
+    if b.get("state") == "failed" or (b.get("state") == "running" and part.get("busy") is False):
+        from .search.sync import RESUME_TRIES
+        asked = int(b.get("tries") or 0) >= RESUME_TRIES       # the sync no longer resumes it
+        says = " ".join(x for x in (f"The {days:,} days already here stay." if days else None,
+                                    None if asked else "The next sync resumes it.") if x)
+        return _out("wait", f"Connected. Getting the history stopped at {b.get('done') or 0:,} of "
+                            f"{b.get('of') or 0:,} weeks.", says or None,
+                    "Press Resume in Settings › Leads & tools › Search Console & Bing to try "
+                    "again." if asked else None, tech=b.get("error"))
     if b.get("state") in ("running", "queued"):
         got = f"{b.get('done') or 0:,} of {b['of']:,} weeks" if b.get("of") else "starting"
         return _out("ok", f"Connected. Getting the history: {got}.",
@@ -358,7 +368,8 @@ def search(c, site: str, press: bool = False) -> dict:
             except Exception:           # noqa: BLE001 - an older or busy file
                 summary = {}
         parts[engine] = {"connected": (found.get(key) or {}).get("value"),
-                         "status": saved.get(engine) or {}, "summary": summary}
+                         "status": saved.get(engine) or {}, "summary": summary,
+                         "busy": state.is_busy(_folder(c), site)}
     one = parts["google"] if parts["google"]["connected"] or not parts["bing"]["connected"] \
         else parts["bing"]
     got = search_words(one, "google" if one is parts["google"] else "bing")

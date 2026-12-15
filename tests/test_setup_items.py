@@ -50,7 +50,7 @@ def settings(to=(), daily=False, weekly=False, ips=None, ips_source="default", d
 PEOPLE = {"requests": 90, "hits": {"people": 12}, "readers": 9, "by": {"country": {"DE": 5}}}
 ALL_OK = [doc("logs", "OK", "read 2 minutes ago"), doc("assets", "OK", "seen"),
           doc("rsc", "OK", "fine"), doc("script", "OK", "the last event came 4 minutes ago")]
-FINISHED = {"app": app(PEOPLE), "status": ALL_OK,
+FINISHED = {"app": app(PEOPLE), "status": ALL_OK, "leads": {"first": "2026-10-20T11:59:53Z"},
             "tools": [hook("lead", "received", words="last received 1 hour ago (kept)")],
             "settings": settings(["owner@example.com"], daily=True, ips="short",
                                  ips_source="site", days=30, search="sc-domain:example.com")}
@@ -129,7 +129,28 @@ CASES = [
         ("c", "waiting", "Waiting for its first answer"), ("d", "failing", "Last try failed"),
         ("e", "stopped", "Stopped answering"), ("f", "withheld", "Withheld"))]},
     {"yourtools": []},
+    # SKALD-106: set-up is finished only once a lead arrived.
+    {**FINISHED, "leads": {"first": None}},
+    {**FINISHED, "leads": None},
+    # SKALD-105: the tool's own reason, with its fix, instead of "Check its key".
+    {"yourtools": [{"tool": "vercel", "name": "Vercel Web Analytics", "state": "stopped",
+                    "words": "Not answering", "error": "Web Analytics is off for this Vercel "
+                    "project. Turn it on in Vercel: open the project › Analytics › Enable."},
+                   {"tool": "ga4", "name": "Google Analytics", "state": "failing",
+                    "words": "Last try failed", "error": "Google Analytics refused."}]},
 ]
+
+
+class ToolReason(unittest.TestCase):
+    def test_a_stopped_tool_says_its_own_reason(self):
+        line = setup_items.tool_line(CASES[-1]["yourtools"][0])
+        self.assertEqual(line["says"], "Vercel Web Analytics stopped answering. Web Analytics is "
+                         "off for this Vercel project. Turn it on in Vercel: open the project › "
+                         "Analytics › Enable.")
+        self.assertNotIn("Check its key", line["says"])
+        line = setup_items.tool_line(CASES[-1]["yourtools"][1])
+        self.assertEqual(line["says"], "Google Analytics: the last try failed. Google Analytics "
+                         "refused. Its figures stay, with their age.")
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
@@ -147,7 +168,7 @@ class SameLinesAsThePage(unittest.TestCase):
             got = setup_items.items(case.get("app"), status=case.get("status"),
                                     tools=case.get("tools"), settings=case.get("settings"),
                                     waiting=case.get("waiting", []),
-                                    yourtools=case.get("yourtools"))
+                                    yourtools=case.get("yourtools"), leads=case.get("leads"))
             with self.subTest(case=n):
                 self.assertEqual([i["id"] for i in got], [i["id"] for i in page["items"]])
                 self.assertEqual([i["state"] for i in got], [i["state"] for i in page["items"]])
@@ -158,24 +179,41 @@ class SameLinesAsThePage(unittest.TestCase):
 class Lines(unittest.TestCase):
     def test_a_fresh_site(self):
         got = {i["id"]: i for i in setup_items.items(None, status=[], tools=[],
-                                                     settings=settings())}
-        self.assertEqual(list(got), ["logs", "assets", "countries", "script", "lead", "mail",
-                                     "privacy", "search"])
+                                                     settings=settings(), leads={"first": None})}
+        self.assertEqual(list(got), ["logs", "assets", "countries", "script", "lead", "leads",
+                                     "mail", "privacy", "search"])
         self.assertEqual(got["logs"]["state"], "todo")
         self.assertEqual({k: setup_items.job_of(v) for k, v in got.items()},
                          {"logs": "logs", "assets": None, "countries": None, "script": "script",
-                          "lead": "lead", "mail": None, "privacy": "privacy",
+                          "lead": "lead", "leads": "lead", "mail": None, "privacy": "privacy",
                           "search": "search"})
         self.assertFalse(setup_items.done(list(got.values())))
 
     def test_a_finished_site(self):
         got = setup_items.items(FINISHED["app"], status=FINISHED["status"],
-                                tools=FINISHED["tools"], settings=FINISHED["settings"])
+                                tools=FINISHED["tools"], settings=FINISHED["settings"],
+                                leads=FINISHED["leads"])
         self.assertTrue(all(i["state"] == "done" for i in got), got)
         self.assertTrue(setup_items.done(got))
         self.assertEqual([setup_items.job_of(i) for i in got], [None] * len(got))
         self.assertIn("kept shortened with each visit for 30 days",
                       next(i for i in got if i["id"] == "privacy")["says"])
+
+    def test_finished_only_once_a_lead_arrived(self):
+        """SKALD-106: "done" meant only that visits arrive. A site whose forms never sent a
+        lead (11 of 23 on production on 11 Dec) was "done" all the same."""
+        kw = {k: FINISHED[k] for k in ("status", "tools", "settings")}
+        line = lambda got: next(i for i in got if i["id"] == "leads")   # noqa: E731
+        got = setup_items.items(FINISHED["app"], **kw, leads=FINISHED["leads"])
+        self.assertEqual(line(got)["says"], "Leads are arriving: the first came on 2026-10-20.")
+        self.assertNotIn("optional", line(got))
+        got = setup_items.items(FINISHED["app"], **kw, leads={"first": None})
+        self.assertEqual((line(got)["state"], line(got)["act"]), ("todo", "lead"))
+        self.assertTrue(line(got)["says"].startswith("No lead has ever arrived."))
+        self.assertFalse(setup_items.done(got), "visits alone are not a finished set-up")
+        got = setup_items.items(FINISHED["app"], **kw, leads=None)
+        self.assertEqual(line(got)["state"], "unknown", "not answered: never done, never todo")
+        self.assertFalse(setup_items.done(got))
 
     def test_jobs_are_the_agent_jobs_and_never_countries_or_mail(self):
         self.assertEqual(setup_items.JOBS, ("logs", "script", "lead", "rsc", "assets", "privacy",

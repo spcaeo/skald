@@ -30,6 +30,12 @@ than days.BING_FINAL_DAYS are final.
 The first connection's history (3 or 16 months) is a backfill: the same
 fetch, chunk by chunk, with its progress in the state file
 (`--backfill-months`), started in the background by the connect wizard.
+SKALD-104: a history file another job is writing is waited for (BUSY_SECONDS)
+and a week whose write still finds it locked is tried again (LOCKED_TRIES,
+LOCKED_WAIT apart). A download that stops all the same is kept as "failed"
+with its reason; one left "running" by a process that died is taken as stopped.
+Either way the next sync resumes it, fetching only the weeks older than the
+oldest stored day (RESUME_TRIES times; `--resume`, the card's Resume, at any time).
 
 A failure is kept in the state file in plain words, with each try (`tries`) and the
 failed tries in a row (`fails`); a good sync clears it. Mail goes to the site's mail
@@ -40,6 +46,7 @@ at its first failure. A sync never touches the log's figures.
 """
 from __future__ import annotations
 
+import sqlite3
 import time
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
@@ -56,6 +63,10 @@ NEWEST_WINDOW = 10
 REFETCH_DAYS = 4
 FIRST_DAYS = 28
 CHUNK_DAYS = 7
+BUSY_SECONDS = 30                   # SKALD-104: wait this long for a busy history file
+LOCKED_TRIES = 3                    # a week's write tried this often while it stays locked
+LOCKED_WAIT = 20                    # seconds between those tries
+RESUME_TRIES = 3                    # a stopped history download resumed by this many syncs
 KEEP_DAYS = 486                         # Search Console keeps 16 months
 EVERY_HOURS = 6
 DIMENSIONS = {"query": "query", "page": "page", "country": "country", "device": "device",
@@ -82,7 +93,7 @@ class Job:
 
     def history(self):
         from ..store import History
-        return History(self.db_path)
+        return History(self.db_path, timeout=BUSY_SECONDS)
 
 
 def google_property(config: dict) -> str | None:
@@ -246,8 +257,39 @@ def plan_google(db, site: str, newest_day: date, today: date, backfill_days: int
     return max(first, oldest), newest_day
 
 
+def _locked(why: Exception) -> bool:
+    return isinstance(why, sqlite3.OperationalError) and "locked" in str(why).lower()
+
+
+def _store(job: Job, got, finals, prop) -> int:
+    """days.write under the history's lock; a week that finds the file locked is
+    tried again LOCKED_TRIES times, LOCKED_WAIT seconds apart (SKALD-104)."""
+    for n in range(1, LOCKED_TRIES + 1):
+        try:
+            with job.history() as history:
+                return days.write(history.db, job.site, "google", got, finals, prop, job.now)
+        except sqlite3.OperationalError as why:
+            if not _locked(why) or n == LOCKED_TRIES:
+                raise
+            job.err(f"search-console {job.site}: the history file is busy; trying again "
+                    f"in {LOCKED_WAIT} s ({n} of {LOCKED_TRIES})")
+            job.sleep(LOCKED_WAIT)
+    return 0
+
+
+def _weeks(first: date, last: date) -> list[tuple[date, date]]:
+    out, at = [], first
+    while at <= last:
+        out.append((at, min(last, at + timedelta(days=CHUNK_DAYS - 1))))
+        at += timedelta(days=CHUNK_DAYS)
+    return out
+
+
 def sync_google(job: Job, refetch: int = REFETCH_DAYS, backfill_months: int | None = None,
-                client=None) -> dict:
+                client=None, resume: dict | None = None) -> dict:
+    """`resume` (SKALD-104): the stopped download's backfill part. The recent days
+    are fetched as by any sync, then only the weeks before the oldest stored day;
+    its progress goes on from where it stopped."""
     prop = google_property(job.config)
     client = client or google_client(job)
     today = pacific_today(job.now)
@@ -260,32 +302,50 @@ def sync_google(job: Job, refetch: int = REFETCH_DAYS, backfill_months: int | No
     with job.history() as history:
         first, last = plan_google(history.db, job.site, newest_day, today, backfill_days, refetch)
         have = days.summary(history.db, job.site, "google")["first"]
+        if resume:
+            recent, _ = plan_google(history.db, job.site, newest_day, today, None, refetch)
     floor = earliest(client, prop, first, last)
     if have:
         floor = min(floor, date.fromisoformat(have)) if floor else date.fromisoformat(have)
     floor = floor or last + timedelta(days=1)
-    chunks = []
-    at = first
-    while at <= last:
-        chunks.append((at, min(last, at + timedelta(days=CHUNK_DAYS - 1))))
-        at += timedelta(days=CHUNK_DAYS)
-    began = state.now_text()
+    tries = int(resume.get("tries") or 0) if resume else 0     # raised by run()
+    before = 0
+    if resume and have:
+        # The weeks before the oldest stored day; the recent days as by any sync, first.
+        older = _weeks(first, date.fromisoformat(have) - timedelta(days=1))
+        lead = list(reversed(_weeks(recent, last)))
+        chunks = lead + list(reversed(older))
+        before = int(resume.get("done") or 0)
+        skip = len(lead)                  # not counted as history weeks
+        began = resume.get("started_at") or state.now_text()
+    else:
+        chunks = list(reversed(_weeks(first, last)))    # newest first: useful soonest
+        skip = 0
+        began = state.now_text()
+    weeks = len(chunks) - skip
     if backfill_months:
         state.update(job.folder, job.site, "google", backfill={
-            "state": "running", "months": backfill_months, "done": 0, "of": len(chunks),
-            "started_at": began, "finished_at": None, "error": None})
+            "state": "running", "months": backfill_months, "done": before,
+            "of": before + weeks, "started_at": began, "finished_at": None, "error": None,
+            **({"tries": tries} if resume else {})})
     stored = rows = 0
-    for n, (a, b) in enumerate(reversed(chunks), 1):    # newest first: useful soonest
+    for n, (a, b) in enumerate(chunks, 1):
         got, finals, read = fetch_google(client, prop, a, b, floor, today)
-        with job.history() as history:
-            stored += days.write(history.db, job.site, "google", got, finals, prop, job.now)
+        stored += _store(job, got, finals, prop)
         rows += read
         job.out(f"search-console {job.site} {a}..{b}: {read} rows")
-        if backfill_months:
+        if backfill_months and n > skip:
+            done = before + n - skip
+            last_one = n == len(chunks)
             state.update(job.folder, job.site, "google", backfill={
-                "state": "running" if n < len(chunks) else "done", "months": backfill_months,
-                "done": n, "of": len(chunks), "started_at": began, "error": None,
-                "finished_at": state.now_text() if n == len(chunks) else None})
+                "state": "done" if last_one else "running", "months": backfill_months,
+                "done": done, "of": before + weeks, "started_at": began, "error": None,
+                "finished_at": state.now_text() if last_one else None,
+                **({"tries": tries} if resume else {})})
+    if backfill_months and weeks == 0:
+        state.update(job.folder, job.site, "google", backfill={
+            "state": "done", "months": backfill_months, "done": before, "of": before,
+            "started_at": began, "error": None, "finished_at": state.now_text()})
     return {"days": (last - first).days + 1, "rows": rows, "first": first.isoformat(),
             "last": last.isoformat(), "calls": getattr(client, "calls", None)}
 
@@ -357,6 +417,7 @@ def run(job: Job, engine: str, **options) -> int:
     source = connected(job.config)[engine]
     if not source:
         return 0
+    forced = options.pop("resume", False)
     try:
         with state.lock(job.folder, job.site):
             started = state.now_text(job.now)
@@ -366,14 +427,27 @@ def run(job: Job, engine: str, **options) -> int:
                                f"names ({', '.join(map(str, hosts))}); connect a property "
                                "of this site in Settings > Leads & tools > Search Console & Bing.", started)
             client = None
+            if engine == "google" and not options.get("backfill_months"):
+                if (state.load(job.folder, job.site).get("google") or {}).get("resume_asked"):
+                    # A Resume that found another sync running: kept for this one.
+                    forced = True
+                    state.update(job.folder, job.site, "google", resume_asked=None)
+                stopped = _stopped(job, forced)
+                if stopped:
+                    # Counted now, before the key, newest() or the plan can fail or end
+                    # early: every resume counts toward RESUME_TRIES (PR #149 review).
+                    stopped = {**stopped, "tries": int(stopped.get("tries") or 0) + 1}
+                    state.update(job.folder, job.site, "google", backfill=stopped)
+                    options = {**options, "backfill_months": stopped["months"],
+                               "resume": stopped}
             try:
                 if engine == "google":
                     client = options.pop("client", None) or google_client(job)
                     got = sync_google(job, client=client, **options)
                 else:
                     got = sync_bing(job, **options)
-            except (http.Failed, ValueError, OSError) as why:
-                return _failed(job, engine, source, str(why), started,
+            except (http.Failed, ValueError, OSError, sqlite3.Error) as why:
+                return _failed(job, engine, source, _why(why), started,
                                backfill="backfill_months" in options
                                and options["backfill_months"])
             _ok(job, engine, source, got, started)
@@ -382,7 +456,30 @@ def run(job: Job, engine: str, **options) -> int:
             return 0
     except state.Busy as why:
         job.err(f"{engine} {job.site}: {why}")
+        if forced and engine == "google":
+            # Resume pressed while another sync ran: not lost, the next sync resumes it.
+            state.update(job.folder, job.site, "google", resume_asked=state.now_text())
+            job.err(f"{engine} {job.site}: Resume kept; the next sync resumes the history")
         return 3
+
+
+def _why(why: Exception) -> str:
+    if _locked(why):
+        return ("the history file stayed busy (another job was writing it); "
+                f"{why}. The next sync resumes where it stopped.")
+    return str(why)
+
+
+def _stopped(job: Job, forced: bool = False) -> dict | None:
+    """The history download to resume, or None (SKALD-104). Under the site's
+    lock, a "running" download is one whose process died; a "failed" one is
+    resumed RESUME_TRIES times by the sync, and at any time when `forced`."""
+    b = (state.load(job.folder, job.site).get("google") or {}).get("backfill") or {}
+    if b.get("state") not in ("running", "failed") or not b.get("months"):
+        return None
+    if not forced and int(b.get("tries") or 0) >= RESUME_TRIES:
+        return None
+    return b
 
 
 def _inspect(job: Job, client, prop: str) -> None:
@@ -535,6 +632,8 @@ def cmd(ctx, engines) -> int:
             options["refetch"] = max(1, a.days or REFETCH_DAYS)
             if getattr(a, "backfill_months", None):
                 options = {"backfill_months": a.backfill_months}
+            if getattr(a, "resume", False):
+                options["resume"] = True
         elif a.days:
             options["keep_days"] = a.days
         codes.append(run(job, engine, **options))
@@ -556,4 +655,6 @@ def add_command(sub) -> None:
         if "google" in engines:
             p.add_argument("--backfill-months", type=int, choices=(3, 16),
                            help="fetch this much history first (Search Console keeps 16 months)")
+            p.add_argument("--resume", action="store_true",
+                           help="resume a stopped history download now, whatever its tries")
         p.set_defaults(run=lambda ctx, e=engines: cmd(ctx, e))

@@ -791,7 +791,7 @@ def cmd_run_daily(ctx: Context) -> int:
     ctx.recounts = None                 # (code, why) from audit_more's steps
     stopped: list[str] = []
     try:
-        code = run_steps(daily_steps(ctx), ctx.err, stopped)
+        code = run_steps(daily_steps(ctx), ctx.err, stopped, ctx.db_path)
         if code == 0 and ctx.recounts:  # a recount disagreed (1) or broke (2)
             code, ctx.by_design = ctx.recounts
             stopped.append("recounts")

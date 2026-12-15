@@ -554,20 +554,28 @@ def daily(ctx, day: date) -> int:
     if not enabled(ctx.config):
         return 0
     spool = beacon.spool_dir(ctx.config, ctx.config_path, ctx.live_dir)
+    from . import db_wait
     from .keep_everything import of
     spare = of(ctx)
-    try:
+    done: dict = {}
+
+    def store() -> int:
         with ctx.history() as history:
-            got = collect(history, ctx.config, ctx.site, spool, day, spare=spare)
-            checked = audit(history, ctx.config, ctx.site, spool, day, ctx.tz,
-                            first=_first(ctx))
+            done["got"] = collect(history, ctx.config, ctx.site, spool, day, spare=spare)
+            done["checked"] = audit(history, ctx.config, ctx.site, spool, day, ctx.tz,
+                                    first=_first(ctx))
+        return 0
+    try:
+        # A file another process holds: the same again after a pause (SKALD-94: on
+        # 8 Dec 2026 one site's morning events gave up after the 30 s wait).
+        db_wait.again(store, "events", ctx.err, getattr(ctx, "db_path", None))
         # The spool holds every site's lines: kept whole while any site keeps everything.
         if not spare.any((ctx.site,)):
             beacon.prune(spool, ctx.now.date(), keep_days(ctx.config))
     except Exception as why:            # noqa: BLE001 - never fails the day
         ctx.err(f"events {day}: {type(why).__name__}: {why}")
         return 0
-    _say(ctx, got, checked)
+    _say(ctx, done["got"], done["checked"])
     return 0
 
 

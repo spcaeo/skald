@@ -193,7 +193,7 @@ moves the counted figures of past days at the next build. The second count follo
 SQL: `audit_conversions.test_keys` reads `(tool, ref, stage)` of every row with `test <> 0`
 and leaves exactly those out of the spool recount (per stage since 2.19, since a body's
 `test` marks one stage only), and the call drops the audit's cached beacon days
-(`conversions-audit.json`) as the CLI does. The two roads agree after a mark and after an
+(every site's `conversions-audit.<site>.json`) as the CLI does. The two roads agree after a mark and after an
 unmark: tested in `tests/test_lead_test_marks.py`.
 
 ## One visitor ID across subdomains, without a tag change (2.27)

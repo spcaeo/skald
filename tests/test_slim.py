@@ -192,8 +192,10 @@ class RealRun(unittest.TestCase):
                         copy = json.loads(copy_path.read_text())
                         self.assertEqual(audit_slim.problems(full, copy), [])
                         self.assertEqual(copy["slim"]["of"], f"{name}.json")
-                        # Never bigger than the file, but for its own note.
-                        note = len(json.dumps({"slim": copy["slim"]}, ensure_ascii=False, separators=(",", ":")))
+                        # Never bigger than the file, but for its own note and what it was made
+                        # from (SKALD-100: `source`).
+                        note = len(json.dumps({"slim": copy["slim"], "source": copy.get("source")},
+                                              ensure_ascii=False, separators=(",", ":")))
                         self.assertLessEqual(copy_path.stat().st_size, (data / f"{name}.json").stat().st_size + note)
                         if packed(copy_path).exists():
                             self.assertEqual(gzip.decompress(packed(copy_path).read_bytes()),

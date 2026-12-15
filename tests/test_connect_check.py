@@ -49,6 +49,22 @@ class Words(unittest.TestCase):
         self.assertNotIn("403", got["head"], "the code is behind Details")
         self.assertEqual(got["tech"], "HTTP 403: denied")
 
+    def test_search_words_say_a_stopped_history(self):
+        """SKALD-104: a download whose process died, or that failed, is not "Getting" for ever."""
+        died = {"connected": "sc-domain:example.com", "busy": False,
+                "status": {"backfill": {"state": "running", "done": 9, "of": 70}},
+                "summary": {"days": 84}}
+        got = connect_check.search_words(died)
+        self.assertEqual(got["verdict"], "wait")
+        self.assertEqual(got["head"], "Connected. Getting the history stopped at 9 of 70 weeks.")
+        self.assertEqual(got["says"], "The 84 days already here stay. The next sync resumes it.")
+        self.assertEqual(connect_check.search_words({**died, "busy": True})["verdict"], "ok")
+        failed = {**died, "status": {"backfill": {"state": "failed", "done": 9, "of": 70,
+                                                  "tries": 3, "error": "database is locked"}}}
+        got = connect_check.search_words(failed)
+        self.assertEqual(got["tech"], "database is locked")
+        self.assertIn("Press Resume", got["fix"])
+
     def test_every_kind_is_named(self):
         self.assertEqual(set(connect_check.KINDS), {"logs", "tag", "search", "journeys", "agent",
                                                     "hook", "tool", "share", "token"})

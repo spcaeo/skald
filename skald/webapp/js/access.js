@@ -18,14 +18,17 @@ export const VIEWER = "Only an admin can change this. You are signed in as a vie
 export const isViewer = () => ME.role === "viewer";
 export const sessions = () => ME.mode === "sessions";
 
-export async function loadMe(model) {
+// "Who am I", asked before the figures are in (SKALD-101: beside app.json, not after it).
+export const askMe = () => call("me");
+
+export async function loadMe(model, asked = null) {
   // The demo has no helper to ask: every settings page is in the menu, each saying it needs one.
   if (DEMO.on) {
     HIDDEN.clear();
     HIDDEN.add("settings/org/billing");
     return ME;
   }
-  const r = await call("me");
+  const r = await (asked || call("me"));
   if (r.ok && r.role) {
     ME.user = r.user || null; ME.role = r.role;
     ME.name = r.name || null; ME.org = r.org || null;

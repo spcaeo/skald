@@ -159,6 +159,11 @@ class Node(unittest.TestCase):
         lists (#33: Calendar bookings is Leads with What: Demos)."""
         self.assertIn("leadref: all passed", self.run_js("leadref.mjs"))
 
+    def test_a_tag_made_lead_says_why_it_has_no_name(self):
+        """SKALD-108 (js/tabs/lead-noname.js): the drawer of a lead the script tag counted
+        says the tag never reads what people type, and links to the way to send names."""
+        self.assertIn("lead-noname: all passed", self.run_js("lead-noname.mjs"))
+
     def test_revenue_per_currency_withheld_days_address_and_drawer(self):
         """2.32.0 (js/tabs/sa-revenue.js, revfigs.js): money per currency in minor units by the
         file's decimals, never converted or added across; withheld days said in the

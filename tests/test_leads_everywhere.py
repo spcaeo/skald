@@ -62,8 +62,10 @@ class Today(base.Data):
                          [("demo", "completed"), ("contact", "completed")], "newest first")
         self.assertTrue(all(r["at"].startswith(TODAY.isoformat()) for r in block["rows"]))
         self.assertNotIn(VID2, str(block), "anonymous")
-        self.assertEqual(self.day(got, TODAY)["stages"],
-                         {"contact": {"completed": 1}, "demo": {"completed": 1}})
+        # SKALD-97: the third browser's booking only the page saw, while the site's lead
+        # database reported a demo two days before: listed, not confirmed, never counted.
+        self.assertEqual([r["not_lead"] for r in block["rows"]], ["tag_only", None])
+        self.assertEqual(self.day(got, TODAY)["stages"], {"contact": {"completed": 1}})
 
     def test_test_rows_are_listed_and_never_counted(self):
         self.mark_demo_test()

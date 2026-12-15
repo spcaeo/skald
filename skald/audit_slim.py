@@ -26,7 +26,8 @@ def _walk(full, part, where: str, out: list[str]) -> None:
             out.append(f"{where}: an object where the file has {type(full).__name__}")
             return
         for k, v in part.items():
-            if where == "" and k == NOTE:
+            # The copy's own note, and what it was made from (slim.source_of, SKALD-100): not figures.
+            if where == "" and k in (NOTE, "source"):
                 continue
             if k not in full:
                 out.append(f"{where}.{k}: not in the file")

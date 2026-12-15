@@ -18,7 +18,7 @@
 import { time as tzTime, label as tzLabel } from "./tz.js";
 import { h, n, short, duration, clock, reduced } from "./ui.js";
 import { pagesWords } from "./visitpages.js";
-import { rangeOf, chartDays, ranked, base, getJSON, color, GROUPS, total, latestFirst } from "./data.js";
+import { rangeOf, chartDays, ranked, base, getJSON, color, GROUPS, total, latestFirst, hasVisits, needVisits } from "./data.js";
 import { lines, band } from "./charts.js";
 import * as S from "./state.js";
 import { DIMS, chainOf, encode, label, link, said, titled, drillRow, close as closeDrill } from "./drill.js";
@@ -325,6 +325,15 @@ export function drillView(m, s) {
   // bar's period: a crawler opened from there is shown over that window, today said apart.
   const own = s.tab === "ai/crawl";
   const r = own ? rangeOf(m, { ...s, range: s.cw === "7" ? "7d" : "30d" }) : rangeOf(m, s);
+  // The period's stored days' visits (SKALD-99): fetched now when the page does not have
+  // them and this drawer lists visits (not a bot, a status or an address: they carry none),
+  // and the drawer drawn again once they are here (the same drill-down still open).
+  const applies = chain.map(([d, v]) => visitHas({}, d, v) !== undefined).every(Boolean);
+  const visitsHere = !applies || hasVisits(m, r);
+  if (!visitsHere) {
+    const dd = s.dd;
+    needVisits(m, r).then(() => { if (wasOpen && S.read().dd === dd) drillView(m, S.read()); }).catch(() => null);
+  }
   const body = document.createDocumentFragment();
   // The filter holds only on the four tabs that share it (not a page's story, not Crawl health).
   const picks = own ? [] : picksHere(s);
@@ -390,11 +399,11 @@ export function drillView(m, s) {
   if (cubePart(m, s, chain, r, cube, picks, head?.figure)) body.append(cubeSec);
   else if (chain.length > 1) body.append(h("p", { class: "note" }, "History keeps most breakdowns on their own, so this trail is shown from the recent visits below."));
 
-  // ---- visits (anonymous journeys), which can be crossed
-  const applies = chain.map(([d, v]) => visitHas({}, d, v) !== undefined).every(Boolean);
+  // ---- visits (anonymous journeys), which can be crossed (`applies`: above)
   const vs = h("section", { class: "s", id: "dd-visits" }, h("h3", null, "The visits behind it"));
   const has = {};
   if (!applies) vs.append(h("p", { class: "empty" }, "Visits are anonymous: they carry no address, status or bot name. The requests below show those."));
+  else if (!visitsHere) vs.append(h("p", { class: "muted", role: "status", "aria-busy": "true" }, "Loading the visits of this period…"));
   else {
     // The period's visits only (2.13): Today is today's; a longer period reaches back as far
     // as visits are kept, and says so when the period is longer than that.

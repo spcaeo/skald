@@ -162,7 +162,9 @@ export async function makeReport(m, s, tabs, loadView, { then = "print", keepFil
   if (!want.length) return false;
   // A report is drawn once: every big file its sections and their panels stand on, first (data.js LAZY).
   const { tabFiles } = await import("./sections.js");
-  await need(model, want.flatMap((t) => tabFiles(t, next, { panels: true }))).catch(() => null);
+  await need(model, want.flatMap((t) => tabFiles(t, next, { panels: true })), next).catch(() => null);
+  // And every file the page start asked for (SKALD-101: a report opened right after the page).
+  await Promise.all([...(model.lazy?.wait?.values() || [])]).catch(() => null);
   // At once: the preview takes the focus, and a closing drawer would still hold the page inert.
   if (close) close();
   if (then === "zip") { const { files, el } = build(model, next, want); el.replaceChildren(); download(`${slug(model.site)}-report-${stamp()}.zip`, zip(files)); return true; }

@@ -115,7 +115,7 @@ class OneLeadOnce(Rows):
 
     def test_a_main_road_counting_the_repeat_is_caught(self):
         real = store.repeat_finishes
-        store.repeat_finishes = lambda db, site: set()
+        store.repeat_finishes = lambda db, site, **kw: set()
         try:
             got = self.blob()
         finally:

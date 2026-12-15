@@ -91,13 +91,21 @@ def _search_console(conn, site: str, first: date, last: date, sc) -> list[str]:
 
 LEAD_ACTIONS = ("contact", "signup", "waitlist", "trial", "demo")   # conversions.LEAD_ACTIONS
 FINISHED = ("completed", "paid")                                     # conversions.FINISHED
+BEACON = "beacon"                                                    # conversions.BEACON_TOOL
+PAIR = 120                                                           # conversions.PAIR_SECONDS
+TAG_DAYS = 7                                                         # conversions.TAG_ONLY_DAYS
 
 
-def recount_leads(conv_path, site: str, tz, first: date, last: date) -> dict[str, int] | None:
+def recount_leads(conv_path, site: str, tz, first: date, last: date,
+                  marketing=()) -> dict[str, int] | None:
     """The leads of first..last by action, counted again from the conversions
     file opened read-only by one SQL GROUP BY (none of conversions_data or
-    store.py): finished rows of the lead actions, test rows left out, from the
-    first local midnight to the one after `last`. None when there is no file."""
+    store.py): finished rows of the lead actions, test rows, a lead's repeat finish
+    and a script-tag finish another tool sent too left out, from the
+    first local midnight to the one after `last`. None when there is no file.
+    SKALD-97: also a row whose label is one of `marketing` (the site's marketing
+    forms), and a script-tag finish when another tool sent a finish of the same
+    action in the TAG_DAYS before it."""
     from datetime import datetime, time, timezone
     if conv_path is None or not Path(conv_path).is_file():
         return None
@@ -105,6 +113,7 @@ def recount_leads(conv_path, site: str, tz, first: date, last: date) -> dict[str
                       .strftime("%Y-%m-%dT%H:%M:%SZ"))
     conn = sqlite3.connect(f"file:{Path(conv_path).resolve()}?mode=ro", uri=True)
     acts, fin = ",".join("?" * len(LEAD_ACTIONS)), ",".join("?" * len(FINISHED))
+    sold = sorted({str(m) for m in marketing or ()})
     try:
         # One lead counts once (2.26): a finished row with an earlier finished, unmarked
         # row of the same tool, ref and action (a paid after its completed) is no lead.
@@ -114,19 +123,37 @@ def recount_leads(conv_path, site: str, tz, first: date, last: date) -> dict[str
             f"AND NOT EXISTS (SELECT 1 FROM conversions e WHERE e.site = c.site AND "
             f"e.tool = c.tool AND e.external_ref = c.external_ref AND e.action = c.action AND "
             f"e.test = 0 AND e.stage IN ({fin}) AND (e.at < c.at OR (e.at = c.at AND "
-            f"e.stage < c.stage))) GROUP BY c.action",
+            f"e.stage < c.stage))) "
+            # One form sent, seen by the page's script tag and by another tool (SKALD-95):
+            # the tag's finished row with the other's of the same visitor ID and action
+            # within PAIR seconds (that row marked test or not) is no lead.
+            f"AND NOT (c.tool = ? AND c.vid IS NOT NULL AND EXISTS (SELECT 1 FROM "
+            f"conversions o WHERE o.site = c.site AND o.tool <> ? AND o.vid = c.vid AND "
+            f"o.action = c.action AND o.stage IN ({fin}) AND "
+            f"ABS(CAST(strftime('%s', o.at) AS INTEGER) - CAST(strftime('%s', c.at) AS "
+            f"INTEGER)) <= ?)) "
+            + (f"AND NOT (c.label IS NOT NULL AND c.label IN ({','.join('?' * len(sold))})) "
+               if sold else "") +
+            f"AND NOT (c.tool = ? AND EXISTS (SELECT 1 FROM conversions w WHERE w.site = c.site "
+            f"AND w.tool <> ? AND w.action = c.action AND w.test = 0 AND w.stage IN ({fin}) AND "
+            f"CAST(strftime('%s', w.at) AS INTEGER) BETWEEN CAST(strftime('%s', c.at) AS "
+            f"INTEGER) - ? AND CAST(strftime('%s', c.at) AS INTEGER))) GROUP BY c.action",
             (site, *LEAD_ACTIONS, *FINISHED, edge(first), edge(last + timedelta(days=1)),
-             *FINISHED)).fetchall()
+             *FINISHED, BEACON, BEACON, *FINISHED, PAIR, *sold, BEACON, BEACON, *FINISHED,
+             TAG_DAYS * 86400)).fetchall()
     finally:
         conn.close()
     return {a: int(n) for a, n in rows if n}
 
 
-def check_leads(conv_path, site: str, tz, first: date, last: date, leads: dict | None) -> list[str]:
-    """conversions_leads.period_leads' answer against recount_leads, in words."""
+def check_leads(conv_path, site: str, tz, first: date, last: date, leads: dict | None,
+                config: dict | None = None) -> list[str]:
+    """conversions_leads.period_leads' answer against recount_leads, in words. The
+    marketing labels (SKALD-97) are read from `config` by the audit's own reading."""
     if not leads or leads.get("state") != "ok":
         return []
-    theirs = recount_leads(conv_path, site, tz, first, last)
+    from .audit_conversions_figures import marketing_of
+    theirs = recount_leads(conv_path, site, tz, first, last, marketing_of(config))
     if theirs is None:
         return ["leads given with no conversions file to count them from"]
     found = []

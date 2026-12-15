@@ -15,6 +15,17 @@ The honesty rules are the dashboard's own, carried in the data:
   * today comes from the live snapshot, marked live, never as a day
   * aggregates and labels only: no address and no user agent, for anyone;
     journeys are the anonymous ones visits.py writes
+
+Each stored day's journeys are a file of their own beside it, data/journeys/<day>.json,
+which the page fetches for the period a tab shows (journey_files.py, SKALD-99); app.json
+names them (`visitDays`), the values the Filters list offers (`visitValues`) and the lead
+marks (`won`).
+
+Today's part, the live count (`live`) and today's journeys, is data/app_today.json
+(SKALD-100), so app.json changes only when the history, the lead marks or the day do;
+both are written only when their content changed (files.write_json), so a browser asking
+again every two minutes gets a 304 for app.json and downloads only the small file.
+read_app() gives the two back as one, for the readers on the server.
 """
 from __future__ import annotations
 
@@ -22,17 +33,21 @@ import json
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from . import live
+from . import journey_files, live
 from .classify import AI_ASKED, Group
-from .files import slug, write_atomic
+from .files import slug, write_json
 from .firsttouch import for_app
+from .journey_files import lean
 from .kpi import KPIS
 from .store import History, view_key
 from . import slim, webapp
 
 DATA = "data/app.json"
+TODAY = "app_today.json"          # beside it: today's live part (SKALD-100)
 DAYS = 180          # 90 days shown, and the 90 before them for comparisons
-VERSION = 1
+# app.json's own version: 2 since SKALD-100 moved `live` and today's `journeys` to app_today.json
+# (DATA-CONTRACT.md: a field is never removed without a version change).
+VERSION = 2
 
 # kpi.KPIS keys, as the app names them
 KPI_NAMES = {"people_readers": "readers", "people_visits": "visits", "people_views": "views",
@@ -192,12 +207,18 @@ def _partial(entry: dict) -> str:
     return ", ".join(bits)
 
 
-def build(history: History, key: str, site: str, tz, now: datetime, snap: dict | None,
-          views=(), refresh: bool = False, credit=None) -> dict:
-    """Everything one page's app reads, JSON-ready."""
+def window(history: History, key: str, now: datetime) -> tuple[date | None, date, date]:
+    """(history's first day, the window's first day, its last: yesterday)."""
     anchor = now.date() - timedelta(days=1)
     start = history.first_day(key)
-    first = max(anchor - timedelta(days=DAYS - 1), start) if start else anchor
+    return start, (max(anchor - timedelta(days=DAYS - 1), start) if start else anchor), anchor
+
+
+def build(history: History, key: str, site: str, tz, now: datetime, snap: dict | None,
+          views=(), refresh: bool = False, credit=None) -> dict:
+    """Everything one page's app reads, JSON-ready. The stored days' journeys are not
+    in it: write() puts each day's in its own file (journey_files.sync)."""
+    start, first, anchor = window(history, key, now)
     days = []
     # Each day's figures, as history.period(key, d, d, include_partial=True)
     # makes them, read for all the days at once (store.History.periods).
@@ -245,7 +266,8 @@ def build(history: History, key: str, site: str, tz, now: datetime, snap: dict |
         "canRefresh": bool(refresh), "refreshUrl": "refresh",
         "credit": {"text": credit[0], "url": credit[1]} if credit else None,
         "days": days, "live": None,
-        "journeys": [journey(j, j.get("day")) for j in history.journeys(key, first, anchor)],
+        # Today's only (the live count's, below): a stored day's are data/journeys/<day>.json.
+        "journeys": [],
     }
     if snap:
         state = snap.get("state")
@@ -259,7 +281,7 @@ def build(history: History, key: str, site: str, tz, now: datetime, snap: dict |
             # Yesterday at this hour (by_now.py): the site's page only.
             if snap.get("by_now") is not None:
                 out["live"]["by_now"] = snap["by_now"]
-            out["journeys"] = [journey(j) for j in snap.get("journeys") or []] + out["journeys"]
+            out["journeys"] = [lean(journey(j)) for j in snap.get("journeys") or []]
     return out
 
 
@@ -269,6 +291,17 @@ def release_zones(config: dict | None, tz) -> list[str]:
     raw = ((config or {}).get("dashboard") or {}).get("release_zones")
     zones = [str(z) for z in raw] if isinstance(raw, list) else []
     return zones or [str(tz)]
+
+
+def won_map(history: History, site: str, config: dict | None, first: date, last: date) -> dict:
+    """{"<day>.<seq>": "lead" or "customer"} for the stored days' visits in [first, last]
+    proven to have sent a lead (people/lead_visits.won_map): app.json carries it, the page
+    puts it on the visits it loads from data/journeys/. Empty for a history in memory."""
+    from .people.lead_visits import won_map as marks
+    path = str(getattr(history, "path", "") or "")
+    if not path or path == ":memory:":
+        return {}
+    return marks(config or {}, Path(path).parent, site, first, last)
 
 
 def won_marks(history: History, site: str, config: dict | None, journeys: list) -> list:
@@ -292,21 +325,70 @@ def write(out: Path, history: History, site: str, tz, now: datetime, snap: dict 
         key = view_key(site, view.slug) if view else site
         part = live.view_snapshot(snap, view.slug) if view else snap
         data = build(history, key, site, tz, now, part, views, refresh, credit)
+        path = (folder / view.slug if view else folder) / DATA
+        # Each stored day's journeys in their own file (SKALD-99): app.json names them.
+        start, first, anchor = window(history, key, now)
+        got = journey_files.sync(path.parent, history, key, first, anchor) if start else {"days": {}, "values": {}}
+        data["visitDays"], data["visitValues"] = got["days"], got["values"]
         data["releaseZones"] = release_zones(config, tz)
         # The site's own hosts (SKALD-70): a table search reads https://<host>/path as the path.
         from .sitemap import hosts_of
         data["hosts"] = hosts_of(config or {})
         if view is None:
             data["journeys"] = won_marks(history, site, config, data["journeys"])
+            # Only the marks of a day whose visits are in a file (a lead may name a day not stored
+            # yet), read over those days only (7 on a site that prunes, not the window's 180).
+            days = sorted(data["visitDays"])
+            data["won"] = ({k: v for k, v in won_map(history, site, config, date.fromisoformat(days[0]),
+                                                      date.fromisoformat(days[-1])).items()
+                            if k.split(".", 1)[0] in data["visitDays"]} if days else {})
         # A city file is set (logs.city_db): the app says "not recorded"
         # for a visit without a city, and how to set one when it is not.
         from .conversions.geo import city_database
         data["cities"] = bool(city_database(config or {}))
-        path = (folder / view.slug if view else folder) / DATA
+        # Today's part in a file of its own (SKALD-100), written first: app.json lists it.
+        part_today = {"version": VERSION, "generated_at": data["generated_at"], "today": data["today"],
+                      "live": data.pop("live"), "journeys": data.pop("journeys")}
+        write_json(path.parent / TODAY, part_today, pack=True, ascii=True, default=str)
+        written.append(path.parent / TODAY)
         # The data layer's own files beside this one, so the app asks only for those that exist.
-        data["files"] = sorted(p.stem for p in path.parent.glob("*.json") if p.name != path.name)
+        # Not sites.json: the site list writes it after this file, and the app always asks
+        # for it (data.js `listed`), so listing it would change app.json once more (SKALD-100).
+        data["files"] = sorted(p.stem for p in path.parent.glob("*.json")
+                               if p.name != path.name and p.stem != "sites")
         # The slim copies the app reads in place of the full files (slim.py), when written.
         data["slim"] = slim.listed(path.parent)
-        write_atomic(path, json.dumps(data, separators=(",", ":"), default=str) + "\n", pack=True)
+        write_json(path, data, pack=True, ascii=True, default=str)
         written.append(path)
     return written + webapp.install(out, [site])
+
+
+def read_app(path) -> dict | None:
+    """A page's app.json with its today's part (app_today.json, SKALD-100) put back in:
+    `live` and today's `journeys`, as app.json held them before. None when app.json
+    cannot be read; an app.json without the file beside it is returned as it is."""
+    path = Path(path)
+    try:
+        app = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(app, dict):
+        return None
+    try:
+        part = json.loads((path.parent / TODAY).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        part = None
+    if today_matches(app, part):
+        app["live"], app["journeys"] = part.get("live"), part.get("journeys") or []
+    return app
+
+
+def today_matches(app: dict, part) -> bool:
+    """app_today.json belongs with this app.json: written for the same day, and (an app.json
+    of an older run that holds its own live count) not older than it. A pair caught between
+    the two writes, or a file left from before a rollback, is not put together (adapt.js the same)."""
+    if not isinstance(part, dict) or "live" not in part or part.get("today") != app.get("today"):
+        return False
+    own = (app.get("live") or {}).get("generated_at")
+    new = (part.get("live") or {}).get("generated_at")
+    return not own or (bool(new) and str(new) >= str(own))

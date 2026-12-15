@@ -288,7 +288,7 @@ def build(config: dict, history, site: str, spec: dict, first: date, last: date,
     from .conversions_leads import store_of
     found = audit_client_reports.recount(history.path, site, first, last, data)
     found += audit_client_reports.check_leads(store_of(config, history), site, first=first,
-                                              last=last, tz=tz, leads=leads)
+                                              last=last, tz=tz, leads=leads, config=config)
     if found:
         raise Refused("the report's figures do not match their second count: "
                       + "; ".join(found))

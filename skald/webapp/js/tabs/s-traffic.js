@@ -31,7 +31,8 @@ const SHARED = { group: GROUP, shared: (s) => !story(s), chips: (s) => (story(s)
 export default [
   // rules: the advanced filters apply here, to each visit (js/rules.js); elsewhere the banner says they do not.
   // rulesScope: what on the tab the filters narrow, said under the bar while some are on.
-  ["visitors", "Visitors", visitors, { ...SHARED, filters: ALL, rules: "visit",
+  // needs "visits": the period's stored days' visits, fetched before it is drawn (data.js, SKALD-99).
+  ["visitors", "Visitors", visitors, { ...SHARED, filters: ALL, rules: "visit", needs: ["visits"],
     rulesScope: "The filters narrow the visitor flow and the visit list, and, within the days visits are kept, the new and returning and engagement cards and where visits ended; a table they do not narrow says so." }],
   // Each list narrows by its own filter; the landing pages (path) moved to Pages. The bar's
   // filters narrow every list that can be split by them (narrow.js); the rest say they are not.

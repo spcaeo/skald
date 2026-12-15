@@ -76,6 +76,7 @@ function scriptBox(r) {
   const consent = h("input", { type: "checkbox" });
   const share = h("input", { type: "checkbox" });
   const accept = h("input", { type: "checkbox" });
+  const clarity = h("input", { type: "checkbox" });
   const links = input({ placeholder: "app.example.net, shop.example.org", maxlength: "300", autocomplete: "off" });
   const out = h("div");
   const draw = () => {
@@ -83,12 +84,13 @@ function scriptBox(r) {
     if (consent.checked) extra.push('data-consent="required"');
     if (share.checked) extra.push('data-share-subdomains="true"');
     if (accept.checked) extra.push('data-accept-id="true"');
+    if (clarity.checked) extra.push('data-clarity="true"');
     const domains = links.value.split(/[\s,]+/).filter((d) => /^[a-z0-9.-]+$/i.test(d));
     if (domains.length) extra.push(`data-link-domains="${domains.join(",")}"`);
     const tag = `<script src="${sc.src || "/traffic-js/skald.js"}" data-site="${r.site}"${extra.length ? ` ${extra.join(" ")}` : ""} defer></script>`;
     out.replaceChildren(copyable(tag, "the script tag"));
   };
-  [consent, share, accept].forEach((c) => c.addEventListener("change", draw));
+  [consent, share, accept, clarity].forEach((c) => c.addEventListener("change", draw));
   links.addEventListener("input", draw);
   draw();
   return h("section", { class: "s" }, h("h2", null, "The script tag"),
@@ -98,7 +100,8 @@ function scriptBox(r) {
       h("label", { class: "chk" }, consent, h("span", null, h("b", null, "Wait for consent"), h("small", null, "send nothing and keep no ID until the page calls skald('consent', true)"))),
       h("label", { class: "chk" }, share, h("span", null, h("b", null, "Share across subdomains"), h("small", null, "www. and app. see the same anonymous ID (a first-party cookie)"))),
       field("Other domains you own", links, "Links to them carry the anonymous ID (?skv=), so a visit there joins the journey."),
-      h("label", { class: "chk" }, accept, h("span", null, h("b", null, "Accept the ID from your other domains"), h("small", null, "on this site, take a ?skv= ID a link brought, keep it and take it out of the address. Without this, it is taken only from a domain listed above")))),
+      h("label", { class: "chk" }, accept, h("span", null, h("b", null, "Accept the ID from your other domains"), h("small", null, "on this site, take a ?skv= ID a link brought, keep it and take it out of the address. Without this, it is taken only from a domain listed above"))),
+      h("label", { class: "chk" }, clarity, h("span", null, h("b", null, "Give Microsoft Clarity the visitor ID"), h("small", null, "if Clarity runs on your pages, it gets the anonymous ID as its custom tag skald_vid, to find a lead's recordings. Off unless you tick it; say so in your privacy notice")))),
     howTo("tracking-script", "How do I add the script tag, and what does it track?"),
     h("p", { class: "note" }, sc.visitor_ids
       ? "Anonymous visitor IDs are on for this site: journeys and abandoned actions are counted."

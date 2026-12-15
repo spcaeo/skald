@@ -4,6 +4,331 @@ All notable changes to Skald. Dates are UTC. Versions follow [Semantic Versionin
 
 ## Unreleased
 
+## 2.64.0 (2026-12-15)
+
+### Upgrade
+
+- **Back up first** (`docker exec skald skald backup`). No database schema changes:
+  `history.sqlite`, `conversions.sqlite` and `accounts.sqlite` stay as they are.
+- **No recount, no setting.** Lead pairing (SKALD-95) and the lead buckets (SKALD-97) are rules
+  applied when the figures are drawn, so past days follow at the first redraw; the conversions
+  audit makes its per-site cache (`conversions-audit.<site>.json`) by itself, and lead days that
+  were withheld by the shared cache come back at the next build.
+- **Data files:** `visits.json` is `schema_version` 2 (its `journeys` field moved to
+  `data/journeys/<day>.json`, SKALD-99); `app.json` is version 2 with today's live part in
+  `app_today.json` (SKALD-100). A dashboard tab left open across the upgrade shows no live count
+  until it is reloaded.
+- **Script tag:** `skald.js` gives Microsoft Clarity the visitor ID only with
+  `data-clarity="true"` on the tag (off by default). Pages load the new tag by themselves.
+- **No host nginx change.** The container's own nginx config gains the journeys day files.
+- **Search Console:** a history download left at "running" by an earlier crash is resumed by
+  the next sync by itself (SKALD-104).
+
+### Changed
+
+- **Set-up is finished only once a lead arrived (SKALD-106).** "Set up <site>" (Overview,
+  Settings › To do, the MCP tool `setup_left`) counted a site as finished as soon as its visits
+  arrived: the script tag and the lead hook were optional, so a site whose forms never sent a
+  lead looked done. It has a new line, **Leads arriving**, that is not optional: done once a
+  real lead reached Skald (a finished contact, sign-up, waitlist, trial or demo, never a test,
+  never a form only started, and only a row the Leads figure counts: not a marketing form or a
+  script-tag form left out by SKALD-97), "No lead has ever arrived" until then, "not checked" when the
+  conversions file cannot be read. Its Set up opens the lead dialog, and that dialog (from this
+  line or the lead hook's) now starts on the way that fits what Skald found on the site (the
+  WordPress plugin on WordPress, the lead hook on Next.js, Calendly when it is on the page)
+  instead of the first tool. GET integrations answers `leads` ({first}); store.first_lead
+  reads it. No figure changes. Who: every site with no lead yet: on production on 11 Dec, 11 of
+  23 sites had never had one, so their set-up shows as not finished again (Hide on Overview
+  still hides it). What to do: nothing, or connect where the leads come from. Checked by
+  test_setup_items (with the page's twin), tests/js/setup.mjs, setup-checklist, hook-key.mjs,
+  test_setup_leads_106, test_mcp_setup, each site's first lead on production (read only), and a
+  local container in Chrome.
+- **A lead is a real lead: marketing forms, unconfirmed script-tag forms and started forms are
+  listed apart, never counted (SKALD-97).** On one site Leads & sales counted every form as a
+  lead: guide and template downloads, newsletter sign-ups and video requests (sent by the
+  site's own server with their labels) and forms only the page's script tag saw, though the
+  server reports its forms. 30 days held 301 "leads" where about 50 were people asking for a
+  demo. Three changes, on every figure that says Leads (Leads & sales, Overview's Leads tile,
+  the daily and weekly mails, client reports, funnels, insights):
+  - **Marketing forms.** A new setting, **Settings › Leads & tools › Marketing forms**
+    (`conversions.marketing_labels`): the labels that are marketing, one per line. Their rows
+    stay stored and listed (Leads › **Show: Marketing forms**) and are never counted as leads.
+    Empty by default: nothing changes until a site sets it.
+  - **Script tag only, not confirmed.** A form or a booking only the script tag saw, while
+    another tool (the site's server, a booking tool) sent that kind of lead in the 7 days
+    before it, is listed (**Show: Script tag only, not confirmed**) and never counted. A form
+    both saw was one lead already (SKALD-95). A site whose server sends nothing still counts
+    every tag form.
+  - **Started, not sent.** **Show: Started, not sent** lists each form started (or booking
+    opened) with nothing sent by the same browser within 30 minutes: the page, the pages read
+    before it, Microsoft Clarity's figures for that page when Clarity is connected, and for
+    owners and admins the value to find that browser's recordings in Clarity. A listing, never
+    a figure.
+  Also: a booking no page of the site saw says **booked outside the site** (it is a lead, with
+  no journey); with `data-clarity="true"` on the tag (opt-in per site: a new tick box
+  "Give Microsoft Clarity the visitor ID" on Leads & tools › The script tag; off by default,
+  the owner's decision of 15 Dec) the script tag gives Microsoft Clarity, when it runs on the
+  page, the visitor ID as its `skald_vid` custom tag, under the same consent as the ID, again
+  after consent is taken back and given (the tag is about 220 bytes larger); the privacy
+  notice Skald drafts has a marked line for it; and "leads.db not set" says in plain words that no lead database is needed. Who:
+  sites with the script tag and a server or booking tool that reports the same kind of lead
+  (on the production copy of 11 Dec only one site changed: 301 to 50 leads over 30 days, every
+  other site the same), and any site that sets marketing forms. What to do: set the
+  marketing labels on a site that sends them; nothing else (a read-time rule: no recount, no
+  schema change). Checked by `tests/test_conversions_not_leads.py` (every road: the main
+  count, the conversions recount through check_file, the mails' recount, the Leads list) and
+  `tests/js/leads-kinds.mjs`, red before the change; and on the production copy, where the
+  main count and the second counts agree on every day of every site.
+  Review fixes (PR #150): marking a server or booking-tool lead as test no longer brings back
+  its script-tag twin as a lead of its own: the tag's finish pairs with the other tool's row
+  whether that row is marked test or not (main count and both second counts), and the test
+  lead lists the page's steps. A marketing form sent by the server still counts as "the
+  server reports this kind of lead" for the script tag's own forms (a review asked to drop
+  it; on the 9 Dec production copy that brought back 82 unpaired script-tag forms on one
+  site, most likely marketing forms whose server copy has no visitor ID, so it was taken
+  back). "Started, not sent" rows
+  stop at 2000 a period, the newest, like the leads (the script tag is public, so fake starts
+  could pile up), and are read in a few queries, not one per row.
+- **One form sent, seen by the script tag and by your server, is one lead (SKALD-95).** With
+  visitor IDs on, a site whose server also sends its forms to the lead hook (or whose booking tool
+  sends its webhook) showed each send twice on Leads & sales › Leads: a row from the page's script
+  tag with no name and a row from the server with the name and email. Both counted. Now the tag's
+  finished row is a step of the other row when both carry the same visitor ID and action and are
+  no more than 2 minutes apart (`conversions.PAIR_SECONDS`). The other row is the lead, and the
+  page's steps (opened the form, sent it) are listed under it. Without a visitor ID on both,
+  further apart, or for another action (a demo request form, then a booking) they stay two. Who:
+  sites with the script tag and a lead hook or booking webhook for the same form. On the
+  production copy of 9 Dec this joined 28 rows on one site (24 forms, 4 bookings, 0–86 s apart;
+  the slower ones are a tool whose server sends its lead after a short step); no other site
+  changed. What to do: nothing; past days change when they are next built, with no recount
+  (both rows stay stored, and the store's check against the spools still counts both). The
+  second counts follow by their own rules (`audit_conversions_figures.once`,
+  `audit_client_reports`). Checked by `tests/test_conversions_paired.py`, which fails when the
+  main road leaves the rule out, and on the production copy, where both roads give the same total.
+- **The live round takes about a third less time (SKALD-103).** On 11 Dec 2026 a live round of
+  the 23 sites took about 495 s on the live server, one core busy all day, and "right now" was
+  up to 8 minutes old. Most of it was the same work done again and again: every count, draw and
+  Bots file parsed the ~20 bot address lists anew (396 times in one 22-site redraw, a quarter of
+  it); robots.txt's rules were cleaned again for every page (1.5 million times); the changed
+  pages were matched against every page of every day (22 million times on the busiest site); and
+  the CSV exports, made from stored days only, were made again every round. Now the lists are
+  parsed once per process and read again when verify-bots writes them; robots.txt answers and
+  page keys are remembered; and the exports are made again only when history.sqlite has changed
+  (SQLite's own change counter in the file header; a live round writes no history but page
+  dates' checks, where a site has them on; `export_kept.py`, docs/PERFORMANCE.md). Who: every
+  install. Do: nothing. Checked: `tests/test_round_caches.py` (lists parsed once and read again
+  when rewritten; cached robots answers equal to the uncached rule; the changed pages equal to
+  the old loop on random days; exports kept until any write to the history, a new day, a missing
+  or replaced file, another folder or new code; SQLite's locks left in place); on the 26 Nov
+  production copy with synthetic logs at each site's real size, a full round took 60 s instead
+  of 89 s, the two codes drew the same 2,713 data files and CSVs with the same figures, and
+  `audit --live` matched on all 23 sites. Left for the owner: counting "yesterday at this hour"
+  less often (a quarter of a round) and running sites in parallel.
+- **A dashboard opens without waiting for its files one after another (SKALD-101).** On 11 Dec
+  2026 every dashboard took 2.5 to 3.5 s to show its figures from India, the smallest too and
+  with every file unchanged: the page asked for app.json, then for the ~27 other data files,
+  then for "who am I", one after another, over HTTP/1.1. Now the page notes the file list of its
+  last start (the browser's own storage) and asks for those files beside app.json: app.json
+  first, then the ones the Overview and every tab's frame are drawn with, the rest at a low
+  priority; app.json still decides which there are. "Who am I" goes out beside them. The page
+  draws its frame once app.json, overview.json and "who am I" are in, and each tab once every
+  file it reads is in, never from half of them (a read of a file still on its way is noted, and
+  the tab waits for it; what is read after a tab is drawn is drawn again once every file is in;
+  an export or report waits for them all); the Overview's Right now waits for its own file on
+  its own. Who: everyone opening a dashboard; a first visit is as before (there is no list yet).
+  Do: nothing; HTTP/2 on the server's front nginx (DEPLOY.md) is the next step, a server change
+  for the owner. Checked: `tests/test_start_early.py` and `tests/js/start-early.mjs` on a real
+  run's files (the first visit asks for app.json first; the next asks for app.json, then the
+  first files, then the rest; a file no longer listed is dropped, a new one asked for, a slim
+  copy no longer listed replaced by the file on a refresh; a missing file and a failed one; the
+  Overview drawn with only the first files in, Right now after realtime.json; a narrowed model
+  still notes reads); in Chrome on a local copy with every answer held back 230 ms, a repeat
+  visit drew the Overview's figures in 1.03 to 1.17 s instead of 1.96 to 2.12 s, and twelve tab
+  views drew the same text as before; HTTP/2 checked on a local nginx in front of the image's
+  (compressed copies, ETags, 304s and Cache-Control pass through).
+- **Unchanged data files are no longer written again, and today's figures have a file of their
+  own (SKALD-100).** Every live round (every few minutes) rewrote every data file of every site
+  with a new time inside, so a browser that asked again every two minutes almost never got a
+  "not changed" answer and downloaded app.json and the other files again. Now each data file
+  starts with `content`, a hash of everything but its time, and a redraw keeps a file whose
+  content is the same (its bytes, compressed copy and time), so the browser's copy answers 304;
+  the CSV exports are kept the same way. Today's live count and visits moved from app.json to
+  `app_today.json` beside it (DATA-CONTRACT.md), which the page asks for at the same time, so
+  app.json changes only with the history; on the server `dashboard_webapp.read_app()` puts the
+  two back together (app.json's own `version` is now 2). quality.json is still written every
+  time. Who: every install; a script reading `app` through the API reads today's count from
+  `app_today` now. Do: nothing else. Checked: `tests/test_unchanged_files.py` and
+  `tests/js/app-today.mjs` (two live rounds in a row: only the files whose content changed are
+  written; app.json unchanged); on the 26 Nov production copy a second redraw kept 880 of 947
+  data files, every app.json and all CSV exports and took 24.6 s instead of 34.0 s; in Chrome
+  the Overview, Visitors and Funnels drew the same text as before.
+- **A site's dashboard opens without downloading every stored visit (SKALD-99).** app.json
+  carried every visit of its 180-day window, one object per visit, and a site that keeps
+  everything never prunes them, so it grew every day: on 11 Dec 2026 the biggest site's was 53
+  MB (4.1 MB compressed), 98% of it visits, and its Overview took 8 to 30 s to show figures from
+  India; each live round rewrote it, so the browser downloaded it again after every round. Now
+  each stored day's visits are a file of their own (`data/journeys/<day>.json`,
+  DATA-CONTRACT.md), fetched only for the days of the period a tab shows (Traffic › Visitors,
+  Funnels, the drill-down drawer, the Filters dialog, a visit's drawer), once each, at an
+  address the browser keeps; app.json keeps today's visits, the list of day files, the values
+  the Filters list offers and the lead marks. A redraw writes a day's file only when the day was
+  stored again (3 ms instead of rebuilding every visit each round). visits.json no longer
+  carries its second copy of the stored visits (7.7 MB on that site, never read by the page),
+  so its `schema_version` is now 2 (a field taken out is a version change, DATA-CONTRACT.md);
+  the MCP's custom funnel reads the day files, and the read-only API has them as `journeys` (the
+  list) and `journeys?day=YYYY-MM-DD` (one day, that form only: a week date such as
+  `2026-W49-1` is a 404; docs/API.md). Empty optional fields are left out
+  of each visit. Who: every install; the biggest sites most; a script that read `visits`'
+  `journeys` through the API asks for `journeys?day=` instead (it can tell by `visits`'
+  `schema_version` 2). Do: nothing else; the first
+  redraw after the upgrade writes the day files. Checked: `tests/test_journey_files.py` and
+  `tests/js/journey-days.mjs`; on the 26 Nov production copy, old and new compared visit by
+  visit (142,585 visits and every lead mark the same; the biggest app.json 38.5 MB to 0.47 MB,
+  3.0 MB to 103 KB compressed), and in Chrome the Visitors list and flow (7, 30 and 90 days),
+  Funnels and the drawer drew the same text as before.
+- **A release no longer makes every browser download all of the dashboard's code again
+  (SKALD-102).** Every code file's address carried one version, a hash of all ~350 files, so a
+  release that changed one line gave every file a new address and every browser downloaded all
+  of them again: 17 s from India on 11 Dec 2026, for every user after every release. Now each
+  file carries its own version: a stylesheet's is a hash of its bytes; a module's also covers
+  the versions of the modules it imports, which are written into it; and the screens opened on
+  demand are looked up in a small `module-versions.js` that main.js imports first, so they do
+  not tie the whole app together. The files are written in the order they import each other. A
+  one-file change now moves that file's address and those of the modules that import it (a
+  median of 13 of 318 modules). Who: everyone opening a dashboard after a release. Do: nothing;
+  the first visit after this release downloads the code once as before. Checked:
+  `tests/test_webapp.py` (two installs that differ in one module, one stylesheet or one screen
+  opened on demand: only the expected addresses change; every import carries its file's version;
+  the write order; every installed module passed `node --check`, run by hand); in Chrome on a
+  local demo served with DEPLOY.md's cache rules, a reload after a change to one Overview module
+  fetched 16 code files, where the code before fetched 329. Also fixed: an import whose list
+  ends on a line starting with names (`  a, b } from "../hook-key.js"`) got no version, so that
+  module was loaded a second time, unversioned.
+
+### Fixed
+
+- **The morning run tries a step again when another process holds the history file, and says who
+  held it (SKALD-94).** On 8 Dec 2026 the daily run failed with "database is locked" for two
+  sites, one at `collect` and one at `audit`, although each write already waited 30 s
+  (SKALD-76): from 14:17 to 14:24 UTC another process kept reading the history for longer than
+  that, and in rollback-journal mode a write cannot commit while anyone reads. Their daily mails
+  and recounts for 7 Dec were lost (no figure: close-day had stored and audited the day at
+  00:20). Now the steps that only count and store (`check`, `collect`, `audit`, `dashboard`, and
+  the in-page events) are tried again after 60 s and then 120 s, holding nothing in between; a
+  mail or a call to another service is never tried again. Once one step has used up its tries,
+  later steps of the same run try once, with no pause, so a long hold cannot add four and a half
+  minutes for every site; the log says so in one line. Each give-up, a skipped prune and a
+  site that still crashes name the processes that held the file, from Linux's `/proc/locks` (for
+  example "held by pid 11 skald.refresh_server (reading)"; once per crash), so the next one can
+  be fixed at its source. Linux writes one process's touching locks of the same kind as one
+  line, so each line is read by both its ends: a writer in its last commit is "writing", not "waiting for readers"
+  or "reading" (`/proc/locks` samples with merged lines in the test). runs.json now records the
+  step a crashed run stopped at. The failure mail named the install's first site, which had run
+  fine; it now names the sites that failed and their step
+  ("<site> (at collect) and <site> (at audit)"), from each site's own record: only the sites the
+  install runs now, by their name (not their folder), and not a site waiting for its first log
+  lines or one held or taken out that still has an old record. The mail's "Why" line reads
+  the same sites, so such an old record no longer turns a withheld day (no mail) into a
+  "left no record of this run" mail. Who: every install
+  with more than one site, or a busy history file. Do: nothing. Checked:
+  `tests/test_lock_again.py` (a real reader holding the file past the writer's wait, then gone:
+  the second try stores the audit) and `tests/test_failmail.py`; the 8 Dec logs and a read-only
+  lock watch on the live server.
+- **A Your tools sync checks Clarity's page drawer on the sync's own day.** The second road
+  for Clarity's pages (SKALD-71) read the last 14 days up to the machine's date, not up to the
+  day the sync asked for, so a sync for an earlier day checked no pages, and
+  `tests/test_yourtools_clarity.py` (`Sync.test_kept_day_by_day_and_rechecked`) has failed on
+  master since mid-December. The sync now hands its clock to that check. Who: a sync run for an
+  earlier day; the daily sync asks for today, so its figures do not change. Do: nothing.
+  Checked: that test, which failed before the change and passes now.
+- **A Search Console history download that stopped no longer says "Syncing" for ever
+  (SKALD-104).** On one site, Settings › Leads & tools › Search Console & Bing has said
+  "Syncing the history (16 months): 9 of 70 weeks..." since 15 Nov, with 84 days stored instead
+  of 16 months. The download had ended on "database is locked" (another job was writing the
+  history file), and that error was not caught, so the state stayed "running" and nothing tried
+  again. Now the sync waits up to 30 s for a busy history file and tries a week up to 3 times,
+  20 s apart. A download that still stops is kept as failed with its reason. The next sync
+  resumes it by itself (3 times), fetching only the weeks older than the oldest stored day, and
+  the card has a **Resume** button (`search sync --resume`). Each resume counts as soon as it
+  starts, so one that fails before its first week (a revoked key, a busy file at plan time) or
+  finds no recent data still uses up a try, and Resume shows after 3; a Resume pressed while
+  another sync of the site runs is kept and done by the next sync. A download left "running" by a
+  process that died is shown as **History stopped** at N of M weeks, not "Syncing", and the
+  pages stop polling for it. While the first download runs, the card says "Getting the
+  history now", not "Not synced yet". No figure changes. Who: sites whose history download
+  stopped (one on production on 11 Dec, of 17 connected). What to do: nothing; the next sync
+  after the upgrade resumes it. Checked by tests/test_search_history_104.py (a busy file waited
+  for, a file that stays busy recorded as failed, the resume asking only older weeks, a dead
+  process's "running", the try limit and Resume, a resume failing on its key 3 times, a Resume
+  that met a running sync), tests/js/live.mjs and test_connect_check.py
+  (the words), test_search_api.py (Resume), each site's search state on production (read only),
+  and a local container in Chrome.
+- **Leads & tools says why a tool stopped, and what to do (SKALD-105).** On one site, Vercel
+  Web Analytics has failed every 6 hours since 15 Nov with Vercel's own answer "Web Analytics
+  is not enabled for this project". The row said only "Not answering", the set-up line said
+  "Check its key" (the key was fine), and the details said "Vercel refused the question as
+  asked". Now that answer reads "Web Analytics is off for this Vercel project. Turn it on in
+  Vercel: open the project › Analytics › Enable.", and a failing tool's row and set-up line show
+  the tool's own reason and fix (GA4's "no access to property … add it as a Viewer", and so on)
+  instead of "Not answering" or "Check its key". A lead hook whose every real delivery was
+  refused now says "no lead has ever arrived" first, then the last refusal; it named only the
+  refusal before (two sites on production, each with one refused delivery and nothing kept).
+  "Never" is decided over all time (any delivery taken in, or any kept lead that is not a
+  test), not the last 50 deliveries, so a run of refusals after a rotated key does not hide the
+  leads a hook brought before.
+  No figure changes. Who: sites with a failing tool or a hook that never kept a lead. What to do:
+  nothing; the Vercel words appear after its next sync. Checked by tests (test_yourtools_vercel,
+  test_setup_items with the page's twin, tests/js/connect.mjs, test_conversions_hooks with 60
+  refusals after a kept lead), each
+  site's tool and hook states on production (read only), and a local container in Chrome.
+- **A lead the script tag counted says why it has no name (SKALD-108).** On Leads & sales ›
+  Leads, contact forms and bookings counted by the script tag showed "–" for Name and Email
+  with no reason, so people thought names were lost. The tag never reads what people type, and
+  no access log holds a form's body. For owners and admins, such a lead's details now say "Not
+  sent: the script tag never reads what people type." with a link to the way to send names:
+  the lead dialog, which starts on the way that fits the site (the WordPress plugin, the lead
+  hook), or the booking tools for a booking. Viewers see no names, so no note. No figure
+  changes. Who: sites whose leads come from the script tag. What to do: nothing. Checked by
+  tests/js/lead-noname.mjs and in a local container in Chrome.
+- **Leads days withheld on a site whose script tag sends form events (SKALD-95).** With visitor
+  IDs on, Leads & sales showed "6 of 30 days recorded" and called each other day withheld:
+  "the second count disagrees". The second count keeps its own day counts of the script tag's
+  conversions in a file beside the history, and every site of an install wrote to the same file.
+  The last site checked wrote its days over the others', so a site whose tag sends no form events
+  gave every other site zeros. Each site now has its own file
+  (`conversions-audit.<site>.json`); the old shared file is no longer read, and each site counts
+  its days again from its own beacon spool, which is kept 400 days. Who: installs with more than
+  one site where a site's tag makes conversions. What to do: nothing; the days come back on the
+  next dashboard build. Checked by a test with two sites in one history folder, which gave `{}`
+  before the fix, and against the live symptom (only the two sites with script-tag conversions
+  were withheld).
+- **Leads: a period with withheld days no longer says "No new leads" and hides its list
+  (SKALD-96).** On one site, Leads & sales › Leads on 7 days said "0 leads · 1 of 7 days
+  recorded, the others not recorded" and "No new leads in the last 7 days", with no list,
+  while Yesterday and 30 days listed that week's leads (66 rows). Six of the seven days were
+  withheld (their second count disagrees), so the figure counted only today, which had none
+  yet, and a figure of 0 replaced the list. Now the list is always drawn when a day of the
+  period is withheld; "No new leads" shows only when no day is withheld (days never recorded
+  still hold no rows, so they keep it). The words say what each day is: "1 of 7 days verified,
+  6 withheld (the second count disagrees), never zero", not "not recorded". The line under the
+  figure (Leads and Summary) no longer calls withheld days "whole days, verified": "Fri 4 Dec
+  to Wed 9 Dec: 6 days withheld (the second count disagrees), not verified". The empty state's
+  30-day and all-time figures say on how many days they count when some are withheld ("counted
+  on 17 of 30 days (13 withheld)"). The figures themselves do not change. Affects every site
+  with a withheld lead day; nothing to do. Checked by tests/js/leads-period.mjs (withheld,
+  mixed, never-recorded and partly withheld 30-day cases).
+- **Leads & tools no longer says the script tag is failing while its events arrive (SKALD-98).**
+  On three sites, Settings › This site › Leads & tools showed "Script tag on your pages: Failing,
+  the last event came 24 days ago" (49 days on one) while the tag sent events every few minutes.
+  The check took the last file in the tag's spool folder by name, and the page-opening files
+  (`opens-<day>.jsonl`) sort after every day file (`<day>.jsonl`), so it read the date of the
+  last page-opening file, which on these sites was weeks old. It now takes the newest file by
+  time, of either kind; a tag that is really quiet for 48 hours is still flagged. Only the
+  check's line changes: no figure, no count. Affects every site with the script tag; nothing
+  to do. Checked by tests/test_doctor_script_tag_98.py (red before the fix), by the old and new
+  check on every live site's spool file names and times (read only: three go from Failing to
+  OK, none the other way), and in a local container in Chrome (Failing before, Connected after).
+
 ## 2.63.0 (2026-12-09)
 
 Site › Not found shows who asked for each missing address; organisation owners and admins add

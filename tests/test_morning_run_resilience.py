@@ -62,19 +62,27 @@ class SharedAppFiles(unittest.TestCase):
     def test_a_new_version_rewrites_every_sites_shell_at_once(self):
         # #38: the live run installs the app at each site's turn; another site's
         # shell must name the new version as soon as the code is replaced.
+        # SKALD-102: each file has its own version; a release changed main.js here.
         from unittest import mock
+        real = webapp.versions()
+
+        def release(v):
+            return (mock.patch.object(webapp, "_version", return_value=v),
+                    mock.patch.object(webapp, "versions", return_value={**real, "js/main.js": v}))
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
-            with mock.patch.object(webapp, "_version", return_value="aaaaaaaaaaaa"):
+            first, first_files = release("aaaaaaaaaaaa")
+            with first, first_files:
                 webapp.install(out, ["example.com"])
                 webapp.install(out, ["example.org"])
             classic = out / "example.net" / "index.html"     # not an app shell
             classic.parent.mkdir()
             classic.write_text("<html>static page</html>")
-            with mock.patch.object(webapp, "_version", return_value="bbbbbbbbbbbb"):
+            second, second_files = release("bbbbbbbbbbbb")
+            with second, second_files:
                 webapp.install(out, ["example.com"])          # example.org's turn is later
             other = (out / "example.org" / "index.html").read_text()
-            self.assertIn("?v=bbbbbbbbbbbb", other)
+            self.assertIn("js/main.js?v=bbbbbbbbbbbb", other)
             self.assertNotIn("?v=aaaaaaaaaaaa", other)
             self.assertEqual(classic.read_text(), "<html>static page</html>")
             self.assertEqual((out / webapp.SHARED / "VERSION").read_text().strip(), "bbbbbbbbbbbb")

@@ -36,6 +36,8 @@ The independent reading is audit_ai_ready.py's, with regular expressions.
 """
 from __future__ import annotations
 
+from functools import lru_cache
+
 UNRESERVED = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
 HEX = frozenset("0123456789abcdefABCDEF")
 
@@ -59,6 +61,12 @@ def clean(text: str) -> str:
             out.extend(f"%{b:02X}" for b in ch.encode("utf-8"))
         i += 1
     return "".join(out)
+
+
+# decide() cleans each rule's pattern and each path it is asked about; a redraw asks
+# about every page for every crawler, so the same few patterns were cleaned 1.5 million
+# times (SKALD-103). clean() is a pure function of its text: kept here, answers unchanged.
+_clean = lru_cache(maxsize=1 << 16)(clean)
 
 
 def groups(text: str) -> list[dict]:
@@ -131,10 +139,10 @@ def matches(pattern: str, path: str) -> bool:
 
 def decide(rules: list, path: str) -> tuple[bool, list | None]:
     """(allowed, the rule that decided it or None) for one path."""
-    target = clean(path or "/")
+    target = _clean(path or "/")
     best, size = None, -1
     for kind, pattern in rules:
-        p = clean(pattern)
+        p = _clean(pattern)
         if not p or not matches(p, target):
             continue
         if len(p) > size or (len(p) == size and kind == "allow" and best[0] == "disallow"):

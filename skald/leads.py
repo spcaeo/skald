@@ -547,6 +547,10 @@ def _check_more(blob: dict) -> list[str]:
 
 # ---------------------------------------------------------------- the file
 
+NO_LEAD_DB = ("No lead database is set (leads.db): that is fine. Leads come from your site's "
+              "server, your booking tool and the script tag, on Leads & sales.")
+
+
 def _unavailable(error: str, note: str) -> dict:
     return {"available": False, "error": error, "admin_note": note, "types": TYPES,
             "since": None, "days": [], "period": None, "funnel": None,
@@ -610,7 +614,8 @@ def blob(config: dict, tz, today: date, journeys: list[dict],
     note = str(setting(config, "leads", "admin_note", ADMIN_NOTE))
     path = db_path(config)
     if path is None:
-        return _unavailable("leads.db not set", note)
+        # SKALD-97: said plainly; the raw "leads.db not set" read like a broken setting.
+        return _unavailable(NO_LEAD_DB, note)
     try:
         db = connect(path)
         try:

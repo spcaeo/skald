@@ -641,26 +641,75 @@ def journey_of(db, site: str, vid: str) -> dict:
                                  (site, vid))}
 
 
-def repeat_finishes(db, site: str) -> set[int]:
+def first_lead(db, site: str, marketing=frozenset()) -> str | None:
+    """The `at` of the site's first real lead, or None when none ever arrived
+    (SKALD-106: set-up is finished only then). A real lead is a finished lead
+    action, never a test, that the Leads figure counts: not a repeat finish, not
+    a script-tag twin, and not a marketing form or an unconfirmed script-tag form
+    (repeat_finishes, SKALD-97; `marketing`: not_leads.labels)."""
+    from . import LEAD_ACTIONS
+    skip = repeat_finishes(db, site, True, frozenset(marketing))
+    rows = db.execute(f"SELECT id, at FROM conversions WHERE site = ? AND test = 0 AND stage IN "
+                      f"({','.join('?' * len(FINISHED))}) AND action IN "
+                      f"({','.join('?' * len(LEAD_ACTIONS))}) ORDER BY at, id",
+                      (site, *FINISHED, *LEAD_ACTIONS))
+    return next((at for rid, at in rows if rid not in skip and at), None)
+
+
+def repeat_finishes(db, site: str, paired: bool = True, marketing=frozenset()) -> set[int]:
+    """The ids of the finished rows that are no lead (_again, below) and, with
+    `paired`, the rows not_leads.left_out names (SKALD-97): a label in `marketing`
+    (not_leads.labels: the site's marketing forms), a script-tag finish no other
+    tool confirmed while another tool reports that action. Listed, never counted."""
+    base = _again(db, site, paired)
+    if not paired:
+        return base
+    from .not_leads import left_out
+    return base | set(left_out(db, site, marketing, base))
+
+
+def _again(db, site: str, paired: bool = True) -> set[int]:
     """The ids of the rows that finish a lead again (2.26). One lead is one
     (site, tool, external_ref, action) of a lead action (LEAD_ACTIONS): of its
     finished rows (FINISHED), test ones left out, the earliest (by `at`, then
     the stage's name) is the lead; another (a `paid` after a `completed`) stays
     a row, listed among the lead's steps, and is never counted. Before 2.26
-    each finished row was a lead, so such a ref was two."""
-    from . import LEAD_ACTIONS
-    rows = db.execute(f"SELECT id, tool, external_ref, action, stage, at FROM conversions "
-                      f"WHERE site = ? AND test = 0 AND stage IN "
-                      f"({','.join('?' * len(FINISHED))}) AND action IN "
-                      f"({','.join('?' * len(LEAD_ACTIONS))})",
-                      (site, *FINISHED, *LEAD_ACTIONS)).fetchall()
+    each finished row was a lead, so such a ref was two.
+
+    `paired` (SKALD-95): also the script tag's finished rows (BEACON_TOOL) that
+    another tool's finished row of the same visitor ID and action came within
+    PAIR_SECONDS of: one form sent, or one meeting booked, seen by the page and
+    by the site's server or the booking tool. Before, each was a lead. The
+    store's check against the spools (day_counts) leaves this out: both rows
+    are stored, and each has its own spool line. The other tool's row pairs
+    marked test too (PR #150 review): the tag's row is a step of that lead, so
+    marking the lead test (mark_test: its own tool and ref) never brings the
+    tag's twin back as a lead."""
+    from . import BEACON_TOOL, LEAD_ACTIONS, PAIR_SECONDS
+    every = db.execute(f"SELECT id, tool, external_ref, action, stage, at, vid, test FROM "
+                       f"conversions WHERE site = ? AND stage IN "
+                       f"({','.join('?' * len(FINISHED))}) AND action IN "
+                       f"({','.join('?' * len(LEAD_ACTIONS))})",
+                       (site, *FINISHED, *LEAD_ACTIONS)).fetchall()
+    rows = [r[:7] for r in every if not r[7]]
     leads: dict = {}
-    for rid, tool, ref, action, stage, at in rows:
+    others: dict = {}
+    for rid, tool, ref, action, stage, at, vid in rows:
         leads.setdefault((tool, ref, action), []).append((at, stage, rid))
+    for _, tool, _, action, _, at, vid, _ in every:
+        if vid and tool != BEACON_TOOL:
+            others.setdefault((vid, action), []).append(parse(at))
     out: set[int] = set()
     for found in leads.values():
         if len(found) > 1:
             out.update(rid for _, _, rid in sorted(found)[1:])
+    if paired and others:
+        for rid, tool, _, action, _, at, vid in rows:
+            if tool == BEACON_TOOL and vid and (vid, action) in others:
+                mine = parse(at)
+                if any(abs((mine - when).total_seconds()) <= PAIR_SECONDS
+                       for when in others[(vid, action)]):
+                    out.add(rid)
     return out
 
 
@@ -677,7 +726,7 @@ def day_counts(db, site: str, tz, first: date, last: date,
     if tools:
         sql += f" AND tool IN ({','.join('?' * len(tools))})"
         args += list(tools)
-    again = repeat_finishes(db, site)
+    again = repeat_finishes(db, site, paired=False)     # each stored row has its line
     out: dict = {}
     for at, action, stage, rid in db.execute(sql, args):
         if rid in again:

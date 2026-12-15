@@ -33,7 +33,7 @@ from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from .audit_conversions_figures import STAMP, _open, _utc, once
+from .audit_conversions_figures import STAMP, _open, _utc, marketing_of, once
 from .conversions import FINISHED, LEAD_ACTIONS, UNKNOWN
 
 # The subject's column, by this module's own reading of the finding.
@@ -45,9 +45,12 @@ def _in(names) -> str:
     return "(" + ", ".join(f"'{n}'" for n in names) + ")"
 
 
-LEADS = (f"FROM conversions c WHERE c.site = ? AND c.test = 0 AND c.action IN "
-         f"{_in(LEAD_ACTIONS)} AND c.stage IN {_in(FINISHED)} AND c.at >= ? AND c.at < ? "
-         f"AND {once('c')}")
+def _leads(marketing=()) -> str:
+    """The lead rows' FROM and WHERE: SKALD-97's marketing labels and unconfirmed
+    script-tag finishes left out by once()."""
+    return (f"FROM conversions c WHERE c.site = ? AND c.test = 0 AND c.action IN "
+            f"{_in(LEAD_ACTIONS)} AND c.stage IN {_in(FINISHED)} AND c.at >= ? AND c.at < ? "
+            f"AND {once('c', marketing)}")
 
 
 def _bounds(tz, first: str, last: str) -> tuple[str, str]:
@@ -55,19 +58,22 @@ def _bounds(tz, first: str, last: str) -> tuple[str, str]:
     return _utc(a, tz), _utc(b + timedelta(days=1), tz)
 
 
-def range_counts(db, site: str, tz, first: str, last: str, column: str | None) -> Counter:
+def range_counts(db, site: str, tz, first: str, last: str, column: str | None,
+                 marketing=()) -> Counter:
     """Leads over first..last (local days), by `column` ("leads" alone when None)."""
     lo, hi = _bounds(tz, first, last)
     if column is None:
-        n = db.execute(f"SELECT COUNT(*) {LEADS}", (site, lo, hi)).fetchone()[0]
+        n = db.execute(f"SELECT COUNT(*) {_leads(marketing)}", (site, lo, hi)).fetchone()[0]
         return Counter({"leads": n})
     return Counter(dict(db.execute(
-        f"SELECT COALESCE(NULLIF({column}, ''), ?), COUNT(*) {LEADS} GROUP BY 1",
+        f"SELECT COALESCE(NULLIF({column}, ''), ?), COUNT(*) {_leads(marketing)} GROUP BY 1",
         (UNKNOWN, site, lo, hi)).fetchall()))
 
 
-def check_insights(path: Path, site: str, tz, items: list[dict]) -> dict[int, list[str]]:
+def check_insights(path: Path, site: str, tz, items: list[dict],
+                   config: dict | None = None) -> dict[int, list[str]]:
     """{index: problems} for the findings the SQL count disagrees with."""
+    marketing = marketing_of(config)
     out: dict[int, list[str]] = {}
     db = _open(path)
     try:
@@ -79,14 +85,15 @@ def check_insights(path: Path, site: str, tz, items: list[dict]) -> dict[int, li
                 continue
             column = COLUMN[kind]
             after = item["period"]["after"]
-            now = range_counts(db, site, tz, after[0], after[1], column)
+            now = range_counts(db, site, tz, after[0], after[1], column, marketing)
             problems = []
             if item.get("top"):
                 ranked = sorted(((k, v) for k, v in now.items() if k not in SKIP and v),
                                 key=lambda kv: (-kv[1], kv[0]))
                 leader = ranked[0][0] if ranked and (len(ranked) == 1 or
                                                      ranked[1][1] < ranked[0][1]) else None
-                whole = sum(range_counts(db, site, tz, after[0], after[1], None).values())
+                whole = sum(range_counts(db, site, tz, after[0], after[1], None,
+                                         marketing).values())
                 if leader != name:
                     problems.append(f"the SQL count's leader is {leader!r}, not {name!r}")
                 if now.get(name, 0) != item.get("after"):
@@ -100,7 +107,7 @@ def check_insights(path: Path, site: str, tz, items: list[dict]) -> dict[int, li
                                     f"{now.get(name, 0)}")
                 before = item["period"].get("before")
                 if before is not None:
-                    then = range_counts(db, site, tz, before[0], before[1], column)
+                    then = range_counts(db, site, tz, before[0], before[1], column, marketing)
                     if then.get(name, 0) != item.get("before"):
                         problems.append(f"before: file {item.get('before')}, SQL recount "
                                         f"{then.get(name, 0)}")
@@ -111,8 +118,11 @@ def check_insights(path: Path, site: str, tz, items: list[dict]) -> dict[int, li
     return out
 
 
-def check_today(path: Path, site: str, tz, today: date, block: dict | None) -> list[str]:
-    """Problems with conversions.json's `today` listing."""
+def check_today(path: Path, site: str, tz, today: date, block: dict | None,
+                marketing=()) -> list[str]:
+    """Problems with conversions.json's `today` listing. `marketing`: the site's
+    marketing labels (SKALD-97), as the caller read them from the setting."""
+    marketing = tuple(sorted(marketing))
     if not block or block.get("state") != "ok":
         return []
     lo, hi = _utc(today, tz), _utc(today + timedelta(days=1), tz)
@@ -125,7 +135,7 @@ def check_today(path: Path, site: str, tz, today: date, block: dict | None) -> l
         # 2.26: the rows that finish a lead again, marked `repeat` and not listed as leads.
         again = db.execute(f"SELECT COUNT(*) FROM conversions c WHERE c.site = ? AND c.action "
                            f"IN {_in(LEAD_ACTIONS)} AND c.at >= ? AND c.at < ? AND c.test = 0 "
-                           f"AND NOT ({once('c')})", (site, lo, hi)).fetchone()[0]
+                           f"AND NOT ({once('c', marketing)})", (site, lo, hi)).fetchone()[0]
     finally:
         db.close()
     out = []
@@ -151,15 +161,16 @@ def check_today(path: Path, site: str, tz, today: date, block: dict | None) -> l
     if any(str(r.get("at") or "")[:10] != day for r in rows):
         out.append("today: a listed row is not of today")
     if block.get("by_now") is not None:
-        out += check_by_now(path, site, tz, today, block["by_now"])
+        out += check_by_now(path, site, tz, today, block["by_now"], marketing)
     if block.get("same_time") is not None:
-        out += check_same_time(path, site, tz, today, block["same_time"])
+        out += check_same_time(path, site, tz, today, block["same_time"], marketing)
     if block.get("periods") is not None:
-        out += check_periods(path, site, tz, today, block["periods"])
+        out += check_periods(path, site, tz, today, block["periods"], marketing)
     return out
 
 
-def check_periods(path: Path, site: str, tz, today: date, part: list) -> list[str]:
+def check_periods(path: Path, site: str, tz, today: date, part: list,
+                  marketing=()) -> list[str]:
     """Problems with `today.periods` (#32): each whole period (state "ok") recounted as
     one window, from its first day's local midnight to tomorrow's, by one SQL GROUP BY
     action: never day by day, so a day's sum the main road got wrong shows here."""
@@ -178,7 +189,7 @@ def check_periods(path: Path, site: str, tz, today: date, part: list) -> list[st
                 continue
             if e.get("state") != "ok":
                 continue
-            got = dict(db.execute(f"SELECT c.action, COUNT(*) {LEADS} GROUP BY 1",
+            got = dict(db.execute(f"SELECT c.action, COUNT(*) {_leads(marketing)} GROUP BY 1",
                                   (site, _utc(first, tz),
                                    _utc(today + timedelta(days=1), tz))).fetchall())
             if e.get("leads") != sum(got.values()):
@@ -192,7 +203,8 @@ def check_periods(path: Path, site: str, tz, today: date, part: list) -> list[st
     return out
 
 
-def check_same_time(path: Path, site: str, tz, today: date, part: dict) -> list[str]:
+def check_same_time(path: Path, site: str, tz, today: date, part: dict,
+                    marketing=()) -> list[str]:
     """Problems with `today.same_time` (2.27): each period's day before, from its
     midnight to the file's time of day, recounted by one SQL GROUP BY action
     between UTC bounds this module works out itself (the day's local midnight,
@@ -215,7 +227,7 @@ def check_same_time(path: Path, site: str, tz, today: date, part: dict) -> list[
                 out.append(f"same time {e['day']}: until {e.get('until')}, expected "
                            f"{cut.isoformat(timespec='seconds')}")
             hi = cut.astimezone(timezone.utc).strftime(STAMP)
-            got = dict(db.execute(f"SELECT c.action, COUNT(*) {LEADS} GROUP BY 1",
+            got = dict(db.execute(f"SELECT c.action, COUNT(*) {_leads(marketing)} GROUP BY 1",
                                   (site, _utc(day, tz), hi)).fetchall())
             if e.get("leads") != sum(got.values()):
                 out.append(f"same time {e['day']} to {str(e.get('until'))[11:16]}: file "
@@ -228,7 +240,8 @@ def check_same_time(path: Path, site: str, tz, today: date, part: dict) -> list[
     return out
 
 
-def _hour_counts(db, site: str, tz, day: date, cut: datetime | None) -> list[int]:
+def _hour_counts(db, site: str, tz, day: date, cut: datetime | None,
+                 marketing=()) -> list[int]:
     """Leads in each local hour of `day` (cut short at `cut`), one SQL COUNT
     per hour between that hour's UTC bounds."""
     got = []
@@ -243,23 +256,24 @@ def _hour_counts(db, site: str, tz, day: date, cut: datetime | None) -> list[int
             got.append(0)
             continue
         utc = [x.astimezone(timezone.utc).strftime(STAMP) for x in (lo, hi)]
-        got.append(db.execute(f"SELECT COUNT(*) {LEADS}", (site, *utc)).fetchone()[0])
+        got.append(db.execute(f"SELECT COUNT(*) {_leads(marketing)}", (site, *utc)).fetchone()[0])
     return got
 
 
-def check_by_now(path: Path, site: str, tz, today: date, part: dict) -> list[str]:
+def check_by_now(path: Path, site: str, tz, today: date, part: dict,
+                 marketing=()) -> list[str]:
     """Problems with `today.by_now`: yesterday's leads to the same time of day,
     and both days by local hour, against the SQL's own hour bounds."""
     out = []
     db = _open(path)
     try:
         if part.get("today_hours") is not None:
-            mine = _hour_counts(db, site, tz, today, None)
+            mine = _hour_counts(db, site, tz, today, None, marketing)
             if list(part["today_hours"]) != mine:
                 out.append(f"today's leads by hour: file {part['today_hours']}, SQL recount {mine}")
         if part.get("state") == "ok":
             cut = datetime.fromisoformat(part["until"])
-            mine = _hour_counts(db, site, tz, today - timedelta(days=1), cut)
+            mine = _hour_counts(db, site, tz, today - timedelta(days=1), cut, marketing)
             if part.get("hours") is None or list(part["hours"]) != mine:
                 out.append(f"yesterday's leads by hour to {part['until'][11:16]}: file "
                            f"{part.get('hours')}, SQL recount {mine}")

@@ -114,7 +114,10 @@ def from_source(j: dict, source: str | None) -> bool:
 
 
 def _pages(j: dict) -> list[str]:
-    trail = [t[0] for t in j.get("trail") or [] if isinstance(t, (list, tuple)) and t]
+    """The visit's steps: stored ones are [path, kind], the app's ({path, page}) are what
+    data/journeys/<day>.json holds (journey_files.py, the MCP's funnel)."""
+    trail = [t[0] if isinstance(t, (list, tuple)) else t.get("path") for t in j.get("trail") or []
+             if (isinstance(t, (list, tuple)) and t) or (isinstance(t, dict) and t.get("path"))]
     return trail or ([j["landing"]] if j.get("landing") else [])
 
 

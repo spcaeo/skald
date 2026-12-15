@@ -12,14 +12,27 @@ never older than its file: whenever a file that has one is written, by any
 writer (a privacy redaction too), the old copy is removed before the file is
 replaced and a new one is written after it, so a crash in between leaves no
 copy at all (nginx then compresses the file itself), never a stale one.
+
+A file whose content has not changed is not written again (SKALD-100): its
+bytes, its gzip copy and its time stay, so nginx's ETag stays and a browser
+asking again gets a 304. `write_json` puts `"content"`, a hash of everything
+but the keys that change at every write (`generated_at`), first in the file and
+compares it with the file's own first bytes; `write_changed` compares the bytes
+(the CSV exports). Only for files a reader fetches: a job's state file whose
+time says when it last ran keeps write_atomic.
 """
 from __future__ import annotations
 
 import gzip
+import hashlib
+import json
 import os
 import re
 import tempfile
 from pathlib import Path
+
+# The content hash at the start of a file write_json wrote.
+CONTENT = re.compile(r'^\{"content":"([0-9a-f]{16})"')
 
 
 def slug(site: str) -> str:
@@ -125,3 +138,57 @@ def _pack(gz: Path, data: bytes, path: Path, inode: int) -> None:
             gz.unlink()
         except FileNotFoundError:
             pass
+
+
+def json_text(body: dict, volatile=("generated_at",), ascii: bool = False,
+              default=None) -> tuple[str, str]:
+    """(text, hash): `body` as compact JSON with `"content"` first, a hash of everything
+    but its `volatile` keys (which follow it, then the rest in order). `default` as for
+    json.dumps (app.json's str; a data file's none, so a value that is not JSON fails)."""
+    if "content" in body:
+        raise ValueError('a file\'s own "content" key would be lost: the hash goes there')
+    dump = lambda v: json.dumps(v, ensure_ascii=ascii, separators=(",", ":"), default=default)  # noqa: E731
+    core = {k: v for k, v in body.items() if k not in volatile}
+    text = dump(core)
+    digest = hashlib.sha1(text.encode("utf-8")).hexdigest()[:16]
+    head = f'{{"content":"{digest}"' + "".join(f",{dump(k)}:{dump(body[k])}" for k in volatile if k in body)
+    return head + ("," + text[1:] if text != "{}" else "}") + "\n", digest
+
+
+def unchanged(path: Path, digest: str) -> bool:
+    """`path` was written by write_json with this content hash, and has its gzip copy
+    when it is big enough for one."""
+    path = Path(path)
+    try:
+        with open(path, "rb") as handle:
+            start = handle.read(40).decode("ascii", "replace")
+        size = path.stat().st_size
+    except OSError:
+        return False
+    found = CONTENT.match(start)
+    if not found or found.group(1) != digest:
+        return False
+    return size < GZ_MIN or packed(path).exists()
+
+
+def write_json(path: Path, body: dict, pack: bool = False, volatile=("generated_at",),
+               ascii: bool = False, force: bool = False, default=None) -> bool:
+    """Write `body` as JSON (json_text) unless the file already holds the same content;
+    True when it was written. `force`: always (a file whose own time is read)."""
+    text, digest = json_text(body, volatile, ascii, default)
+    if not force and unchanged(path, digest):
+        return False
+    write_atomic(path, text, pack)
+    return True
+
+
+def write_changed(path: Path, text: str, pack: bool = False) -> bool:
+    """write_atomic unless the file already holds these bytes; True when written."""
+    path, data = Path(path), text.encode("utf-8")
+    try:
+        if path.stat().st_size == len(data) and path.read_bytes() == data:
+            return False
+    except OSError:
+        pass
+    write_atomic_bytes(path, data, pack)
+    return True

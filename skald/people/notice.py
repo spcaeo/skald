@@ -53,6 +53,9 @@ SHARED_MARK = "[Keep this line only if your script tag has data-share-subdomains
 SHARED_LINE = ("It is also kept in a first-party cookie called skald_vid, for up to 400 days, "
                "so our subdomains see the same ID.")
 SHARED = f"{SHARED_MARK} {SHARED_LINE}"
+CLARITY_MARK = "[Keep this line only if your script tag has data-clarity=\"true\":]"
+CLARITY = (f"{CLARITY_MARK} When Microsoft Clarity runs on our pages, the script also gives it "
+           "this visitor ID, so we can find the recordings of a visit that ended in a form.")
 # skald.js's src(): the referring site, the utm_ tags and the ad click's kind (its ID too
 # while the site keeps click IDs, 2.45), in sessionStorage, IDs on or off.
 SOURCE = ("When you arrive from another site, a campaign link or an ad, the script keeps that "
@@ -104,7 +107,9 @@ def _beacon(config: dict, lead_days: int, vid_days: int) -> list[str]:
                 f"send us a form or book a call, the pages read with that ID are kept with "
                 f"it, {_kept(lead_days)}.",
                 # Shared in Skald: certain, so no "keep this line only if".
-                SHARED_LINE if share_subdomains(config) else SHARED]
+                SHARED_LINE if share_subdomains(config) else SHARED,
+                # A tag attribute the server cannot see (SKALD-97): a marked line.
+                CLARITY]
     else:
         out.append("The script keeps no ID.")
     out += [SOURCE,
@@ -160,7 +165,7 @@ def wording(config: dict, folder=None) -> dict:
     items.append(f"To ask us to delete what we keep about you, write to {CONTACT} with "
                  f"{ask}. We delete it everywhere our analytics keep it.")
     placeholders = [CONTACT, LOG_DAYS] + ([CONSENT] if tag else []) + \
-        ([SHARED_MARK] if ids and not shared else [])
+        ([SHARED_MARK] if ids and not shared else []) + ([CLARITY_MARK] if tag and ids else [])
     return {"intro": INTRO, "items": items,
             "text": INTRO + "\n\n" + "\n".join(f"- {i}" for i in items),
             "placeholders": placeholders, "note": NOTE,

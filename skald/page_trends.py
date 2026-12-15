@@ -107,6 +107,26 @@ def changed(dates: dict, days: list[dict], anchor: date) -> dict:
     crawl_health blob or None."""
     since = (anchor - timedelta(days=CHANGED_DAYS - 1)).isoformat()
     rows = []
+    # Each day's pages by key(), worked out once a day rather than once a page and a day
+    # (SKALD-103: 22 million key() calls, 11 s a round on the busiest site). The sums are
+    # made the same way, in the same order, so every figure is the same.
+    # Only the days a row can count (a row's change is on or after `since`).
+    landed, googled = [], []
+    for e in days:
+        by_key: dict[str, list] = {}
+        if e["day"] < since:
+            landed.append(by_key)
+            googled.append(set())
+            continue
+        if e["ok"] and e["landings"] is not None:
+            for p, r in (e["landings"].get("pages") or {}).items():
+                if p != OTHER:
+                    k = key(p)
+                    by_key[k] = [a + int(b) for a, b in zip(by_key.get(k, [0, 0, 0, 0, 0]), r)]
+        landed.append(by_key)
+        g = (((e["crawl"] or {}).get("crawlers") or {}).get("Google") or {}).get("paths") or {} \
+            if e["ok"] and e["crawl"] is not None else {}
+        googled.append({key(p) for p, r in g.items() if p != OTHER and int(r[0])})
     for path, d in sorted(dates.items()):
         when = d.get("updated")
         if not when or when < since:
@@ -115,20 +135,15 @@ def changed(dates: dict, days: list[dict], anchor: date) -> dict:
         visits = search = 0
         counted, missed, short, first_search = [], 0, False, None
         google, google_last, crawled = False, None, False
-        for e in days:
+        for e, by_key, google_keys in zip(days, landed, googled):
             if e["day"] < when:
                 continue
             if not e["ok"] or e["landings"] is None:
                 missed += 1
             else:
                 counted.append(e["day"])
-                pages = e["landings"].get("pages") or {}
-                row = [0, 0, 0, 0, 0]
-                for p, r in pages.items():
-                    if p != OTHER and key(p) == k:
-                        row = [a + int(b) for a, b in zip(row, r)]
-                if int(e["landings"].get("folded") or 0) and not any(
-                        p != OTHER and key(p) == k for p in pages):
+                row = by_key.get(k, [0, 0, 0, 0, 0])
+                if int(e["landings"].get("folded") or 0) and k not in by_key:
                     short = True
                 visits += row[0]
                 search += row[3]
@@ -136,8 +151,7 @@ def changed(dates: dict, days: list[dict], anchor: date) -> dict:
                     first_search = e["day"]
             if e["ok"] and e["crawl"] is not None:
                 crawled = True
-                g = ((e["crawl"].get("crawlers") or {}).get("Google") or {}).get("paths") or {}
-                if any(p != OTHER and key(p) == k and int(r[0]) for p, r in g.items()):
+                if k in google_keys:
                     google, google_last = True, e["day"]
         rows.append({"path": path, "changed": when, "source": d.get("updated_source"),
                      "visits": visits if counted else None,

@@ -84,7 +84,8 @@ def _local_bounds(tz, d: date) -> tuple[str, str]:
     return lo.strftime(f), hi.strftime(f)
 
 
-def leads(path: Path | None, site: str, tz, first: date, last: date) -> tuple[dict, str | None]:
+def leads(path: Path | None, site: str, tz, first: date, last: date,
+          marketing=()) -> tuple[dict, str | None]:
     """({day: {page: n}}, the first local day with any row) by this road's SQL."""
     if path is None or not Path(path).is_file():
         return {}, None
@@ -94,7 +95,7 @@ def leads(path: Path | None, site: str, tz, first: date, last: date) -> tuple[di
     try:
         rows = db.execute(head + "SELECT b.day, c.landing, COUNT(*) FROM conversions c JOIN b ON "
                           "c.at >= b.lo AND c.at < b.hi WHERE c.site = ? AND c.test = 0 AND "
-                          f"c.stage IN {_fin()} AND {once()}AND c.landing GLOB '/*' GROUP BY 1, 2",
+                          f"c.stage IN {_fin()} AND {once('c', marketing)}AND c.landing GLOB '/*' GROUP BY 1, 2",
                           [*args, site]).fetchall()
         lo = db.execute("SELECT MIN(at) FROM conversions WHERE site = ?", (site,)).fetchone()[0]
     except sqlite3.Error:
@@ -257,7 +258,8 @@ def check(p, found: list[dict], conv_body) -> dict[str, list[str]]:
     st = states(db, p.key, first, last)
     kept = _blobs(db, p.key, first.isoformat(), last.isoformat())
     cpath = store.path_for(p.config, Path(store_folder(p)))
-    per_conv, conv_first = leads(cpath, site, p.tz, first, last)
+    from .audit_conversions_figures import marketing_of
+    per_conv, conv_first = leads(cpath, site, p.tz, first, last, marketing_of(p.config))
     conv_file = bool(cpath and Path(cpath).is_file() and conv_first)
     out = {}
     for c in found:

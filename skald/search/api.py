@@ -34,7 +34,9 @@ in the audit log, never a secret in an answer):
                                          synced stays in history
   POST integrations/search/sync          {site}: "Sync now", in the background; at
                                          most once in SYNC_MINUTES per site, 409
-                                         while a sync of the site runs
+                                         while a sync of the site runs; {resume:
+                                         true} (SKALD-104): "Resume", a stopped
+                                         history download resumes now
 
 A property is accepted only when it covers one of the site's host names
 (props.covers): one key serves every site of the install.
@@ -392,8 +394,10 @@ def sync_now(c, form):
             return c.no(429, f"Synced a moment ago: try again in {int(wait.total_seconds() // 60) + 1} "
                              "minutes.", retry_after=int(wait.total_seconds()))
     state.update(c.folder, site, "asked", at=state.now_text(now))
+    # SKALD-104: the card's Resume: a stopped history download resumes now, whatever its tries.
+    args = ["search", "sync"] + (["--resume"] if form.get("resume") is True else [])
     try:
-        spawn(c, site, ["search", "sync"])
+        spawn(c, site, args)
     except OSError as why:
         return c.no(503, f"The sync could not start ({why.strerror or why}).")
     c.log("search.sync", site, "sync now")

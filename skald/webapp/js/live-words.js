@@ -32,12 +32,14 @@ export function pillOf(verdict) {
 }
 
 // ------------------------------------------------------------------ Search
+export const RESUME_TRIES = 3;       // search/sync.py RESUME_TRIES: syncs that resume a stopped history
 const TOOL = { google: "Search Console", bing: "Bing Webmaster Tools" };
 const WHOSE = { google: "Google's", bing: "Bing's" };
 
 /* One engine's live state from GET integrations/search (engines[e]: connected, status,
    summary, busy), in plain words: {state, pill, words, busy}. state: off, syncing,
-   failing, waiting (connected, no figures yet), connected. */
+   stopped (the history download stopped, SKALD-104), failing, waiting (connected, no
+   figures yet), connected. */
 export function searchState(part, engine = "google") {
   const tool = TOOL[engine] || TOOL.google;
   if (!part || !part.connected) return { state: "off", pill: ["off", "Not connected"], words: `${tool} is not connected yet.`, busy: false };
@@ -45,6 +47,12 @@ export function searchState(part, engine = "google") {
   const sum = part.summary || {};
   const b = st.backfill;
   const days = Number(sum.days || 0);
+  // SKALD-104: a download whose process died (running, the site's sync not busy) or that failed.
+  if (b && (b.state === "failed" || (b.state === "running" && part.busy === false))) {
+    const again = Number(b.tries || 0) >= RESUME_TRIES ? " Press Resume in Settings › Leads & tools › Search Console & Bing to try again." : " The next sync resumes it.";
+    return { state: "stopped", pill: ["warn", "History stopped"], busy: false, tech: b.error || null,
+      words: `Connected. Getting ${WHOSE[engine] || "the engine's"} history stopped at ${n(b.done || 0)} of ${n(b.of || 0)} weeks;${days ? ` the ${n(days)} days already here stay.` : " no day is here yet."}${again}` };
+  }
   if (b && (b.state === "running" || b.state === "queued")) {
     const of = Number(b.of || 0);
     const got = of ? `${n(b.done || 0)} of ${n(of)} weeks` : "starting";

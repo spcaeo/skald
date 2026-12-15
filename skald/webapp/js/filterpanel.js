@@ -14,7 +14,7 @@
 import * as S from "./state.js";
 import { opened as routeOpened, closed as routeClosed } from "./overlays.js";
 import { h, n, toast, reduced, ICON } from "./ui.js";
-import { rangeOf, need, viewList } from "./data.js";
+import { rangeOf, need, viewList, hasVisits, needVisits } from "./data.js";
 import { opt } from "./sections.js";
 import { shown } from "./labels.js";
 import { short } from "./ui.js";
@@ -100,6 +100,19 @@ const blank = (dim = "country") => ({ dim, op: opsOf(dim)[0], vals: [] });
 const clone = (t) => JSON.parse(JSON.stringify(t));
 
 export function openFilters(m, s, from) {
+  // The counts are over the period's visits (SKALD-99): its stored days first, then the dialog,
+  // the button busy meanwhile; not when the page moved to another tab or period by then.
+  const period = rangeOf(m, s);
+  if (!hasVisits(m, period)) {
+    from?.setAttribute?.("aria-busy", "true");
+    const asked = S.read();
+    needVisits(m, period).catch(() => null).then(() => {
+      from?.removeAttribute?.("aria-busy");
+      const now = S.read();
+      if (["tab", "range", "from", "to", "view", "inc"].every((k) => (now[k] || "") === (asked[k] || ""))) openFilters(m, now, from);
+    });
+    return null;
+  }
   if (open) open.close(false);
   const base = kept(m, s);
   const total = base.list.length;

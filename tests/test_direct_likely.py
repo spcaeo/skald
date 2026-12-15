@@ -357,13 +357,14 @@ class TestTheAudit(unittest.TestCase):
         self.assertEqual(day["direct_likely"], WANT)
         self.assertEqual(got["direct_likely"]["share_window_minutes"], 30)
         self.assertIn("Likely, never certain", got["direct_likely"]["method"])
-        visits = json.loads((data / "visits.json").read_text())
-        reasons = sorted(j["likely_direct"]["reason"] for j in visits["journeys"]
-                         if j.get("likely_direct"))
+        from skald import journey_files    # each stored day's visits (SKALD-99)
+        stored = journey_files.read(data)
+        reasons = sorted(j["likely_direct"]["reason"] for j in stored if j.get("likely_direct"))
         self.assertEqual(reasons, ["checkout"] * 4 + ["in_app"] * 2 + ["shared"] * 4)
         # Names and counts only: no query value of a landing address is kept.
         kept = json.dumps([day["direct_likely"], got["direct_likely"],
-                           [j.get("likely_direct") for j in visits["journeys"]]])
+                           [j.get("likely_direct") for j in stored],
+                           (data / "visits.json").read_text()])
         for value in ("cs_test_a1", "ABC", "EC-1", "igshid"):
             self.assertNotIn(value, kept, value)
 

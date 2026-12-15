@@ -162,7 +162,7 @@ are not `cited`.
    "perplexity.ai":{"cited":1,"fetched":1,"same_page":0,"likely":0}}}
 ```
 
-## Journeys (visits.json)
+## Journeys (visits.json today, data/journeys/&lt;day&gt;.json)
 
 A likely visit's journey carries `likely_ai`: `{"name": assistant or
 "(more than one)", "names": [every assistant in the window], "minutes":

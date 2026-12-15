@@ -69,6 +69,7 @@ The set-up dialog **Add the script tag**, step 2, has these lines for nginx, Apa
 | Share across subdomains | `data-share-subdomains="true"` | `www.` and `app.` see the same anonymous ID, kept in a first-party cookie. An admin can switch this on in Skald instead (below) |
 | Other domains you own | `data-link-domains="..."` | links to those domains carry the anonymous ID |
 | Accept the ID from your other domains | `data-accept-id="true"` | this site takes the ID a link from your other domains brought (below) |
+| Give Microsoft Clarity the visitor ID | `data-clarity="true"` | if Clarity runs on your pages, it gets the anonymous ID as its custom tag (below) |
 
 ## What it tracks by itself
 
@@ -134,7 +135,7 @@ On a Next.js or other single-page site, a click inside the site loads no new HTM
 
 ## What it never collects
 
-- No text a person typed, and no form field's value.
+- No text a person typed, and no form field's value. So a lead the tag counts has no name or email. Its details on Leads & sales › Leads say so and link to the way to send names: the lead hook from whatever saves your form (the WordPress plugin, one file for PHP, Node or Python), or your booking tool for bookings.
 - No phone number or email address from a link.
 - No IP address and no browser details are stored. Skald uses the address only in memory, to find the country and to limit abuse, and then drops it.
 - No third-party code, and nothing sent anywhere but your Skald server (or your own site, if you serve the tag from there).
@@ -206,6 +207,10 @@ When a page opens with a valid `skv` in its address, the tag keeps that ID as th
 - If your other domain does not run the tag, its own code can read `skv` and pass it to Skald, for example as `vid` in your site's lead push. See [Webhooks](webhooks.md).
 
 For subdomains of one domain (`www.` and `app.`), tick **Share across subdomains** instead, or switch it on in Skald (above). If the shared cookie does not work on your host (some free hosting addresses refuse it), the ID still works on each subdomain on its own.
+
+## Microsoft Clarity
+
+Only if you ask for it: tick **Give Microsoft Clarity the visitor ID** (it adds `data-clarity="true"` to the tag). Without it the tag never calls Clarity. With it, visitor IDs on (and consent, where you ask for it), when Microsoft Clarity runs on the page the tag gives Clarity the visitor ID as a custom tag, `skald_vid`, once per page. A row on Leads & sales › Leads then tells owners and admins its value: in Clarity, open **Recordings › Filters › Custom tags › skald_vid** and pick it to watch that browser's sessions, for example someone who started a form and did not send it. Clarity shows a new tag within about 2 hours and keeps recordings 30 days. Clarity has no address that opens recordings already filtered, so Skald says the steps and copies the value. Without Clarity on the page the tag does nothing more. Your privacy notice should say that Clarity receives this ID: the notice Skald drafts has a marked line for it.
 
 ## Calendly links get utm_content
 

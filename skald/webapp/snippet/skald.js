@@ -7,8 +7,8 @@ if(n.doNotTrack=="1"||w.doNotTrack=="1"||n.globalPrivacyControl){w.skald=()=>nul
 var lc=s=>String(s||"").toLowerCase(),ga=(el,k)=>el.getAttribute(k),A=k=>S&&ga(S,"data-"+k),
 on=(t,e,f,c)=>t.addEventListener(e,f,c),bare=h=>lc(h).replace(/^www\./,""),
 END=A("endpoint")||ep(),SITE=lc(A("site")),ok=A("consent")!="required",
-SH=A("share-subdomains")=="true",LD=lc(A("link-domains")).split(/\s*,\s*/),K="skald.vid",
-vid,from,last,t0=Date.now(),seen=[],
+SH=A("share-subdomains")=="true",CL=A("clarity")=="true",LD=lc(A("link-domains")).split(/\s*,\s*/),K="skald.vid",
+vid,from,last,CT,t0=Date.now(),seen=[],
 CAL={event_type_viewed:"open",date_and_time_selected:"time_selected",event_scheduled:"booked"},
 tok=v=>lc(v).replace(/[^a-z0-9_.:-]+/g,"_").replace(/^[^a-z0-9]+/,"").slice(0,60),
 ends=(h,m)=>!!m&&(h==m||h.slice(-m.length-1)=="."+m),OK=/^skv_[\w-]{22}$/,P=new URLSearchParams(L.search),IN=P.get("skv"),RH="";
@@ -31,7 +31,7 @@ var c=(SH||AK)&&(d.cookie.match(/\bskald_vid=(skv_[\w-]{22})/)||[])[1],l;
 try{l=LS.getItem(K)}catch{}
 try{vid=IN||c||(OK.test(l)?l:make());LS.setItem(K,vid)}catch{}
 if(vid&&SH)ck(vid,34560000);return vid||null}
-function drop(){vid=from=last=IN=null;try{LS.removeItem(K);SS.removeItem("skald.src")}catch{}if(SH)ck("",0)}
+function drop(){vid=from=last=IN=CT=null;try{LS.removeItem(K);SS.removeItem("skald.src")}catch{}if(SH)ck("",0)}
 // the visit's source: referring site, utm_ tags, the ad click's kind (its ID with CK=1)
 function src(){if(from)return from;
 var Y=new URLSearchParams(L.search),g=k=>lc(Y.get("utm_"+k)).slice(0,60),o=[bare(RH),g("source"),g("medium"),g("campaign"),
@@ -54,7 +54,8 @@ scan=()=>{em();nf()};
 function tag(u){var v=id(),h=lc(u.hostname),p=u.searchParams,ch=0;if(!v)return"";
 if(ends(h,"calendly.com")&&!p.get("utm_content")){p.set("utm_content",v);ch=1}
 if((ends(h,"neetocal.com")||LD.some(m=>ends(h,m)))&&!p.get("skv")){p.set("skv",v);ch=1}return ch?u.href:""}
-function em(){if(!id())return;
+// SKALD-97: with data-clarity="true" (opt-in), Microsoft Clarity on the page gets the ID as its skald_vid tag, once
+function em(){if(!id())return;if(!CT&&CL&&w.clarity)try{w.clarity("set","skald_vid",vid);CT=1}catch{}
 d.querySelectorAll('iframe[src*="calendly.com"],[data-url*="calendly.com"],iframe[src*="neetocal.com"]').forEach(f=>{
 var k=f.tagName=="IFRAME"?"src":"data-url",x;try{x=tag(new URL(ga(f,k),L.href))}catch{}if(x)f.setAttribute(k,x)})}
 // SKALD-67: a typed field or a data-skald mark makes a form (docs/BEACON.md)

@@ -43,6 +43,7 @@ import time
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import MappingProxyType
 
 from .files import write_atomic
 
@@ -245,6 +246,58 @@ def load_list(folder: Path, name: str) -> dict | None:
     return got if isinstance(got, dict) and isinstance(got.get("networks"), list) else None
 
 
+# Lists parsed once per process (SKALD-103). A live round counts and draws every site in
+# one process; each count, draw and Bots file read the same ~20 lists, and parsing their
+# addresses took 0.6 s each time (396 parses in a 22-site redraw). Keyed by the file's
+# inode, time and size: verify-bots writes a list anew (write_atomic), so a fetched list
+# is read again at once.
+_PARSED: dict[str, tuple[tuple, object, "NetSet | None"]] = {}
+
+
+def _stamp(path: Path) -> tuple | None:
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    return (st.st_ino, st.st_mtime_ns, st.st_size)
+
+
+def _parsed(folder: Path, name: str) -> tuple[dict | None, "NetSet | None"]:
+    """(what is known of the stored list: {"fetched", "error", "networks": how many}, or
+    None; its NetSet or None), parsed once per version of the file. The list's addresses
+    are not kept, only the NetSet made of them. Both are shared between Verifiers: read
+    them, never change them."""
+    path = Path(folder) / f"{name}.json"
+    stamp = _stamp(path)
+    got = _PARSED.get(str(path))
+    if stamp is not None and got is not None and got[0] == stamp:
+        return got[1], got[2]
+    entry = load_list(folder, name) if stamp is not None else None
+    nets = NetSet(entry["networks"]) if entry and entry.get("networks") else None
+    about = None if entry is None else {"fetched": entry.get("fetched"), "error": entry.get("error"),
+                                        "networks": len(entry.get("networks") or [])}
+    if stamp is None:
+        _PARSED.pop(str(path), None)
+    else:
+        _PARSED[str(path)] = (stamp, about, nets)
+    return about, nets
+
+
+def _dns_file(folder: Path) -> dict | None:
+    """dns.json's contents, read once per version of the file (as _parsed)."""
+    path = Path(folder) / DNS_FILE
+    stamp = _stamp(path)
+    got = _PARSED.get(str(path))
+    if stamp is not None and got is not None and got[0] == stamp:
+        return got[1]
+    data = _read_json(path) if stamp is not None else None
+    if stamp is None:
+        _PARSED.pop(str(path), None)
+    else:
+        _PARSED[str(path)] = (stamp, data, None)
+    return data
+
+
 def _fresh(entry: dict | None, now: datetime) -> bool:
     if not entry or not entry.get("networks"):
         return False
@@ -275,20 +328,19 @@ class Verifier:
         if self.folder is None:
             return
         for name in LISTS:
-            entry = load_list(self.folder, name)
-            if entry and entry.get("networks"):
-                self.sets[name] = NetSet(entry["networks"])
+            entry, nets = _parsed(self.folder, name)
+            if nets is not None:
+                self.sets[name] = nets
                 if _fresh(entry, self.now):
                     self.fresh.add(name)
-        hosting = load_list(self.folder, "hosting")
-        if hosting and hosting.get("networks"):
-            self.hosting_set = NetSet(hosting["networks"])
+        self.hosting_set = _parsed(self.folder, "hosting")[1]
         for name, (cdn, _) in CDN_LISTS.items():
-            entry = load_list(self.folder, name)
-            if entry and entry.get("networks"):
-                self.cdn_sets[cdn] = NetSet(entry["networks"])
-        dns = _read_json(self.folder / DNS_FILE)
-        self.dns = dns.get("answers", {}) if isinstance(dns, dict) else {}
+            nets = _parsed(self.folder, name)[1]
+            if nets is not None:
+                self.cdn_sets[cdn] = nets
+        dns = _dns_file(self.folder)
+        # Shared with every Verifier of this process (_dns_file): read-only.
+        self.dns = MappingProxyType(dns.get("answers", {}) if isinstance(dns, dict) else {})
 
     def status(self, name: str, address: str, agent: str = "") -> str | None:
         vendor = vendor_of(name)
@@ -370,15 +422,15 @@ class Verifier:
         """{list: {"fetched","networks","ok","error"}} for bots.json."""
         out = {}
         for name in ALL_LISTS:
-            entry = load_list(self.folder, name) if self.folder else None
+            entry = _parsed(self.folder, name)[0] if self.folder else None
             out[name] = {"fetched": (entry or {}).get("fetched"),
-                         "networks": len((entry or {}).get("networks") or []),
+                         "networks": (entry or {}).get("networks") or 0,
                          "ok": bool(entry and entry.get("networks") and not entry.get("error")),
                          "error": (entry or {}).get("error")}
         return out
 
     def dns_summary(self) -> dict:
-        got = _read_json(self.folder / DNS_FILE) if self.folder else None
+        got = _dns_file(self.folder) if self.folder else None
         return {"addresses": len(self.dns),
                 "checked_at": got.get("checked_at") if isinstance(got, dict) else None}
 

@@ -64,9 +64,16 @@ class Rules(unittest.TestCase):
             "/traffic/_app/app.css?v=0a1b2c3d4e5f": IMMUTABLE,
             "/traffic/_app/js/main.js": REVALIDATE,           # no version: never kept unasked
             "/traffic/_app/js/main.js?v=1&x=2": REVALIDATE,
+            "/traffic/_app/js/tabs/x.js?v=": REVALIDATE,    # no version in the table (SKALD-102)
             "/traffic/shop.example.com/data/overview.json": REVALIDATE,
             "/traffic/shop.example.com/blog/data/pages.json": REVALIDATE,
             "/traffic/shop.example.com/data/slim/not_found.json": REVALIDATE,
+            # A stored day's visits (SKALD-99): at its version's address for a year, else asked again.
+            "/traffic/shop.example.com/data/journeys/2026-12-10.json?v=0a1b2c3d4e5f": IMMUTABLE,
+            "/traffic/shop.example.com/blog/data/journeys/2026-12-10.json?v=0a1b2c3d4e5f": IMMUTABLE,
+            "/traffic/shop.example.com/data/journeys/2026-12-10.json": REVALIDATE,
+            "/traffic/shop.example.com/data/journeys/2026-12-10.json?v=1&x=2": REVALIDATE,
+            "/traffic/shop.example.com/data/journeys/index.json": REVALIDATE,
             "/traffic/shop.example.com/data/sites.json": NEVER,   # the helper's, per person
             "/traffic/sites.json": NEVER,
             "/traffic/": NEVER,

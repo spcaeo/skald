@@ -22,11 +22,17 @@ from time import monotonic
 
 from . import live_steps, slim
 from .classify import Group, ads_checks
-from .files import write_atomic
+from .files import json_text, unchanged, write_atomic
 from .visits import VisitStats, sentence
 
 SCHEMA_VERSION = 1
+# A file a field was taken out of has a version of its own (DATA-CONTRACT.md: a field is
+# never removed without a version change). visits.json 2: no `journeys` (SKALD-99).
+FILE_VERSIONS = {"visits": 2}
 DAYS = 180
+# Written at every redraw even when unchanged (SKALD-100): the page reads its time as "now"
+# for its own stamps (webapp/js/tabs/quality.js).
+ALWAYS_WRITTEN = frozenset({"quality"})
 GROUPS = [g.value for g in Group]
 FILES = ("overview", "live", "visits", "hourly", "breakdowns", "health", "bots", "ours",
          "not_found", "ai_activity", "campaigns", "pages", "insights")
@@ -93,10 +99,10 @@ class Page:
         self.states = {e["day"].isoformat(): e for e in self.daily}
         self.extras = page_extras(history, key, self.first, self.anchor)
 
-    def envelope(self) -> dict:
+    def envelope(self, name: str | None = None) -> dict:
         view = ({"slug": self.view.slug, "name": self.view.name, "rule": self.view.describe()}
                 if self.view else None)
-        return {"schema_version": SCHEMA_VERSION,
+        return {"schema_version": FILE_VERSIONS.get(name, SCHEMA_VERSION),
                 "generated_at": datetime.now(timezone.utc).astimezone(self.tz)
                 .isoformat(timespec="seconds"),
                 "site": self.site, "view": view, "timezone": str(self.tz)}
@@ -216,10 +222,12 @@ def live(p: Page) -> dict:
 
 
 def visits(p: Page) -> dict:
+    """The days' visit figures and today's journeys. The stored days' journeys are not
+    here (a second copy, 7.7 MB on the biggest site, that the page never read): each day's
+    are data/journeys/<day>.json (journey_files.py, SKALD-99)."""
     from .store_visits import journey_days
     stats = _visit_stats(p)
     keep = journey_days(p.config)
-    stored = p.history.journeys(p.key, p.today - timedelta(days=keep), p.anchor)
     today = None
     if p.snap:
         today = {"state": p.snap.get("state"), "stats": None, "journeys": [],
@@ -234,7 +242,7 @@ def visits(p: Page) -> dict:
     return {"journey_days": keep,
             "days": p.per_day(lambda d, e: {"stats": stats_dict(stats.get(d)), **_engagement(
                 (p.extras.get(d) or {}).get("engagement"), (p.extras.get(d) or {}).get("returning"))}),
-            "journeys": _with_summary(stored), "today": today}
+            "today": today}
 
 
 def _engagement(blob: dict | None, ret: dict | None) -> dict:
@@ -455,15 +463,30 @@ def write(folder: Path, page: Page) -> list[Path]:
     written = []
     for name in names:
         began = monotonic()
-        body = {**page.envelope(), **build_one(name, builders[name], page, failures)}
+        built = build_one(name, builders[name], page, failures)
+        body = {**page.envelope(name), **built}
         live_steps.file_took(name, monotonic() - began)    # SKALD-80
         path = Path(folder) / "data" / f"{name}.json"
-        # With its gzip copy beside it, which nginx sends (gzip_static, DEPLOY.md).
-        write_atomic(path, json.dumps(body, ensure_ascii=False, separators=(",", ":")) + "\n",
-                     pack=True)
+        # With its gzip copy beside it, which nginx sends (gzip_static, DEPLOY.md). Not written
+        # again when its content is unchanged (SKALD-100): a browser's copy then answers 304.
+        # The envelope's time is left out of that; a file whose own `generated_at` is content
+        # (live.json: the snapshot's) keeps it in, and quality.json, whose time the page reads
+        # as "now" for its stamps, is always written.
+        volatile = () if "generated_at" in built else ("generated_at",)
+        text, digest = json_text(body, volatile)
+        if name in ALWAYS_WRITTEN or not unchanged(path, digest):
+            write_atomic(path, text, pack=True)
         written.append(path)
-        # The app's smaller copy of the biggest files, checked against them (slim.py).
-        if name in slim.NAMES and (copy := slim.write(folder, name, body)):
+        # The app's smaller copy of the biggest files, checked against them (slim.py): made
+        # again unless it is already of this file's content and this code (slim.current).
+        if name in slim.NAMES and not slim.current(folder, name, source := slim.source_of(digest)) \
+                and (copy := slim.write(folder, name, body, source)):
             written.append(copy)
+    # Each stored day's journeys in a file of its own (SKALD-99): the app fetches them per
+    # period, the MCP's funnel reads them; only a day stored again is written again.
+    from . import journey_files
+    began = monotonic()
+    journey_files.sync(Path(folder) / "data", page.history, page.key, page.first, page.anchor)
+    live_steps.file_took("journeys", monotonic() - began)
     failures.save()
     return written

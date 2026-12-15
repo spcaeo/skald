@@ -88,7 +88,7 @@ class SetupTools(TenantServer):
         self.assertTrue(page["ok"] and integ["ok"], (page, integ))
         lines = setup_items.items(None, status=integ["status"], tools=integ["tools"],
                                   settings=page["settings"], waiting=page["mail_waiting"],
-                                  yourtools=integ.get("yourtools"))
+                                  yourtools=integ.get("yourtools"), leads=integ.get("leads"))
         token = self.make(("mcp",))
         got = self.result(token, "setup_left", {"site": A})
         self.assertFalse(got["isError"], got)
@@ -254,8 +254,14 @@ class FinishedSite(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "www"
             (out / "example.com" / "data").mkdir(parents=True)
-            (out / "example.com" / "data" / "app.json").write_text(json.dumps(FINISHED["app"]))
-            parts = {k: FINISHED[k] for k in ("status", "tools", "settings")}
+            # As a run writes it since SKALD-100: today's part (the live count) beside app.json.
+            app = {k: v for k, v in FINISHED["app"].items() if k not in ("live", "journeys")}
+            part = {"today": app.get("today"), "live": FINISHED["app"].get("live"),
+                    "journeys": FINISHED["app"].get("journeys") or []}
+            self.assertIsNotNone(part["live"], "the fixture's live count is what this test reads")
+            (out / "example.com" / "data" / "app.json").write_text(json.dumps(app))
+            (out / "example.com" / "data" / "app_today.json").write_text(json.dumps(part))
+            parts = {k: FINISHED[k] for k in ("status", "tools", "settings", "leads")}
             ctx = Context(out, checker=lambda s: (True, "", False))
             with mock.patch.object(setup_items, "answers",
                                    return_value={**parts, "waiting": []}):

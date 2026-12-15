@@ -301,8 +301,16 @@ def run_each(contexts: list) -> list[int]:
             codes.append(c.args.run(c))
         except (KeyboardInterrupt, SystemExit):
             raise
-        except Exception:               # noqa: BLE001 - the next site still runs
+        except Exception as why:        # noqa: BLE001 - the next site still runs
             sys.stderr.write(f"{c.site}: {c.args.command} crashed; the other sites go on\n")
             traceback.print_exc()
+            from . import db_wait
+            # Who held the history file, after the traceback: the failure mail shows
+            # the log's last lines (SKALD-94). Not when the give-up line said it.
+            said = getattr(why, "holders_named", False)
+            who = (db_wait.holders(getattr(c, "db_path", None))
+                   if db_wait.busy(why) and not said else "")
+            if who:
+                sys.stderr.write(f"{c.site}: {who}\n")
             codes.append(2)
     return codes

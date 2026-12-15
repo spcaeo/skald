@@ -41,7 +41,7 @@ TOP_KINDS = ("page", "source")
 
 # ------------------------------------------------------------- today
 
-def today_block(db, site: str, tz, today: date, held: set) -> dict:
+def today_block(db, site: str, tz, today: date, held: set, marketing=frozenset()) -> dict:
     """Today's rows of the lead actions, every stage, newest first (at most
     TODAY_ROWS): {"day","state":"ok","total","tests","rows"} or, when today
     is withheld, {"day","state":"withheld","why"}. Anonymous: no visitor ID,
@@ -58,11 +58,15 @@ def today_block(db, site: str, tz, today: date, held: set) -> dict:
     # id and ref (2.25): a row opens its drawer, with its reference and Mark as test.
     # The page script's reference holds the visitor ID: never in this file (policy.shown_ref).
     from .people.policy import shown_ref
-    from .conversions.store import repeat_finishes
+    from .conversions.not_leads import left_out
+    from .conversions.store import _again
     # `repeat` (2.26): the lead finished again (a paid after its completed): listed, not a lead.
-    again = repeat_finishes(db, site)
+    # SKALD-97: `not_lead` says why a row of the lead actions is no lead (marketing, tag_only).
+    base = _again(db, site)
+    why = left_out(db, site, marketing, base)
+    again = base | set(why)
     rows = [{"id": r["id"], "ref": shown_ref(r["tool"], r["external_ref"], False),
-             "repeat": r["id"] in again,
+             "repeat": r["id"] in again, "not_lead": why.get(r["id"]),
              "at": _local(r["at"], tz), "action": r["action"], "stage": r["stage"],
              "tool": r["tool"], "source": r["source_type"], "first_source": r["first_source"],
              "campaign": r["campaign"], "landing": r["landing"], "country": r["country"],
@@ -74,7 +78,8 @@ def today_block(db, site: str, tz, today: date, held: set) -> dict:
             "tests": sum(1 for r in found if r["test"]), "rows": rows}
 
 
-def by_now(db, site: str, tz, today: date, now, held: set, since: str | None) -> dict:
+def by_now(db, site: str, tz, today: date, now, held: set, since: str | None,
+           marketing=frozenset()) -> dict:
     """conversions.json `today.by_now`: yesterday's leads from midnight to
     `now`'s local time of day, and both days' leads by local hour (today's
     whole so far, yesterday's to that time). A lead: a finished row of the
@@ -89,7 +94,7 @@ def by_now(db, site: str, tz, today: date, now, held: set, since: str | None) ->
            "state": "ok", "leads": None, "hours": None, "today_hours": None}
 
     from .conversions.store import repeat_finishes
-    again = repeat_finishes(db, site)            # one lead counts once (2.26)
+    again = repeat_finishes(db, site, marketing=marketing)   # one lead counts once (2.26)
 
     def hours(lo, hi) -> list[int]:
         got = [0] * 24
@@ -121,7 +126,7 @@ SAME_TIME_BACK = (7, 30, 90)
 
 
 def same_time(db, site: str, tz, today: date, now, held: set, since: str | None,
-              back=SAME_TIME_BACK) -> dict:
+              back=SAME_TIME_BACK, marketing=frozenset()) -> dict:
     """conversions.json `today.same_time` (2.27): for each period of `back` days
     that ends today so far, the last day of the period before it (today minus
     `back`) counted from midnight to `now`'s local time of day, so the period
@@ -135,7 +140,7 @@ def same_time(db, site: str, tz, today: date, now, held: set, since: str | None,
     from .conversions.store import repeat_finishes, stamp
     from .conversions_data import _stamp
     t = now.astimezone(tz)
-    again = repeat_finishes(db, site)
+    again = repeat_finishes(db, site, marketing=marketing)
     out = {"time": t.strftime("%H:%M:%S"), "days": []}
     for k in back:
         d = today - timedelta(days=k)
@@ -333,7 +338,7 @@ def add_to(found: dict, blob: dict | None, anchor: date, config: dict, path, sit
     if items:
         from . import audit_conversions_leads
         try:
-            bad = audit_conversions_leads.check_insights(path, site, tz, items)
+            bad = audit_conversions_leads.check_insights(path, site, tz, items, config)
         except Exception as why:        # noqa: BLE001 - unchecked findings are left out
             bad = {i: [f"the recount could not run: {type(why).__name__}: {why}"]
                    for i in range(len(items))}
@@ -376,7 +381,7 @@ def period_leads(config: dict, history, site: str, tz, first: date, last: date) 
     day from conversions_data.figures (the Conversions tab's own rows).
     audit_client_reports.recount_leads counts the same by its own SQL."""
     from . import conversions_data as cd
-    from .conversions import store
+    from .conversions import not_leads, store
     path = store_of(config, history)
     if path is None:
         return None
@@ -385,7 +390,8 @@ def period_leads(config: dict, history, site: str, tz, first: date, last: date) 
         since = cd.recorded_since(config, db, site, tz)
         if since is None or first.isoformat() < since:
             return {"state": "not_recorded", "since": since}
-        per = cd.figures(db, site, tz, first, last, store.stamp(), 0)
+        per = cd.figures(db, site, tz, first, last, store.stamp(), 0,
+                         marketing=not_leads.labels(config))
     finally:
         db.close()
     by: Counter = Counter()

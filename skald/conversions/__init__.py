@@ -133,6 +133,34 @@ BEACON_ACTIONS = {
 # seconds of the last one kept: a second form focus or a reload is not a
 # second start.
 BEACON_REPEAT_SECONDS = 30 * 60
+# One lead, two roads (SKALD-95): a script-tag finish (tool BEACON_TOOL) is the
+# same lead as a finish another tool sent for the same visitor ID and action no
+# more than this many seconds before or after it (the site's server, a
+# booking tool's webhook). The other tool's row is the lead, with the name and
+# email; the tag's row is one of its steps, listed and never counted
+# (store.repeat_finishes; second count audit_conversions_figures.once). On
+# one client site the two were 0-2 s apart; 2 minutes leaves room for a slow
+# server or a webhook retry.
+PAIR_SECONDS = 2 * 60
+# Not a lead (SKALD-97, conversions/not_leads.py): finished rows of a lead action that
+# stay stored and listed on Leads & sales › Leads, never counted, by kind:
+#   MARKETING  the row's label is one the site lists in `conversions.marketing_labels`
+#              (MARKETING_SETTING: a guide download, a newsletter sign-up);
+#   TAG_ONLY   a script-tag finish (BEACON_TOOL) no other tool confirmed (not paired)
+#              while another tool sent a finish of the same action in the TAG_ONLY_DAYS
+#              before it (or at the same second): the site's own server reports its
+#              forms, so a form only the page saw is not confirmed. A site whose server
+#              sends nothing still counts every tag finish.
+# The Leads list also holds DROPPED rows: a script-tag start of a lead action with no
+# finish of a lead action, from any tool, by the same visitor ID within
+# DROP_OFF_SECONDS after it (from the start's own second to that many seconds on), once
+# that time has passed. A listing, never a figure.
+MARKETING = "marketing"
+TAG_ONLY = "tag_only"
+DROPPED = "dropped"
+MARKETING_SETTING = ("conversions", "marketing_labels")
+TAG_ONLY_DAYS = 7
+DROP_OFF_SECONDS = 30 * 60
 # Page views of one visitor ID no more than this many seconds apart are one
 # visit (a script-tag conversion's landing; a filled lead's last touch, 2.45).
 VISIT_GAP = 30 * 60

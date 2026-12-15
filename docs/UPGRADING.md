@@ -245,6 +245,11 @@ for Site › Not found's **Who asked**); the upgrade copies the file aside as `.
 Take a backup first, as for every schema change. No recount, nothing to set, no nginx change.
 Who asked is kept from the upgrade on, only while `privacy.keep_ips` keeps addresses.
 
+**2.64.0:** no schema change, no recount, nothing to set, no host nginx change. `visits.json`
+is `schema_version` 2 (its `journeys` moved to `data/journeys/<day>.json`) and `app.json`
+version 2 keeps today's live part in `app_today.json`: a script reading them changes with them.
+The script tag gives Microsoft Clarity the visitor ID only with `data-clarity="true"`.
+
 ## Docker
 
 An image is never changed in place: `upgrade` in a container says to pull the

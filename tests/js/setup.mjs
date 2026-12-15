@@ -17,7 +17,9 @@ const S = (value, source = "default") => ({ value, source });
 // ---- a brand-new site: nothing read yet
 {
   const got = by(setupItems(model(null)));
-  assert.deepEqual(Object.keys(got), ["logs", "assets", "countries", "script", "lead", "mail", "privacy", "search"]);
+  assert.deepEqual(Object.keys(got), ["logs", "assets", "countries", "script", "lead", "leads", "mail", "privacy", "search"]);
+  assert.equal(got.leads.state, "unknown", "SKALD-106: not answered: never done");
+  assert.ok(!got.leads.optional, "leads hold the set-up open");
   assert.equal(got.logs.state, "todo");
   assert.equal(got.logs.act, "logs");
   assert.equal(got.assets.state, "wait");
@@ -66,9 +68,14 @@ const S = (value, source = "default") => ({ value, source });
   assert.match(got.privacy.says, /kept with each visit for 30 days/);
   assert.ok(!setupDone(Object.values(got)), "the log still needs its fix");
   status[0] = { id: "logs", state: "OK", says: "readable" };
-  got = setupItems(model({ requests: 9, hits: { people: 3 }, by: { country: { US: 3 } } }), { status, tools: [], settings, waiting: [] });
+  got = setupItems(model({ requests: 9, hits: { people: 3 }, by: { country: { US: 3 } } }), { status, tools: [], settings, waiting: [], leads: { first: "2026-10-12T09:00:00Z" } });
   assert.equal(by(got).lead.state, "todo", "no lead hook: to do, but optional");
   assert.ok(setupDone(got), "optional items do not hold the list open");
+  // SKALD-106: no lead ever (the tag and the hooks set up or not): the set-up is not finished.
+  got = setupItems(model({ requests: 9, hits: { people: 3 }, by: { country: { US: 3 } } }), { status, tools: [], settings, waiting: [], leads: { first: null } });
+  assert.equal(by(got).leads.state, "todo");
+  assert.equal(by(got).leads.act, "lead");
+  assert.ok(!setupDone(got), "visits alone do not finish the set-up");
   // A recipient waiting for the confirm link; privacy left at the default.
   got = by(setupItems(model(null), { status, tools: [], settings: { ...settings, "privacy.keep_ips": S(false) }, waiting: ["second@example.com"] }));
   assert.equal(got.mail.state, "todo");

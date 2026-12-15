@@ -623,7 +623,8 @@ def helper_answers(root: Path, site_dir: Path) -> dict:
     from zoneinfo import ZoneInfo
     cfg = load_config(root / "config.yml")
     tz = ZoneInfo(dt.TZ_NAME)
-    app = json.loads((site_dir / "data" / "app.json").read_text())
+    from skald.dashboard_webapp import read_app
+    app = read_app(site_dir / "data" / "app.json")      # with today's part (SKALD-100)
     anchor, today = date.fromisoformat(app["anchor"]), date.fromisoformat(app["today"])
     folder = site_dir / "data" / "demo"
     folder.mkdir(parents=True, exist_ok=True)
@@ -677,7 +678,9 @@ def helper_answers(root: Path, site_dir: Path) -> dict:
     # every visit of today. Labels, times and pages: no address, no visitor ID.
     from skald.people.policy import shown_ref
     from skald.people.timeline import visitor
-    for j in app.get("journeys") or []:
+    # Today's visits are in app.json; each stored day's in data/journeys/<day>.json (SKALD-99).
+    from skald.journey_files import read as stored_journeys
+    for j in list(app.get("journeys") or []) + stored_journeys(site_dir / "data"):
         ft = j.get("first_touch") or {}
         if j.get("seq") is None or (ft.get("by") not in ("vid", "address", "hash") and j.get("day") != app["today"]):
             continue

@@ -12,7 +12,7 @@
 import { setSearchHosts } from "./search-words.js";
 import * as S from "./state.js";
 import { h, ICON, reduced, toast, untip, short } from "./ui.js";
-import { load, refresh as postRefresh, rangeOf, markersByDay, has, need, newerStamp, nextWords } from "./data.js";
+import { load, refresh as postRefresh, rangeOf, markersByDay, has, need, newerStamp, nextWords, rememberedPlan } from "./data.js";
 import { setRefresh } from "./refresh-hook.js";
 import { TAB_RENDER } from "./tabs/index.js";
 import { framed } from "./tabs/settings-frame.js";
@@ -43,7 +43,7 @@ import { shown } from "./labels.js";
 import { info, quietKpis } from "./tabs/tiles.js";
 import { PRIVACY } from "./tabs/about.js";
 import { buildNav, mark, badge, brand, siteChip, railFoot, openDrawer, trailOf } from "./nav.js";
-import { ME, loadMe, sessions, signOut } from "./access.js";
+import { ME, loadMe, askMe, sessions, signOut } from "./access.js";
 import { planBanner } from "./tabs/billing.js";
 import { updateBanner } from "./updates.js";
 import { welcomeBanner } from "./welcome.js";
@@ -494,15 +494,20 @@ async function render(s, { keepScroll = false, changed = false } = {}) {
   // The big files this tab is drawn with (data.js LAZY), when the page does not have them yet:
   // a "Loading" line in the panel meanwhile, never a blank page (2.41). The 2-minute refresh
   // may swap the model while we wait: ask the new one too.
+  // The stored days' visits of the period (SKALD-99) come the same way, for the tabs that list them.
   const want = s.missing ? [] : tabFiles(s.tab, s);
-  if (!has(model, want)) {
+  if (!has(model, want, s)) {
+    const why = has(model, want) ? " The visits of this period are fetched the first time they are shown." : " Its page lists are fetched the first time it opens.";
     panel.replaceChildren(h("div", { class: "state lazy-wait", role: "status", "aria-busy": "true" },
-      h("div", null, h("strong", null, `Loading ${S.nameOf(s.tab)}…`), " Its page lists are fetched the first time it opens.")));
-    while (!has(model, want)) {
-      await need(model, want);
+      h("div", null, h("strong", null, `Loading ${S.nameOf(s.tab)}…`), why)));
+    while (!has(model, want, s)) {
+      await need(model, want, s);
       if (current !== s) return;
     }
   }
+  // SKALD-101: the files the page start asked for come on their own; note what this draw
+  // reads of one still on its way (data.js load, `missed`).
+  model.missed?.clear();
   untip();
   // A page's drawers (drill-down, request detail) belong to the render that opened them.
   closeDrawers("page");
@@ -527,6 +532,18 @@ async function render(s, { keepScroll = false, changed = false } = {}) {
   // modeBanner: while Compare is on, what A and B are, or why not (modes.js).
   const banners = s.missing ? [] : [demoBanner(), welcomeBanner(), updateBanner(), planBanner(), modeBanner(model, s), filterBanner(s)].filter(Boolean);
   const content = [body].flat(Infinity).filter(Boolean);
+  // SKALD-101: the tab read a file the page start has not got yet: it is not shown drawn from
+  // half its files. "Loading" in its place, and drawn again when they come (an Overview panel
+  // that waits on its own, lazy.js later, does not hold the rest).
+  if (model.missed?.size) {
+    const wanted = [...model.missed];
+    panel.replaceChildren(h("div", { class: "state lazy-wait", role: "status", "aria-busy": "true" },
+      h("div", null, h("strong", null, `Loading ${name}…`))));
+    try { await need(model, wanted); } catch { /* drawn with what came */ }
+    if (current !== s) return;
+    current = prev;            // the draw again is still a move from `prev` (its scroll, its entrance)
+    return render(s, { keepScroll, changed });
+  }
   if (sec) {
     // A section: its tabs right under the bar's title, the notices and the chosen tab's page in the strip's panel.
     const tabs = sec.tabs.filter(([k]) => S.shown(k)).map(([k, nm]) => {
@@ -572,15 +589,31 @@ async function boot() {
   buildNav();
   keys(actions, finds);
   const s = S.read();
+  // SKALD-101: ask for everything at once. The data files the page had last time go out
+  // beside app.json (data.js rememberedPlan), and "who am I" beside them, unless the page
+  // was the demo (no helper to ask); the page draws once app.json is in, each tab and
+  // Overview panel when its own files are.
+  const plan = rememberedPlan(s.view);
+  const build = loadBuild();
+  const me = plan && !plan.demo ? askMe() : null;
   try {
-    [model] = await Promise.all([load(s), loadBuild()]);
+    [model] = await Promise.all([load(s, { early: true }), build]);
   } catch (e) {
     return fail(e);
   }
   // The sidebar: the site button (its logo, its name, the tool's name from build.json), which
   // opens the site switcher; the tab's icon becomes the site's (nav.js brand, logo.js). Its foot below.
+  // The site list may still be on its way: the button again when it comes.
   brand(model.site, model.x.sites, toolName());
-  await loadMe(model);
+  if (!has(model, ["sites"])) need(model, ["sites"]).then(() => brand(model.site, model.x.sites, toolName())).catch(() => {});
+  // Once every file the start asked for is in: what was read of one still on its way after
+  // a tab was drawn (its crumbs, a drawer, a fold opened early, a sub-view) is drawn again,
+  // once, so nothing stays drawn from half the files.
+  const started = model;
+  Promise.all([...(started.lazy?.wait?.values() || [])]).then(() => {
+    if (model === started && started.missed?.size && current) render(current, { keepScroll: true, changed: true });
+  }).catch(() => {});
+  await loadMe(model, me);
   setZone(s.tz, model.tz);
   // The sidebar's foot: Settings opens the settings pages (their own menu); the round
   // button beside it holds the reader's choices: theme, time zone, help, sign out.

@@ -238,9 +238,9 @@ class TestTheAudit(unittest.TestCase):
         self.assertEqual(day["ai_likely"], WANT)
         self.assertEqual(got["likely_ai"]["window_minutes"], 15)
         self.assertIn("Likely, never certain", got["likely_ai"]["method"])
-        visits = json.loads((self.box.root / "www" / "example.com" / "data" / "visits.json")
-                            .read_text())
-        marked = [j["likely_ai"]["name"] for j in visits["journeys"] if j.get("likely_ai")]
+        from skald import journey_files    # each stored day's visits (SKALD-99)
+        stored = journey_files.read(self.box.root / "www" / "example.com" / "data")
+        marked = [j["likely_ai"]["name"] for j in stored if j.get("likely_ai")]
         self.assertEqual(sorted(marked), ["(more than one)", "chatgpt.com"])
 
 

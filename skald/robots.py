@@ -253,14 +253,23 @@ def check(totals, blob: dict | None, problems: list) -> None:
 
 # ----------------------------------------------------------- robots.json
 
-def _disallowed(rp: RobotFileParser | None, token: str | None, paths: dict) -> tuple[int, list]:
+def _disallowed(rp: RobotFileParser | None, token: str | None, paths: dict,
+                seen: dict | None = None) -> tuple[int, list]:
+    """(requests to paths robots.txt shuts this crawler out of, the top 10). `seen`
+    keeps each (token, path) answer for one build: the same paths come back day after
+    day, and can_fetch took 1.7 s a redraw (SKALD-103)."""
     if rp is None or token is None:
         return 0, []
+    seen = {} if seen is None else seen
     hits = Counter()
     for path, n in paths.items():
         if path == OTHER:
             continue
-        if not rp.can_fetch(token, path or "/"):
+        key = (token, path)
+        ok = seen.get(key)
+        if ok is None:
+            ok = seen[key] = rp.can_fetch(token, path or "/")
+        if not ok:
             hits[path] += n
     return sum(hits.values()), [{"path": p, "n": n} for p, n in hits.most_common(10)]
 
@@ -277,7 +286,7 @@ def build(p) -> dict:
               "groups": parsed["groups"], "sitemaps": parsed["sitemaps"]}
     first = p.anchor - timedelta(days=DAYS - 1)
     blobs = p.history.extras(p.key, first, p.anchor, ("crawler_paths",))
-    days, totals = [], {}
+    days, totals, seen = [], {}, {}
     for e in p.daily:
         if e["day"] < first:
             continue
@@ -287,7 +296,7 @@ def build(p) -> dict:
         if p.has_figures(e):
             row["crawlers"] = None if blob is None else {}
         for name, got in (blob or {}).items():
-            n, _ = _disallowed(rp, token_of(name), got["paths"])
+            n, _ = _disallowed(rp, token_of(name), got["paths"], seen)
             row["crawlers"][name] = {"requests": got["requests"], "disallowed": n}
             agg = totals.setdefault(name, {"group": got["group"], "paths": Counter(),
                                            "days": 0, "last": ""})
@@ -301,7 +310,7 @@ def build(p) -> dict:
     today_counted = p.live_ok and ((p.snap.get("extras") or {}).get("crawler_paths")) is not None
     if p.live_ok:
         for name, got in (((p.snap.get("extras") or {}).get("crawler_paths")) or {}).items():
-            n, _ = _disallowed(rp, token_of(name), got["paths"])
+            n, _ = _disallowed(rp, token_of(name), got["paths"], seen)
             today[name] = {"requests": got["requests"], "disallowed": n}
             agg = totals.setdefault(name, {"group": got["group"], "paths": Counter(),
                                            "days": 0, "last": ""})
@@ -311,7 +320,7 @@ def build(p) -> dict:
     crawlers = []
     for name, agg in totals.items():
         token = token_of(name)
-        n, top = _disallowed(rp, token, agg["paths"])
+        n, top = _disallowed(rp, token, agg["paths"], seen)
         crawlers.append({
             "name": name, "group": agg["group"], "token": token,
             "applies": applies(parsed["groups"], token) if token else None,

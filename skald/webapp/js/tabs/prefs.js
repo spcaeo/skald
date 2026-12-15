@@ -132,9 +132,9 @@ function control(name, s) {
   if (s.kind === "choice") {
     el = h("select", { id, disabled: ro }, h("option", { value: "" }, name === "mail.smtp.security" ? "from the port" : "the default"), (s.choices || []).map((c) => h("option", { value: c, selected: c === s.value }, c)));
     get = () => ((el.value || null) === (s.value || null) ? undefined : el.value || null);
-  } else if (s.kind === "emails" || s.kind === "hosts" || s.kind === "prefixes" || s.kind === "pagepatterns") {
+  } else if (s.kind === "emails" || s.kind === "hosts" || s.kind === "prefixes" || s.kind === "pagepatterns" || s.kind === "labels") {
     const text = (s.value || []).join("\n");
-    el = h("textarea", { id, rows: "3", spellcheck: "false", disabled: ro, placeholder: s.kind === "prefixes" ? "/wp-content/\n/wp-includes/" : s.kind === "pagepatterns" ? "/status\n/preview/*\n?preview" : null }, text);
+    el = h("textarea", { id, rows: "3", spellcheck: "false", disabled: ro, placeholder: s.kind === "prefixes" ? "/wp-content/\n/wp-includes/" : s.kind === "pagepatterns" ? "/status\n/preview/*\n?preview" : s.kind === "labels" ? "newsletter-signup\nguide-download" : null }, text);
     get = () => {
       const items = el.value.split(/[\s,]+/).filter(Boolean);
       if (items.join("\n") === text) return undefined;
@@ -342,6 +342,9 @@ export const PARTS = {
     sub: "Off unless you turn it on. On, Skald reads each page of this site once to learn its own published and updated dates (from the page's structured data, its meta tags or a marked date tag), then again only when your sitemap says the page changed, and once a month. At most 500 pages a day, a few at a time, as Skald's own request: never counted as a visitor or a bot. Every updated date is kept, so Traffic › Pages and the search drawers mark each update. A page Skald cannot read (a bot check, an error) keeps your sitemap's date." },
   notpages: { title: "Not pages", names: ["site.not_pages_off", "site.not_pages_extra"],
     sub: "Machine addresses that are never a person reading a page: feeds, WordPress's API, Markdown copies for AI agents. Ticked, a request for one is not a page view; it still counts as a request, in its group. Untick one this site serves as a real page. Also not pages: your own, one per line, as /path, /prefix* or ?key, at most 20. Changes apply from the next run; stored days are recounted with backfill --force on the server." },
+  // SKALD-97: the lead labels that are marketing, not leads (conversions/not_leads.py).
+  marketing: { title: "Marketing forms", names: ["conversions.marketing_labels"],
+    sub: "The labels your site's server sends with forms that are marketing, not leads: a guide or template download, a newsletter sign-up, a video request. One per line, as your server sends them (Leads & sales › Leads shows each lead's label). Their forms stay listed on Leads (Show: Marketing forms) and are never counted as leads: not in the Leads figure, Overview's Leads tile, the mails or the funnels. Applies to every day kept, from the next redraw." },
   notforms: { title: "Not forms", names: ["site.script_posts"],
     sub: "A visit \"sent a form\" when it made a POST. Many pages also post by themselves, with nobody doing anything: an analytics or event beacon, an error report. Those are not forms: Skald's own endpoints, a POST answered 204 with no body, the well-known beacons listed below, and the paths you add here. Skald suggests a path when most page views send it (at least half of the visits that sent a POST, and a fifth of all visits, on 3 of the last 14 days); it never adds one by itself. A real contact or sign-up form stays a form. Changes apply from the next run; stored days are recounted with backfill --force on the server." },
   script: { title: "Script tag", names: ["beacon.visitor_ids", "beacon.share_subdomains"],
@@ -371,6 +374,11 @@ async function editBody(id, m) {
   return [sub ? h("p", { class: "set-edit-sub" }, sub) : null, slot];
 }
 for (const id of Object.keys(PARTS)) editPart(id, { title: PARTS[id].title, body: (m) => editBody(id, m) });
+
+/* SKALD-97: the Marketing forms card, on Settings › Leads & tools (set-leads.js). */
+export function marketingForms(m) {
+  return page("Marketing forms", "", (all, redraw, r) => [partOf("marketing", all, m, r)])[1];
+}
 
 /* A card as rows, its line behind the "?" by its title. */
 export function partOf(id, all, m, r = null, title = "", extra = []) {

@@ -25,6 +25,8 @@
 /* The bar's button: dark while the panel is open. */
 .fp-btn.on { background: var(--sel); color: var(--sel-ink); border-color: var(--sel); }
 .fp-btn.on .count { background: var(--sel-ink); color: var(--sel); }
+/* Fetching the period's visits before the dialog opens (SKALD-99, filterpanel.js). */
+.fp-btn[aria-busy="true"] { cursor: progress; opacity: .6; }
 
 .fp-shade { position: fixed; left: 0; right: 0; bottom: 0; top: 0; z-index: 70; background: var(--fp-shade); }
 .fp { position: fixed; z-index: 71; top: var(--fp-top, 64px); max-height: calc(100vh - var(--fp-top, 64px) - 12px); overflow: auto;

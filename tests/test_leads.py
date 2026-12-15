@@ -109,7 +109,7 @@ class LeadsTest(unittest.TestCase):
 class TestReading(LeadsTest):
 
     def test_not_configured_or_missing_is_not_available_and_creates_nothing(self):
-        self.assertEqual(leads.blob({}, NY, TODAY, [], TODAY)["error"], "leads.db not set")
+        self.assertEqual(leads.blob({}, NY, TODAY, [], TODAY)["error"], leads.NO_LEAD_DB)
         missing = Path(self._tmp.name) / "absent.db"
         got = leads.blob({"leads": {"db": str(missing)}}, NY, TODAY, [], TODAY)
         self.assertFalse(got["available"])

@@ -28,7 +28,8 @@ from pathlib import Path
 from .audit_leads import _attribution, _bare, _fetches
 from .classify import AI_LIKELY_MANY
 from .config import site_name
-from .conversions import FINISHED, LEAD_ACTIONS, UNKNOWN
+from .conversions import (BEACON_TOOL, FINISHED, LABEL, LEAD_ACTIONS, MARKETING_SETTING,
+                          PAIR_SECONDS, TAG_ONLY_DAYS, UNKNOWN)
 from .hidden_names import HIDDEN
 from .payment_names import RETURNED
 
@@ -60,17 +61,53 @@ def _fin() -> str:
     return "(" + ", ".join(f"'{s}'" for s in FINISHED) + ")"
 
 
-def once(c: str = "c") -> str:
+def marketing_of(config: dict | None) -> tuple:
+    """The site's marketing labels (SKALD-97), read by this road from the setting
+    itself: each a label (conversions.LABEL) once trimmed and lower-cased."""
+    raw = (config or {}).get(MARKETING_SETTING[0]) or {}
+    raw = raw.get(MARKETING_SETTING[1]) if isinstance(raw, dict) else None
+    raw = [raw] if isinstance(raw, str) else raw if isinstance(raw, (list, tuple)) else []
+    return tuple(sorted({x.strip().lower() for x in raw if isinstance(x, str)
+                         and LABEL.match(x.strip().lower())}))
+
+
+def once(c: str = "c", marketing=()) -> str:
     """An SQL condition on the row `c`: not a lead's repeat finish (2.26). A
     finished row of a lead action is left out when the same site, tool, ref
     and action has a finished, unmarked row before it (earlier `at`, or the
-    same `at` and a stage named before its own). By NOT EXISTS, this road's
-    own rule; the main road groups the rows in Python (store.repeat_finishes)."""
+    same `at` and a stage named before its own). And (SKALD-95) a script-tag
+    finish is left out when another tool's finished, unmarked row of the same
+    visitor ID and action (marked test or not: the tag's row is a step of that
+    lead) is within PAIR_SECONDS of it, by the seconds SQLite reads from both
+    times. By NOT EXISTS, this road's own rule; the main road
+    groups the rows in Python (store.repeat_finishes).
+
+    SKALD-97 (conversions.MARKETING, TAG_ONLY): also a finished row of a lead
+    action whose label is one of `marketing` (marketing_of), and a script-tag
+    finish when another tool's finished, unmarked row of the same action came
+    from TAG_ONLY_DAYS before it to its own second."""
     acts = "(" + ", ".join(f"'{a}'" for a in LEAD_ACTIONS) + ")"
+    secs = lambda t: f"CAST(strftime('%s', {t}) AS INTEGER)"     # noqa: E731
+    labels = ", ".join("'" + m.replace("'", "") + "'" for m in marketing if LABEL.match(m))
+    # COALESCE: a row with no label is never one (NULL IN (...) is not false).
+    sold = (f"AND NOT ({c}.action IN {acts} AND {c}.stage IN {_fin()} AND "
+            f"COALESCE({c}.label, '') IN ({labels})) " if labels else "")
+    unconfirmed = (f"AND NOT ({c}.tool = '{BEACON_TOOL}' AND {c}.action IN {acts} AND "
+                   f"{c}.stage IN {_fin()} AND EXISTS (SELECT 1 FROM conversions w WHERE "
+                   f"w.site = {c}.site AND w.tool <> '{BEACON_TOOL}' AND w.action = "
+                   f"{c}.action AND w.test = 0 AND w.stage IN {_fin()} AND {secs('w.at')} "
+                   f"BETWEEN {secs(c + '.at')} - {int(TAG_ONLY_DAYS) * 86400} AND "
+                   f"{secs(c + '.at')})) ")
     return (f"NOT ({c}.action IN {acts} AND {c}.stage IN {_fin()} AND EXISTS (SELECT 1 FROM "
             f"conversions p WHERE p.site = {c}.site AND p.tool = {c}.tool AND p.external_ref = "
             f"{c}.external_ref AND p.action = {c}.action AND p.test = 0 AND p.stage IN {_fin()} "
-            f"AND (p.at < {c}.at OR (p.at = {c}.at AND p.stage < {c}.stage)))) ")
+            f"AND (p.at < {c}.at OR (p.at = {c}.at AND p.stage < {c}.stage)))) "
+            f"AND NOT ({c}.tool = '{BEACON_TOOL}' AND {c}.vid IS NOT NULL AND {c}.action IN "
+            f"{acts} AND {c}.stage IN {_fin()} AND EXISTS (SELECT 1 FROM conversions q WHERE "
+            f"q.site = {c}.site AND q.tool <> '{BEACON_TOOL}' AND q.vid = {c}.vid AND "
+            f"q.action = {c}.action AND q.stage IN {_fin()} AND "
+            f"ABS({secs('q.at')} - {secs(c + '.at')}) <= {int(PAIR_SECONDS)})) "
+            + sold + unconfirmed)
 
 
 VISITS = ("CASE WHEN c.visits_before IS NULL OR typeof(c.visits_before) <> 'integer' "
@@ -94,7 +131,7 @@ FIRST = ("CASE WHEN c.first_source IS NOT NULL AND instr(',' || COALESCE(c.fille
 WELL_FORMED = "'[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z'"
 
 
-def _likely_rows(db, head: str, args: list, site: str):
+def _likely_rows(db, head: str, args: list, site: str, marketing=()):
     """(day, action, source, minute, page, n) per finished row's first touch."""
     pick = {name: FIRST.format(own=own, col=col) for name, own, col in (
         ("src", "c.first_source", "source_type"), ("tat", "c.first_touch_at", "at"),
@@ -102,7 +139,7 @@ def _likely_rows(db, head: str, args: list, site: str):
     sql = (head.rstrip() + f", t AS (SELECT b.day AS day, c.action AS action, {pick['src']} AS "
            f"src, {pick['tat']} AS tat, {pick['page']} AS page FROM conversions c JOIN b ON "
            f"c.at >= b.lo AND c.at < b.hi WHERE c.site = ? AND c.test = 0 "
-           f"AND c.stage IN {_fin()} AND {once()}) "
+           f"AND c.stage IN {_fin()} AND {once('c', marketing)}) "
            f"SELECT day, action, src, CASE WHEN tat GLOB {WELL_FORMED} THEN "
            f"CAST(strftime('%s', tat) AS INTEGER) / 60 END, page, COUNT(*) FROM t "
            f"GROUP BY 1, 2, 3, 4, 5")
@@ -134,8 +171,9 @@ def recount(path: Path, site: str, tz, first: date, last: date, now: str,
     head, args = _bounds(tz, first, last)
     # A row marked test is never a figure, nor a lead's repeat finish (2.26): left
     # out here by this road's own SQL.
+    marketing = marketing_of(config)
     join = ("FROM conversions c JOIN b ON c.at >= b.lo AND c.at < b.hi WHERE c.site = ? "
-            f"AND c.test = 0 AND {once()}")
+            f"AND c.test = 0 AND {once('c', marketing)}")
     out: dict[str, Counter] = {}
 
     def put(rows, *kind):
@@ -175,7 +213,7 @@ def recount(path: Path, site: str, tz, first: date, last: date, now: str,
         on, window = _attribution(config)
         fetched = _fetches(history, site_name(config or {}),
                            last - timedelta(days=_keep() + 1), last) if on else None
-        for day, action, src, stamp, page, n in _likely_rows(db, head, args, site):
+        for day, action, src, stamp, page, n in _likely_rows(db, head, args, site, marketing):
             out.setdefault(day, Counter())[("likely", action,
                                             _likely(src, stamp, page, fetched, window, tz))] += n
         if db.execute("SELECT COUNT(*) FROM journeys WHERE site = ?", (site,)).fetchone()[0]:

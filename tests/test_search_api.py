@@ -170,6 +170,14 @@ class Wizard(Base):
                                              "source": f"https://www.{A}/"}).status, 200)
         self.assertEqual(self.spawned[-1], (A, ["bing", "sync"]))
 
+    def test_resume_starts_the_stopped_history(self):
+        """SKALD-104: the card's Resume asks the sync to resume the history download now."""
+        self.assertEqual(self.do("connect", {"engine": "google", "source": f"sc-domain:{A}",
+                                             "backfill_months": 16}).status, 200)
+        got = self.do("sync", {"resume": True})
+        self.assertEqual(got.status, 200, got.json)
+        self.assertEqual(self.spawned[-1], (A, ["search", "sync", "--resume"]))
+
     def test_nothing_connected_cannot_sync(self):
         self.assertEqual(self.do("sync", {}).status, 409)
 

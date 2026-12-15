@@ -192,7 +192,14 @@ lead's counted rows, a test lead's test rows) and `journey` (the visitor
 ID's page views up to the lead, at most 60: paths, times and sources only).
 `left_out`: `test` for a row marked test, and `spam`, `duplicate` or `test` for
 the lead database's left-out leads (they make no conversion row); listed, never
-counted. `name` and `email` are in a row only with `names: true`: asked for
+counted. SKALD-97: `marketing` (a label among `conversions.marketing_labels`),
+`tag_only` (a script-tag finish no other tool confirmed while another tool reports that
+action) and `dropped` (a script-tag start of a lead action, stage `started`, no finish of a
+lead action by the same visitor ID within 30 minutes; `page`: the last page its visitor ID
+read by then; at most 2000 such rows, the newest, as the leads, `truncated` true when
+more were left off); `outside`: true for a booking with no script-tag step (booked outside the
+site); `clarity_vid`: for owners and admins only (`private`), the value the script tag gives
+Microsoft Clarity as its `skald_vid` tag, else null. `name` and `email` are in a row only with `names: true`: asked for
 (`names=1`) by an owner or admin, on a site that keeps identities; else the
 keys are absent and `why` says why when names were asked for. A visitor ID is
 never in a row. Each answer with names writes one audit row, `people.leads`,
@@ -270,7 +277,9 @@ visits are cut by path, so the site's kept visits would read as earlier visits o
 `seq`: the visit's place in the day (the site's own journeys only) - the kept visit's `seq`,
 which the visitor timeline asks by. Labels only: no address, no visitor ID, no hash.
 Real time's `newest` rows carry both.
-`won` (#31, app.json only, the site's own journeys): `"lead"` or `"customer"` on a visit
+`won` (#31, app.json only, the site's own journeys; on today's journeys, and for a stored
+day's in app.json's `won` map, `{"<day>.<seq>": mark}`, which the app puts on the journeys it
+loads from data/journeys/&lt;day&gt;.json, SKALD-99): `"lead"` or `"customer"` on a visit
 proven to have sent a finished conversion (people/lead_visits.visit_marks: the only kept visit
 that sent a form within 10 seconds of it, not test): `"customer"` when its tool and reference
 have a paid row, else `"lead"` for a lead action; absent otherwise (a likely link is never

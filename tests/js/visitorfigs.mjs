@@ -5,6 +5,7 @@
 //   node tests/js/visitorfigs.mjs [app.json overview.json]
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { readApp } from "./app-with-days.mjs";
 
 const JS = new URL("../../skald/webapp/js/", import.meta.url);
 const { newReturning, engagement, median, narrowed, narrowedLists, foldedMatch, OTHER, ARROW, bucket, PAGE_BINS, SEC_BINS } = await import(new URL("visitorfigs.js", JS));
@@ -100,7 +101,7 @@ assert.equal(narrowedLists([day("2026-10-10", 3, null, { exits: { "/pricing/": 3
 // On a real build (the demo): every verified day of the files reconciles.
 const [appFile, overviewFile] = process.argv.slice(2);
 if (appFile) {
-  const app = JSON.parse(readFileSync(appFile, "utf8"));
+  const app = readApp(appFile);   // with each stored day's visits (SKALD-99)
   const ov = overviewFile ? JSON.parse(readFileSync(overviewFile, "utf8")) : { days: [] };
   const ret = new Map(ov.days.map((d) => [d.day, d.returning]));
   const days = app.days.map((d) => ({ ...d, returning: ret.get(d.day) || null }));

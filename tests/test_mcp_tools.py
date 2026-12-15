@@ -11,7 +11,7 @@ import json
 import re
 import sys
 import unittest
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -202,12 +202,20 @@ class Tools(unittest.TestCase):
         self.assertEqual(len(r["structuredContent"]["funnels"]), 1)
         self.assertIn("not per visit", text(r))
         self.assertIn("no funnel named", self.refused("funnel", name="Nope"))
-        # The same journeys the dashboard wrote, counted here by hand.
-        visits = json.loads((FX.out / SITE / "data" / "visits.json").read_text())
+        # The same journeys the dashboard wrote, counted here by hand: the stored days' in
+        # data/journeys/<day>.json (SKALD-99), over the last journey_days days, and today's.
+        from skald import journey_files
+        data = FX.out / SITE / "data"
+        visits = json.loads((data / "visits.json").read_text())
+        ov = json.loads((data / "overview.json").read_text())
+        today = date.fromisoformat(ov.get("today") or ov["anchor"])
+        first = today - timedelta(days=int(visits.get("journey_days") or 7))
         good = {d["day"] for d in visits["days"] if d["state"] in ("ok", "partial")}
-        journeys = [j for j in visits["journeys"] if j["day"] in good]
+        journeys = [j for j in journey_files.read(data, first, today - timedelta(days=1)) if j["day"] in good]
+        self.assertTrue(journeys, "the fixture's stored days have visits")
         journeys += visits["today"]["journeys"]
-        want = sum(1 for j in journeys if any(p == "/guides/alpha" for p, _ in j["trail"]))
+        path = lambda t: t["path"] if isinstance(t, dict) else t[0]   # noqa: E731 - app's or stored step
+        want = sum(1 for j in journeys if any(path(t) == "/guides/alpha" for t in j["trail"]))
         r = self.ok("funnel", steps=[{"label": "All", "kind": "any"},
                                      {"label": "Guide", "kind": "path", "match": "equals",
                                       "paths": ["/guides/alpha"]}])

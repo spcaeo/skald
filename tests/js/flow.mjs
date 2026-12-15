@@ -10,6 +10,7 @@
 // same verified days. Example data only: example.com paths, no addresses.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { readApp } from "./app-with-days.mjs";
 import { flowOf, funnelFlowOf, check, ledger, keptFor, pagesOf, OTHER } from "../../skald/webapp/js/flow.js";
 
 const j = (source, ...trail) => ({ source, via: "", trail: trail.map((p) => ({ path: p, page: true })) });
@@ -52,7 +53,7 @@ const j = (source, ...trail) => ({ source, via: "", trail: trail.map((p) => ({ p
 // ---- against the tables, on a built page's app.json
 const file = process.argv[2];
 if (file) {
-  const m = JSON.parse(readFileSync(file, "utf8"));
+  const m = readApp(file);   // with each stored day's visits (SKALD-99)
   m.byDay = new Map(m.days.map((d) => [d.day, d]));
   const ok = m.days.filter((d) => d.state === "ok");
   assert.ok(ok.length, "the page has verified days");

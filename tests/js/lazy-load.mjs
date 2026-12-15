@@ -56,7 +56,7 @@ assert.deepEqual(tabFiles("overview/summary", s, { panels: true }).sort(), ["pag
 assert.deepEqual(tabFiles("traffic/pages", s).sort(), ["page_index", "page_trends", "pages"]);
 assert.deepEqual(tabFiles("site/notfound", s), ["not_found"]);
 assert.deepEqual(tabFiles("ai/assistants", s), ["page_trends"]);
-assert.deepEqual(tabFiles("sales/funnels", s), ["pages"]);
+assert.deepEqual(tabFiles("sales/funnels", s), ["pages", "visits"]);   // visits: SKALD-99, journey-days.mjs
 assert.deepEqual(tabFiles("traffic/sources", s), []);
 assert.deepEqual(tabFiles("settings", s), []);
 
