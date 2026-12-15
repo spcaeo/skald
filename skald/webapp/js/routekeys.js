@@ -68,6 +68,7 @@ export const ROUTE_KEYS = [
   { key: "lnow", kind: "tab", owner: "tabs/sa-leads.js", means: "Leads: the stage now" },
   { key: "lby", kind: "tab", owner: "tabs/sa-leads.js", means: "Leads: the source" },
   { key: "lshow", kind: "tab", owner: "tabs/sa-leads.js", means: "Leads: show left out" },
+  { key: "lkind", kind: "tab", owner: "tabs/sa-leads.js", means: "Leads: show the rows that are no lead, one kind (marketing, tag_only, dropped; SKALD-97)" },
   { key: "lview", kind: "tab", owner: "tabs/sa-leads.js", means: "Leads: list, board, timeline or map" },
   { key: "lsplit", kind: "tab", owner: "tabs/sa-leads.js", means: "Leads: the split" },
   { key: "cur", kind: "tab", owner: "tabs/sa-revenue.js", means: "Revenue: the currency shown (three letters, e.g. USD); figures are never converted" },

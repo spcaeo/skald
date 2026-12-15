@@ -112,6 +112,8 @@ function page(opts = {}) {
   };
   ctx.window = ctx;
   if (opts.queue) ctx.skald = Object.assign(() => {}, { q: opts.queue });
+  // Microsoft Clarity's own snippet: its clarity() queue, the calls kept (SKALD-97).
+  if (opts.clarity) ctx.clarity = (...args) => opts.clarity.push(args);
   // Sharing known off for a day unless a test says otherwise (opts.sh: a flag, or null for none).
   const flag = "sh" in opts ? opts.sh : `0|${Date.now()}`;
   if (flag != null) ctx.localStorage.setItem("skald.sh", flag);
@@ -135,6 +137,38 @@ function page(opts = {}) {
 }
 
 const tests = {
+  "SKALD-97: with data-clarity=\"true\" and Microsoft Clarity on the page, the visitor ID is its skald_vid tag, set once"() {
+    const on = { "data-clarity": "true" };
+    const calls = [];
+    const p = page({ clarity: calls, attrs: on });
+    const vid = p.ctx.skald("id");
+    assert.match(vid, /^skv_/);
+    assert.deepEqual(calls, [["set", "skald_vid", vid]]);
+    p.ctx.skald("consent", true);
+    assert.equal(calls.length, 1, "once per page");
+    const none = [];
+    page({ clarity: none, attrs: { ...on, "data-consent": "required" } });
+    assert.deepEqual(none, [], "without consent: no ID, no tag");
+    const later = [];
+    const q = page({ clarity: later, attrs: { ...on, "data-consent": "required" } });
+    q.ctx.skald("consent", true);
+    assert.deepEqual(later, [["set", "skald_vid", q.ctx.skald("id")]], "set once consent is given");
+    q.ctx.skald("consent", false);
+    q.ctx.skald("consent", true);
+    assert.equal(later.length, 2, "consent taken back and given again: the new ID goes too");
+    assert.equal(later[1][2], q.ctx.skald("id"));
+    page({ attrs: on });  // no Clarity: nothing to call, nothing breaks
+  },
+  "SKALD-97: without data-clarity=\"true\" the tag never calls Microsoft Clarity (opt-in per site)"() {
+    const calls = [];
+    const p = page({ clarity: calls });
+    assert.match(p.ctx.skald("id"), /^skv_/);
+    p.ctx.skald("consent", true);
+    assert.deepEqual(calls, []);
+    const off = [];
+    page({ clarity: off, attrs: { "data-clarity": "false" } });
+    assert.deepEqual(off, []);
+  },
   "a page loaded ahead (prerender) sends nothing until it is shown, then one page view (#62)"() {
     const p = page({ prerendering: true, url: "https://www.example.com/implementation/",
       referrer: "https://www.example.com/pricing/" });

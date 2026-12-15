@@ -18,6 +18,7 @@ import { call } from "./ipmanager.js";
 import { time as tzTime } from "../tz.js";
 import { copyable, field, input, status, confirmIn, why } from "./forms.js";
 import { arrivedBox } from "../ui/live.js";
+import { RESUME_TRIES } from "../live-words.js";
 import { pill } from "../ui/pill.js";
 import { help } from "../ui/help.js";
 
@@ -161,13 +162,26 @@ export function searchBox(site) {
     const st = part.status || {};
     const sum = part.summary || {};
     const lines = [];
-    const when = [st.last_sync ? `Last synced ${tzTime(st.last_sync, { date: true })}` : "Not synced yet",
+    const b = st.backfill;
+    // SKALD-104: stopped = failed, or "running" while no sync of the site holds the lock (its process died).
+    const stopped = !!b && (b.state === "failed" || (b.state === "running" && part.busy === false));
+    const getting = !!b && !stopped && (b.state === "queued" || b.state === "running");
+    const when = [st.last_sync ? `Last synced ${tzTime(st.last_sync, { date: true })}` : getting ? "Getting the history now" : "Not synced yet",
       st.next_sync ? `next ~${tzTime(st.next_sync, { date: true, label: false })}` : null].filter(Boolean).join(" · ");
     lines.push(h("p", null, h("strong", null, part.connected), h("br"), when));
     if (sum.days) lines.push(h("p", { class: "muted" }, `${n(sum.days)} day${sum.days === 1 ? "" : "s"} stored, ${sum.first} to ${sum.last}${sum.provisional ? `; ${n(sum.provisional)} provisional (the engine may still change them; each sync fetches them again)` : ""}.`));
-    const b = st.backfill;
-    if (b && (b.state === "queued" || b.state === "running")) lines.push(h("p", { class: "msg ok" }, `Syncing the history (${b.months} months): ${b.of ? `${n(b.done || 0)} of ${n(b.of)} weeks` : "starting"}...`));
-    if (b && b.state === "failed") lines.push(h("p", { class: "msg err" }, `The history sync stopped: ${b.error || "no reason given"}`));
+    if (getting) lines.push(h("p", { class: "msg ok" }, `Syncing the history (${b.months} months): ${b.of ? `${n(b.done || 0)} of ${n(b.of)} weeks` : "starting"}...`));
+    if (stopped) {
+      const asked = Number(b.tries || 0) >= RESUME_TRIES;
+      const go = h("button", { type: "button", class: "btn", disabled: !!r.locked }, "Resume");
+      go.addEventListener("click", async () => {
+        go.disabled = true;
+        const x = await post("sync", { resume: true }, "Resuming the history in the background. This page shows the progress in a minute.");
+        if (x.ok) setTimeout(reload, 4000); else go.disabled = false;
+      });
+      lines.push(h("p", { class: "msg warn" }, `The history download stopped at ${n(b.done || 0)} of ${n(b.of || 0)} weeks${b.error ? `: ${String(b.error).replace(/\.\s*$/, "")}` : ""}. `,
+        asked ? "The sync no longer resumes it by itself. " : "The next sync resumes it, with the weeks not stored yet. ", go));
+    }
     if (b && b.state === "done") lines.push(h("p", { class: "muted" }, `History synced (${b.months} months).`));
     if (st.error) lines.push(syncState(st, part.health || {}));
     if (st.audit && st.audit.ok === false) lines.push(h("p", { class: "msg err" }, `The second check found a difference: ${(st.audit.problems || []).slice(0, 2).join("; ")}.`));

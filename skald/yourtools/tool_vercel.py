@@ -164,6 +164,10 @@ class Vercel(Adapter):
 
 def _words(why: http.Failed) -> str:
     detail = f" (Vercel said: {why.detail})" if why.detail else ""
+    if "web analytics is not enabled" in (why.detail or "").lower():
+        # SKALD-105: Vercel's own reason, with the fix in its own menu words.
+        return ("Web Analytics is off for this Vercel project. Turn it on in Vercel: open the "
+                "project › Analytics › Enable. Skald's next sync then reads it." + detail)
     if why.code in (401, 403):
         return ("Vercel refused the token: it may have expired or been revoked, or its scope "
                 "does not hold this project. Make a token scoped to the project and paste it "

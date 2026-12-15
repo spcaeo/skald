@@ -36,6 +36,7 @@ import { packToggle, keepKey, keptKey } from "./setup-pack.js";
 import { leadFilePanel, wordpressPanel, bearerSteps } from "./setup-leadfile.js";
 import { blockList } from "../mdview.js";
 import { arrivedBox } from "../ui/live.js";
+import { recommend } from "../connect-plan.js";
 import { KEY_WORD, keyWord, noun, wayWords, howOf, asks, lastRealWords, testWords as honestTest, calendlyCreate, calendlyFindDelete, CAL_EVENTS } from "../hook-key.js";
 import { keyStatus, howPicker, pasteForm, makeButton, wayNow } from "./hook-key-ui.js";
 
@@ -289,22 +290,24 @@ function setUpPanel(st, w) {
 export async function hookDialog(site, { onClose = null, route = null, start = 0, wrap = null, way = "" } = {}) {
   const r = await call(`integrations?site=${encodeURIComponent(site)}`);
   const tools = r.ok ? (r.tools || []).filter((t) => WAYS[t.tool]) : [];
+  const takes = (w) => (WAYS[w] && tools.some((t) => t.tool === toolOf(w)) ? w : "");
   // A lead secret made earlier in this page is still known (setup-pack.js keeps it).
   const kept = keptKey("lead", site);
   const st = { site, tool: null, lang: "php", fresh: kept ? { tool: "lead", secret: kept, url: tools.find((t) => t.tool === "lead")?.url || "" } : null,
-    // A page's Connect names the way (way=, js/ui/connect.js); else the tool set up, else the first.
-    pick: (WAYS[way] && tools.some((t) => t.tool === toolOf(way)) ? way : "") || (tools.find((t) => t.set) || tools[0])?.tool || "",
+    // A page's Connect names the way (way=, js/ui/connect.js); else the tool set up; else (SKALD-106)
+    // the road that fits what the site check found (connect-plan.js recommend); else the first.
+    pick: takes(way) || tools.find((t) => t.set)?.tool || takes(recommend("leads", r.found || null).act.way) || tools[0]?.tool || "",
     // 2.44.1: how the tool's webhook was made (how=, the key step's question), from a link.
     how: String(S.read().how || ""), asking: "", check: null };
   st.tool = () => tools.find((t) => t.tool === toolOf(st.pick)) || tools[0];
   // The ways offered: each tool the server takes, and WordPress when it takes "lead".
   const ways = ORDER.filter((id) => tools.some((t) => t.tool === toolOf(id)));
   if (!tools.length) {
-    return wizard({ route, start, wrap, title: "Connect your leads", subtitle: `For ${site}. Optional.`, key: "setup-lead", onClose,
+    return wizard({ route, start, wrap, title: "Connect your leads", subtitle: `For ${site}. Set-up is finished once a lead arrives.`, key: "setup-lead", onClose,
       steps: [{ name: "Not available", draw: () => [h("p", { class: "msg err" }, why(r, "The hooks could not be loaded."))] }] });
   }
   return wizard({ route, start, wrap,
-    title: "Connect your leads", subtitle: `For ${site}. Optional.`, key: "setup-lead", onClose, state: st,
+    title: "Connect your leads", subtitle: `For ${site}. Set-up is finished once a lead arrives.`, key: "setup-lead", onClose, state: st,
     steps: [
       { name: "Where leads come from",
         draw: (w) => [h("div", { class: "state ok su-nocode", role: "note" }, h("div", null, h("p", null, NO_CODE))),

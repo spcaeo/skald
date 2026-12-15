@@ -98,6 +98,11 @@ def tool_line(t: dict) -> dict:
              "withheld": f"{name}'s figures are withheld: Skald's recheck did not match.",
              "no_key": f"{name} needs its key.",
              "waiting": f"Waits for {name}'s first answer."}
+    why = str(t.get("error") or "").strip()
+    if why and state == "stopped":         # SKALD-105: the tool's own reason and fix
+        words["stopped"] = f"{name} stopped answering. {why}"
+    if why and state == "failing":
+        words["failing"] = f"{name}: the last try failed. {why} Its figures stay, with their age."
     if state == "answering":
         return _line(f"tool-{t.get('tool')}", title, "done", words[state], optional=True)
     if state == "waiting":
@@ -109,8 +114,13 @@ def tool_line(t: dict) -> dict:
     return _line(f"tool-{t.get('tool')}", title, "todo", says, None, TOOL_ACT, optional=True)
 
 
+LEADS_TITLE = "Leads arriving"
+NO_LEAD_YET = ("No lead has ever arrived. Connect where your leads come from (your forms or your "
+               "booking tool), then send a test.")
+
+
 def items(app=None, status=None, tools=None, settings=None, waiting=(),
-          yourtools=None) -> list[dict]:
+          yourtools=None, leads=None) -> list[dict]:
     """The checklist's lines: {id, title, optional?, state, says, tech, act}."""
     f = _latest(app)
     out = []
@@ -217,6 +227,16 @@ def items(app=None, status=None, tools=None, settings=None, waiting=(),
                          "Optional. Your forms or booking tool tell Skald about each lead.",
                          None, "lead", optional=True))
 
+    # 5b. SKALD-106: leads arriving (not optional): set-up is finished only once a real lead
+    # came. `leads`: GET integrations' answer ({first}: the first real lead's time, or None).
+    if not leads:
+        out.append(_line("leads", LEADS_TITLE, "unknown", UNKNOWN))
+    elif leads.get("first"):
+        out.append(_line("leads", LEADS_TITLE, "done",
+                         f"Leads are arriving: the first came on {str(leads['first'])[:10]}."))
+    else:
+        out.append(_line("leads", LEADS_TITLE, "todo", NO_LEAD_YET, None, "lead"))
+
     # 6. Mail: a report on, and a recipient who confirmed.
     title = "Mail recipient confirmed"
     if settings is None:
@@ -320,7 +340,7 @@ def _warn(part: str, why: Exception) -> None:
 
 def answers(config: dict, site: str, live_dir=None, config_path=None, base: str = "",
             accounts_db=None) -> dict:
-    """{status, tools, settings, waiting}: what GET integrations and GET
+    """{status, tools, settings, waiting, yourtools, leads}: what GET integrations and GET
     settings answer the page for `site`, worked out by the same functions.
     `accounts_db`: accounts.sqlite open (None: opened here when there is one)."""
     from .config import site_name
@@ -328,7 +348,8 @@ def answers(config: dict, site: str, live_dir=None, config_path=None, base: str 
     from .files import slug
     config = config or {}
     folder = Path(live_dir) if live_dir is not None else hooks.history_folder(config, config_path)
-    got = {"status": None, "tools": None, "settings": None, "waiting": [], "yourtools": None}
+    got = {"status": None, "tools": None, "settings": None, "waiting": [], "yourtools": None,
+           "leads": None}
     try:
         conf = hooks.site_configs(config, config_path).get(site) or config
     except Exception as why:                       # noqa: BLE001 - the parts say unknown
@@ -344,6 +365,10 @@ def answers(config: dict, site: str, live_dir=None, config_path=None, base: str 
         got["tools"] = _hooks(config, conf, folder, site, config_path, base)
     except Exception as why:                       # noqa: BLE001
         _warn("the hooks", why)
+    try:
+        got["leads"] = _leads(config, folder, site)
+    except Exception as why:                       # noqa: BLE001
+        _warn("the leads", why)
     try:
         from .yourtools.api import states
         got["yourtools"] = states(conf, folder, site)
@@ -364,6 +389,19 @@ def answers(config: dict, site: str, live_dir=None, config_path=None, base: str 
         if db is not None and accounts_db is None:
             db.close()
     return got
+
+
+def _leads(config, folder, site) -> dict | None:
+    """GET integrations' `leads` (integrations_api.leads_of), for the Leads arriving line."""
+    from .conversions import store
+    from .integrations_api import _marketing, leads_of
+    path = store.path_for(config, folder)
+    db = store.connect(path) if path is not None and Path(path).exists() else None
+    try:
+        return leads_of(db, site, _marketing(config, site, folder))
+    finally:
+        if db is not None:
+            db.close()
 
 
 def _hooks(config, conf, folder, site, config_path, base) -> list[dict]:

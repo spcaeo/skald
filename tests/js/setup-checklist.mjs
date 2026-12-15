@@ -116,14 +116,14 @@ document.body.append(box);
 await tick();
 assert.ok(!box.hidden, "something is left, so the list shows");
 const items = box.querySelectorAll("li.su-i");
-assert.deepEqual(items.map((li) => li.getAttribute("data-item")), ["logs", "assets", "countries", "script", "lead", "mail", "privacy", "search", "tool-calendly", "tool-clarity", "tool-ga4", "tool-resend", "tool-vercel"]);
+assert.deepEqual(items.map((li) => li.getAttribute("data-item")), ["logs", "assets", "countries", "script", "lead", "leads", "mail", "privacy", "search", "tool-calendly", "tool-clarity", "tool-ga4", "tool-resend", "tool-vercel"]);
 const said = plain(box);
 for (const word of ["--origin", "helper", "nginx", "beacon.origins", "logs.dir"]) assert.ok(!said.includes(word), `no "${word}" for the site owner: ${said}`);
 assert.ok(!said.includes("For your server admin"), "the server admin's words are in each dialog, not the list");
 const byId = (id) => items.find((li) => li.getAttribute("data-item") === id);
 for (const li of items) {
   // An open line with something to do; a line that only waits (the first visitor) is plain.
-  const open = li.classList.contains("su-todo") && ["logs", "assets", "countries", "script", "lead", "mail", "privacy", "search", "tool-calendly", "tool-clarity", "tool-ga4", "tool-resend", "tool-vercel"].includes(li.getAttribute("data-item"));
+  const open = li.classList.contains("su-todo") && ["logs", "assets", "countries", "script", "lead", "leads", "mail", "privacy", "search", "tool-calendly", "tool-clarity", "tool-ga4", "tool-resend", "tool-vercel"].includes(li.getAttribute("data-item"));
   assert.equal(Boolean(li.querySelector("button.su-row")), open, `the whole line is the button: ${li.textContent}`);
   assert.ok(!button(li, "Set up"), "no second button on a line");
 }
@@ -519,7 +519,8 @@ assert.match(await openSetupKey("nope", m, 1), /not in this version/);
 
 // ---- 2.21: the list drawn always (where: anything but overview), "All set" once done
 const doneAnswers = { status: [{ id: "logs", state: "OK", says: "readable" }, { id: "assets", state: "OK", says: "ok" }, { id: "script", state: "OK", says: "the last event came 2 minutes ago" }],
-  tools: [], settings: { "mail.to": { value: ["owner@example.com"], source: "site" }, "mail.daily": { value: true, source: "site" }, "privacy.keep_ips": { value: "full", source: "site" } }, waiting: [] };
+  tools: [], settings: { "mail.to": { value: ["owner@example.com"], source: "site" }, "mail.daily": { value: true, source: "site" }, "privacy.keep_ips": { value: "full", source: "site" } }, waiting: [],
+  leads: { first: "2026-10-20T11:59:53Z" } };   // SKALD-106: finished only once a lead came
 const { setupItems: items2, setupDone: done2 } = await import(new URL("setup-items.js", JS));
 const live = { ...m, live: { state: "ok", day: m.today, figures: { requests: 9, readers: 3, hits: { people: 3 }, by: { country: { CA: 3 } } } } };
 assert.ok(done2(items2(live, doneAnswers)), "a finished site");

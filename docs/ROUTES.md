@@ -84,7 +84,7 @@ Kept while the tab is open (its `keep` list in `js/tabs/s-*.js`).
 | `lact`, `llabel` | tabs/s-sales.js, sa-options.js | Leads & sales: the kind of lead (`demo` is the old Calendar bookings, with its steps), the label. `lsrc` and `lstage` (Summary's Count from and Status) are gone since #32: an old link opens Summary without them |
 | `lpart` | tabs/sa-pipeline.js | Summary: `sources` opens the fold "Every source, touch and time to convert" (the old Sources tab, `#sales/sources`) (#33) |
 | `lfind` | tabs/sa-find.js | Leads: `1` puts the focus in the Find a person box (the old `#sales/people`) (#33) |
-| `lnow`, `lby`, `lshow`, `lview`, `lsplit` | tabs/sa-leads.js | Leads: stage now, source, show left out, the view, the split |
+| `lnow`, `lby`, `lshow`, `lkind`, `lview`, `lsplit` | tabs/sa-leads.js | Leads: stage now, source, show left out, show the rows that are no lead (`marketing`, `tag_only`, `dropped`; SKALD-97), the view, the split |
 | `cur`, `rby`, `tag` | tabs/sa-revenue.js | Revenue: the currency (never converted), the breakdown (`by=` before 2.41; an old link is rewritten), one tag `key:value` |
 | `bact`, `bshow` | routes.js | Calendar bookings (gone since #33): read once, `#sales/bookings?bact=paid&bshow=test` opens `#sales/leads?lact=paid&lshow=out` |
 | `psec` | tabs/pagestory.js, aiready.js | Traffic > Pages: the part of a page's story to open at; `ai` scrolls to its AI readiness (a row of "Pages AI can't read well" writes it): `#traffic/pages?page=/guides/webhooks/&psec=ai`. Back from the story clears it |

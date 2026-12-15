@@ -159,7 +159,8 @@ class TestDataFiles(unittest.TestCase):
         for view in (None, "guides"):
             for name in data_files.files():
                 got = self.load(name, view)
-                self.assertEqual(got["schema_version"], 1, name)
+                # visits.json is 2: its `journeys` was taken out (SKALD-99).
+                self.assertEqual(got["schema_version"], 2 if name == "visits" else 1, name)
                 for key in ("generated_at", "site", "timezone", "view"):
                     self.assertIn(key, got, name)
         self.assertEqual(self.load("overview", "guides")["view"]["slug"], "guides")

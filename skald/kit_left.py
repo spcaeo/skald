@@ -32,18 +32,14 @@ those lines, never done.
 """
 from __future__ import annotations
 
-import json
-
 
 def _app(c, site: str) -> dict | None:
+    from .dashboard_webapp import read_app
     from .refresh_server import data_file
     path = data_file(getattr(c, "out", None), site, None, "app")
     if path is None:
         return None
-    try:
-        got = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
+    got = read_app(path)      # with today's part, app_today.json (SKALD-100)
     return got if isinstance(got, dict) and got.get("state") != "error" else None
 
 

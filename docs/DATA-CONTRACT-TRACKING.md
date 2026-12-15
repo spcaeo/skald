@@ -132,7 +132,7 @@ or `attribution.direct_likely: false`), never zeros.
 
 The top-level `direct_likely` of campaigns.json: `{"on", "share_window_minutes", "method",
 "reasons"}` (the setting, the window now, the method in one sentence, each reason's words).
-Each likely visit's journey (visits.json, the live snapshot, app.json) carries
+Each likely visit's journey (the live snapshot, today's in visits.json and app.json, a stored day's in data/journeys/&lt;day&gt;.json) carries
 `likely_direct` `{"reason", "detail"}`, and `"minutes"` (from the nearest preview) for a link
 preview. No query value of a landing address is ever kept: only the reason, the detail and
 counts.

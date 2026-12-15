@@ -307,7 +307,9 @@ class TestTheApp(Case):
         day = next(d for d in app["days"] if d["day"] == DAY.isoformat())
         self.assertEqual(day["by"]["city"][TORONTO], 2)
         self.assertEqual(sum(day["by"]["city"].values()), day["readers"])
-        self.assertIn(TORONTO, {j.get("city") for j in app["journeys"]})
+        from skald import journey_files    # each stored day's visits (SKALD-99)
+        stored = journey_files.read(self.box.root / "www" / "example.com" / "data")
+        self.assertIn(TORONTO, {j.get("city") for j in stored})
 
     def test_the_words_on_screen(self):
         js = ROOT / "skald" / "webapp" / "js"

@@ -320,10 +320,22 @@ class LeadVisits(unittest.TestCase):
                                    None, config=self.config)
         finally:
             h.close()
-        app = json.loads(next(out.rglob("app.json")).read_text())
-        won = [(j["trail"][0]["path"], j["won"]) for j in app["journeys"] if "won" in j]
+        path = next(out.rglob("app.json"))
+        from skald.dashboard_webapp import read_app     # with app_today.json (SKALD-100)
+        app = read_app(path)
+        # A stored day's visits are in data/journeys/<day>.json, their marks in app.json's won
+        # (SKALD-99): a later lead never rewrites a day's file.
+        from skald import journey_files
+        stored = journey_files.read(path.parent)
+        marks = app["won"]
+        won = [(j["trail"][0]["path"], marks[f"{j['day']}.{j['seq']}"]) for j in stored
+               if f"{j['day']}.{j['seq']}" in marks]
         self.assertEqual(won, [("/bing-webmaster-tools/ai-performance-report", "customer")])
-        for j in app["journeys"]:
+        self.assertEqual(len(marks), 1, "a mark on that visit only")
+        self.assertTrue(all(k.split(".")[0] in app["visitDays"] for k in marks))
+        for j in stored:
+            self.assertNotIn("won", j, "a day's file carries no mark")
+        for j in stored + app["journeys"]:
             self.assertFalse({"ip", "user_agent", "external_ref", "ref"} & set(j), "labels only")
 
     def test_no_store_or_a_broken_one_leaves_the_visits_as_they_are(self):

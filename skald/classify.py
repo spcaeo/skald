@@ -543,6 +543,10 @@ class Verdict:
         self.legacy = legacy
 
 
+# How many addresses outside every "ours" range a Classifier remembers (SKALD-103).
+OUTSIDE_MEMO = 500_000
+
+
 class Classifier:
     """Applies the rules. Built once from config, then called per hit.
 
@@ -590,6 +594,8 @@ class Classifier:
                                 since(e), until(e), tuple(pauses(e)))
                                for e in file_addresses or []]
         self._agents: dict[str, tuple] = {}
+        # Addresses in none of ours_networks: "" at any time, so asked once (SKALD-103).
+        self._outside_ours: set[str] = set()
         # Crawler visits found by a first pass (crawler_visits). Set by the
         # caller that can read the window twice; empty: the rule is off.
         self.crawler_visits: dict[tuple[str, str], list] = {}
@@ -678,14 +684,18 @@ class Classifier:
         """The label of the first listed range holding this address (and, for
         one added on the page, applying at this request's time: added before
         it, not yet deleted or edited, not paused), or ""."""
+        if address in self._outside_ours:
+            return ""
         try:
             ip = ipaddress.ip_address(address)
         except ValueError:
             return ""
         at = _aware(when) if when is not None else None
+        inside = False
         for net, label, start, end, spans in self.ours_networks:
             if ip not in net:
                 continue
+            inside = True
             if at is None:
                 # No time known: what applies now.
                 if end is None and not (spans and spans[-1][1] is None):
@@ -694,6 +704,8 @@ class Classifier:
             if (start is None or at >= start) and (end is None or at < end) \
                     and not paused_at(spans, at):
                 return label
+        if not inside and len(self._outside_ours) < OUTSIDE_MEMO:
+            self._outside_ours.add(address)
         return ""
 
     def _in_crawler_visit(self, hit: Hit) -> bool:

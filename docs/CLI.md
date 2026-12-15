@@ -606,6 +606,7 @@ Sync Google Search Console figures into history (the scheduler runs `search sync
 | `action` | sync (import is the same): fetch the newest days and the last days again; status: what is connected and how the last sync went (one of `sync`, `import`, `status`) |
 | `--days` | fetch this many recent days again (default 4; Bing: keep only the last N days it returns) |
 | `--backfill-months` | fetch this much history first (Search Console keeps 16 months) (one of `3`, `16`) |
+| `--resume` | resume a stopped history download now, whatever its tries |
 
 ### skald bing
 
@@ -625,6 +626,7 @@ Sync Search Console and Bing figures into history (the scheduler runs `search sy
 | `action` | sync (import is the same): fetch the newest days and the last days again; status: what is connected and how the last sync went (one of `sync`, `import`, `status`) |
 | `--days` | fetch this many recent days again (default 4; Bing: keep only the last N days it returns) |
 | `--backfill-months` | fetch this much history first (Search Console keeps 16 months) (one of `3`, `16`) |
+| `--resume` | resume a stopped history download now, whatever its tries |
 
 ### skald tools
 

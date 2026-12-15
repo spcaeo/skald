@@ -26,6 +26,18 @@ it is next built (conversions.json is rebuilt from the store on every run);
 the daily history's stored figures (mails, client reports already sent) do
 not. Other actions (`paid`, `deal`...) count every row, as before.
 
+**One send, two roads (SKALD-95).** The page's script tag (tool `beacon`) and
+another tool (the site's server through the `lead` hook, a booking tool's
+webhook) often report the same form send or booking. The tag's finished row
+is left out the same way, and listed among the other row's steps, when that
+tool sent a finished row of the same visitor ID and action no more than
+`PAIR_SECONDS` (2 minutes) before or after it. The other tool's row is the
+lead: it has the name and email. Without a visitor ID on both, further apart,
+or for another action (a demo request form, then a booking), they stay two
+leads. Before, each counted; the past days change when they are next built,
+with no recount (the store keeps both rows). The store's check against the
+spools (`store.day_counts`) still counts both rows: each has its own line.
+
 | field | type |
 |---|---|
 | `available` | bool; false: `reason` says why (no conversions file yet) and every block below is empty (`reason` is null when true) |
@@ -150,7 +162,7 @@ withheld.
 
 **Second count.** `audit_conversions.check_file` runs on every build: the
 stages per day against the hook spool, the beacon spool (whole days from
-the audit's own `conversions-audit.json`) and the lead database (its own
+the audit's own `conversions-audit.<site>.json`) and the lead database (its own
 SQL), and every other figure of every day and `pages_before` against
 `audit_conversions_figures.py`, which counts them again by SQL GROUP BY over
 the file opened read-only. Both roads leave test rows out by their own code:
@@ -159,7 +171,19 @@ test (`audit_conversions.test_keys`), the SQL recount reads `c.test = 0`.
 A lead's repeat finish (2.26) is left out by each road's own rule: the spool
 recount keeps the first finished stage per tool, ref and action from its own
 reading of the lines, the SQL recounts by NOT EXISTS of an earlier finished,
-unmarked row (`audit_conversions_figures.once`). A row soft-removed
+unmarked row (`audit_conversions_figures.once`). The script tag's row of one
+send that another tool sent too (SKALD-95) is left out by `once` with its own
+NOT EXISTS over the visitor ID, the action and the seconds apart; the spool
+recount checks the stored rows, so it keeps both. SKALD-97 (`conversions/not_leads.py`):
+a finished row of a lead action whose label is one of the site's
+`conversions.marketing_labels`, and a script-tag finish no other tool confirmed while
+another tool sent a finish of that action in the `TAG_ONLY_DAYS` (7) before it, are no
+figure either: the main road adds them to `store.repeat_finishes`, the SQL leaves them out
+in `once(marketing=...)` with the labels read by `marketing_of(config)` and its own
+`COALESCE(label, '') IN (...)` and NOT EXISTS over the action and the seconds; the mails'
+recount (`audit_client_reports.recount_leads`) the same by its own SQL. Both rows stay
+stored, so the spool recount keeps them. `marketing_labels` (top level of the file) names the
+labels applied; today's rows carry `not_lead` (`marketing`, `tag_only` or null). A row soft-removed
 (`skald conversions remove`, kept in `removed`) leaves the spool recount too:
 its lines received before it went are skipped (`audit_conversions.removed_keys`).
 A lead's label (2.18) is recounted there by its own GROUP BY over the column

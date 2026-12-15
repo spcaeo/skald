@@ -10,8 +10,8 @@ dashboard`, `skald live` every few minutes, `run-daily`) writes them:
 ```
 
 All files are written atomically (temp file + rename), mode 0644, behind the
-same password as the page. **Schema version 1.** A field may be added without
-a version change; a field is never renamed or removed without one.
+same password as the page. **Schema version 1** (visits.json: 2, below). A field may be
+added without a version change; a field is never renamed or removed without one.
 
 ## Rules every file follows
 
@@ -19,11 +19,19 @@ a version change; a field is never renamed or removed without one.
 
   | field | type | meaning |
   |---|---|---|
-  | `schema_version` | int | 1 |
-  | `generated_at` | string, ISO 8601 with offset | when this file was written |
+  | `content` | string, 16 hex characters | a hash of everything in the file but the envelope's `generated_at`, first in the file (SKALD-100) |
+  | `schema_version` | int | 1; 2 for visits.json |
+  | `generated_at` | string, ISO 8601 with offset | when this content was written |
   | `site` | string | `site.name`, e.g. `"example.com"` |
   | `view` | `null` or `{"slug": str, "name": str, "rule": str}` | null for the whole site |
   | `timezone` | string | IANA name days and hours are cut in, e.g. `"America/New_York"` |
+
+- **Unchanged, not written again (SKALD-100).** A redraw keeps a file whose `content`
+  would be the same (`files.write_json`): its bytes, its gzip copy and its time stay, so a
+  browser that asks again gets a 304 and `generated_at` says when the content last
+  changed. `quality.json` is written at every redraw (the page reads its time as "now");
+  a file whose own `generated_at` is part of its content (`live.json`, the snapshot's)
+  changes with every new snapshot. The CSV exports are kept the same way, by their bytes.
 
 - **Days.** Most files carry `days`: one entry per local day for the 180
   days ending yesterday (`anchor`), oldest first, so the app can sum any
@@ -121,7 +129,9 @@ their place (app.json `slim` lists the copies written). The app fetches these fi
 | `slim/pages.json` | each page's `daily`, `sources`, `countries`, `assistants`, also under `prev` | every page, every count (`views`, `readers`, `visits`, `entries`, `exits`, `exit_rate`, `change_pct`, `ai_asked`...), `prev`'s counts, `period`, `today` |
 | `slim/page_index.json` | each page's `lastmod_seen`, its `milestones` other than `googlebot` and `human` | every page and every other field, `meta` |
 
-Each copy adds `"slim": {"of": "<name>.json", "left_out": [...]}`. **The trade-off:** a
+Each copy adds `"slim": {"of": "<name>.json", "left_out": [...]}` and, first, `"source"`: the
+full file's `content` hash and a hash of the projection's code (SKALD-100), so an unchanged full
+file keeps its copy, and a copy of another content or made by other code is made again. **The trade-off:** a
 copy is a projection, never a recount. Every row is kept, in the same order, and every
 value kept is the full file's, so every figure the app shows reconciles with the full
 file. Before a copy is written the audit's own walk (`audit_slim.py`, no code shared with
@@ -226,8 +236,12 @@ tagged link) starts a new one (SOP.md, "What a visit is"; days collected from
 |---|---|
 | `journey_days` | int |
 | `days[]` | `{"day","state","stats"}` - `stats` is null when not counted |
-| `journeys` | stored journeys, newest first (only the last `journey_days` days) |
 | `today` | `{"state","stats","journeys","journeys_total"}` (journeys newest first, at most 1000) |
+
+**`schema_version` 2** (SKALD-99): the stored days' journeys are not in this file. Version 1
+had `journeys`, the last `journey_days` days, a second copy the app never read; a reader that
+needs them checks for 2 and reads each day's
+[data/journeys/&lt;day&gt;.json](#datajourneysdayjson-skald-99).
 
 `stats`: `visits` int; `pages` `{"<n pages loaded>": visits}`; `trail`
 `{"<n pages seen>": visits}`; `seconds` `{"<bucket seconds>": visits}`;
@@ -264,15 +278,68 @@ time's newest visits carry `in_app`.
 
 ```json
 {"journey_days":7,"days":[{"day":"2026-10-07","state":"ok","stats":{"visits":140,"pages":{"1":118,"2":15}}}],
- "journeys":[{"day":"2026-10-07","start":"2026-10-07T12:41","country":"CA","device":"Mobile",
+ "today":{"state":"ok","stats":{"visits":12},"journeys_total":12,
+   "journeys":[{"day":"2026-10-08","start":"2026-10-08T12:41","country":"CA","device":"Mobile",
    "browser":"Safari","os":"iOS","source":"AI assistant","via":"ChatGPT","campaign":"",
    "landing":"/compare/x/","exit":"/pricing/","pages":2,"seen":3,"in_app":1,
    "trail":[["/compare/x/","page"],["/features/","app"],["/pricing/","page"]],"seconds":100,
    "not_found":0,"posted":0,"utm":{"source":"chatgpt.com"},"paid":"","ref_param":"",
    "ref_host":"chatgpt.com","ref_page":"","search_terms":"","returning":false,"days_seen_30d":1,
-   "summary":"12:41 · 🇨🇦 Canada · Mobile, Safari on iOS · from ChatGPT → /compare/x/ → /features/ (in-app) → /pricing/ · 3 pages (1 seen in the browser) · 1m 40s"}],
- "today":{"state":"ok","stats":{"visits":12},"journeys":[],"journeys_total":12}}
+   "summary":"12:41 · 🇨🇦 Canada · Mobile, Safari on iOS · from ChatGPT → /compare/x/ → /features/ (in-app) → /pricing/ · 3 pages (1 seen in the browser) · 1m 40s"}]}}
 ```
+
+## data/journeys/&lt;day&gt;.json (SKALD-99)
+
+Each stored day's journeys in a file of their own beside the page (and each view's), as
+the web app reads them (`dashboard_webapp.journey`): `trail` is
+`[{"path","page": true|false,"at"?}]`, newest visit first. Written by every redraw
+(`journey_files.sync`, from `data_files.write`, so also without the app) only when the day
+was stored again; removed when the day's journeys are gone (pruned past
+`report.journey_days`, or older than the 180-day window), so a deleted journey is never
+served. Empty optional fields (`utm`, `paid`, `ref_param`, `ref_host`, `ref_page`,
+`search_terms`, `city`, `likely_ai`, `ai_read`, `likely_direct`) are left out: read a
+missing one as empty, as for a journey stored before it existed. `won` is never here.
+
+| field | type |
+|---|---|
+| `schema_version` | 1 |
+| `day` | the day, `YYYY-MM-DD` |
+| `version` | 12 hex characters: a hash of the format, the page, the day, its `collected_at` and its number of journeys; a day stored again has a new one |
+| `journeys` | the day's journeys |
+
+`data/journeys/index.json` (`{"format","days": {day: {"v","n","values"}}}`) is what was
+written, so a redraw rewrites only a changed day; the app never reads it.
+
+**app.json** names them and carries what the page needs before it fetches any:
+
+| field | type |
+|---|---|
+| `journeys`, `live` | not in app.json since SKALD-100: they are [app_today.json](#app_todayjson-skald-100) |
+| `visitDays` | `{day: version}`: the stored days with journeys in the 180-day window. The app fetches `journeys/<day>.json?v=<version>` for the days of the period a tab shows (Traffic › Visitors, Funnels, the drill-down drawer, the Filters dialog, a visit's drawer), once each; nginx lets the browser keep that address for a year |
+| `visitValues` | `{"country","source","device","browser","campaign": [value]}`: every value the stored days' journeys carry, for the Filters list |
+| `won` | the site page only: `{"<day>.<seq>": "lead"\|"customer"}`, the stored days' visits proven to have sent a lead (#31, [docs/DATA-CONTRACT-PEOPLE.md](docs/DATA-CONTRACT-PEOPLE.md)); the app puts it on the journeys it loads (a later lead never rewrites a day's file); today's journeys carry their own `won` |
+
+An app.json without `visitDays` (written before 2.64, or a demo built so) carries every
+journey itself, as before; the app then fetches nothing.
+
+## app_today.json (SKALD-100)
+
+Today's part of the app's data, beside app.json (and each view's): `{"content", "version",
+"generated_at", "today", "live", "journeys"}`, where `live` is what app.json's `live` was
+(`{state, day, generated_at, from, problems, every_s, figures, events, by_now}`) and
+`journeys` today's journeys, app-shaped, newest first. app.json then holds only what the
+history, the lead marks and the day decide, so from one live round to the next it is
+unchanged and not written again; the app asks for both files at once and puts today's back
+where app.json held it (`adapt.js`), and the two-minute refresh downloads only this one.
+app.json's `files` lists `app_today` and never `sites` (the app always asks for it). On the
+server, `dashboard_webapp.read_app()` gives the two back as one (across_sites, kit_left, the
+MCP's setup_left, the demo). Only a matching pair is put together: the same `today`, and not
+older than a live count an older app.json holds itself (`today_matches`, and the same rule
+in `adapt.js`); a pair caught between the two writes has no live count until the next refresh,
+never another day's. An older run has no app_today.json: its app.json holds both. app.json's
+own `version` is 2 since `live` and `journeys` left it. On the 26 Nov 2026 production
+copy the biggest site's app.json went from 38.5 MB (3.0 MB gzip) to 0.47 MB (103 KB gzip);
+its 20 day files are 2.8 MB gzip together, fetched only for the days a tab shows.
 
 ## hourly.json
 
@@ -413,7 +480,7 @@ equal that day's readers breakdowns exactly (verify and the audit hold it).
 
 | Slice | Over | Exact? |
 |---|---|---|
-| Any combination of a visit's labels, pages in order, length, flags, UTMs | today, and the last `journey_days` (7) days | exact: `visits.json` journeys, one per visit |
+| Any combination of a visit's labels, pages in order, length, flags, UTMs | today, and the last `journey_days` (7) days (every stored day on a site that keeps everything) | exact: `data/journeys/<day>.json` and `visits.json` `today.journeys`, one per visit |
 | Any combination of request fields (group, rule, path, status, agent, country, source, flags) | the last 6 hours | exact up to `cap` rows; `by_group` and `total` are always whole (`requests.json`) |
 | Country x landing page x source x assistant x device (visits) | 90 days | exact while a day is not `folded` (cube.json) |
 | One dimension at a time: readers by country, browser, OS, device, source, referrer, campaign, landing page, hour | 180 days | exact; lists longer than 50 end in an `"(all others)"` row that keeps the sum |

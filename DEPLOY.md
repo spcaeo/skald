@@ -549,12 +549,16 @@ limit_req_zone $binary_remote_addr zone=skald_journeys:1m rate=20r/s;
 # How long a browser may keep a /traffic/ file. The app's code, asked for with
 # its version in the address (?v=, a hash of the code), for a year: a new
 # release is a new address. The data files only after asking again each time
-# (a cheap 304 while a file is unchanged), so a figure is never stale.
+# (a cheap 304 while a file is unchanged), so a figure is never stale. A stored
+# day's visits (data/journeys/<day>.json, SKALD-99) asked for with their version
+# (?v=, app.json's visitDays) for a year too: a day stored again is a new address.
 # Everything else, and every helper answer, not at all.
 map $request_uri $skald_cache {
     default "private, no-store";
     "~^/traffic/_app/[^?]*\?v=[0-9A-Za-z._-]+$" "private, max-age=31536000, immutable";
     "~^/traffic/_app/" "private, no-cache";
+    "~^/traffic/[a-z0-9.-]+/(?:[a-z0-9-]+/)?data/journeys/[0-9]{4}-[0-9]{2}-[0-9]{2}\.json\?v=[0-9a-f]+$" "private, max-age=31536000, immutable";
+    "~^/traffic/[a-z0-9.-]+/(?:[a-z0-9-]+/)?data/journeys/[0-9a-z_-]+\.json(?:\?|$)" "private, no-cache";
     "~^/traffic/[a-z0-9.-]+/(?:[a-z0-9-]+/)?data/sites\.json" "private, no-store";
     "~^/traffic/[a-z0-9.-]+/(?:[a-z0-9-]+/)?data/(?:slim/)?[a-z0-9_]+\.json(?:\?|$)" "private, no-cache";
 }
@@ -895,9 +899,14 @@ dashboard compressed and lets the browser keep what it may:
 | `/traffic/<site>/[<view>/]data/<name>.json`, `data/slim/<name>.json` | `private, no-cache` (ETag: a 304 while unchanged) | yes, the `.json.gz` written beside it |
 | the page itself, `sites.json`, `build.json`, every helper route (`me`, `settings`, `api`, tokens...) | `private, no-store` | helper answers: never |
 
-- **The version** in a code address is a hash of the app's files, and every import
-  inside the modules carries it, so a new release is a new address and a browser never
-  mixes two releases. The page itself is never kept, so it always names the current one.
+- **The version** in a code address is that file's own (SKALD-102): a hash of its bytes,
+  and for a module also of the versions of the modules it imports, which are written into
+  it; a module opened on demand (`import("...")`) is looked up in `_app/js/module-versions.js`,
+  which main.js imports first. So a release gives new addresses only to the files it changed
+  and the modules that import them, and a browser downloads only those again (a one-file
+  change: a handful of files, where every one of the ~350 was downloaded before), never a
+  mix of two releases. The files are written in the order they import each other, main.js
+  last. The page itself is never kept, so it always names the current ones.
 - **The data files** change every live run; `no-cache` means the browser asks again each
   time and gets a 304 when nothing changed. Every run writes `<file>.json.gz` beside each
   data file over 1 KB, atomically, and nginx sends it as it is (`gzip_static`): no
@@ -918,6 +927,13 @@ dashboard compressed and lets the browser keep what it may:
   twice, and `gzip_http_version 1.0` here covers its HTTP/1.0 proxy requests); do not add
   your own `Cache-Control` for `/traffic/` or strip `Content-Encoding`. A front server
   that compresses by itself (`gzip on` for JSON, Caddy `encode`) is fine too.
+- **HTTP/2 in front** (SKALD-101). A page start asks for about thirty files at once (the
+  data files of its last start beside app.json). Over HTTP/1.1 a browser opens six
+  connections and sends them in waves; over HTTP/2 they go together on one. In the TLS
+  server block that serves `/traffic/` add `http2 on;` (nginx 1.25.1 or later; older:
+  `listen 443 ssl http2;`). It changes nothing else: the image's compressed copies, ETags,
+  304s and Cache-Control pass through as before (checked against the image's nginx). As
+  with every edit of a shared nginx: back the file up, `nginx -t`, then reload.
 - **Basic mode** keeps `no-store` for everything; the same `gzip` lines can be added to
   its `/traffic/` location.
 - **Rolling back below 2.41** with this nginx block in place: older code does not write

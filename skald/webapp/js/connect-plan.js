@@ -114,8 +114,11 @@ export function rowsOf({ integ = null, yours = null, searchOn = false, searchSay
   const status = integ?.status || [];
   for (const t of integ?.tools || []) {
     const st = hookState(t);
+    // SKALD-105: a hook that never had a delivery taken in (roads.hook_states) says so first.
+    const never = st === "failing" && /^no lead has ever arrived/.test(String(t.words || ""));
+    const fail = never ? `No lead has ever arrived.${t.last_real?.words ? ` Last try ${t.last_real.words}` : ""}` : st === "failing" && t.last_real?.words;
     out.push({ id: t.tool, group: HOOK_GROUP[t.tool] || "leads", name: t.name || t.tool, from: HOOK_FROM[t.tool] || t.name, state: st, last: st === "connected" ? t.last_at || "" : "",
-      line: st === "off" ? HOOK_WHY[t.tool] || "" : st === "connected" ? "" : (st === "failing" && t.last_real?.words) || t.words || "",
+      line: st === "off" ? HOOK_WHY[t.tool] || "" : st === "connected" ? "" : fail || t.words || "",
       open: { tool: t.tool }, act: { setup: "lead", way: t.tool } });
   }
   const script = lineOf(status, "script", "Script tag");
@@ -124,11 +127,13 @@ export function rowsOf({ integ = null, yours = null, searchOn = false, searchSay
     line: sst === "off" ? "Counts form sends, clicks and bookings with no other code" : sst === "failing" ? String(script?.says || "") : "",
     open: { tab: "settings/site/data", sub: "script" }, act: { setup: "script" } });
   const list = (yours && yours.ok !== false && yours.tools) || null;
-  const ys = list || (integ?.yourtools || []).map((t) => ({ id: t.tool, name: t.name, state: t.state, words: t.words }));
+  const ys = list || (integ?.yourtools || []).map((t) => ({ id: t.tool, name: t.name, state: t.state, words: t.words, error: t.error }));
   for (const t of ys) {
     const st = yourState(t);
+    // SKALD-105: a failing tool's row carries the tool's own reason and its fix, not only "Not answering".
+    const said = st === "failing" && t.error ? `${t.words || "Failing"}: ${t.error}` : t.words || "";
     out.push({ id: `your-${t.id}`, group: "tools", name: t.name, state: st, last: st === "off" ? "" : t.ago || "",
-      line: st === "off" ? "Its own figures, beside Skald's" : st === "connected" ? t.counted_from || "" : t.words || "",
+      line: st === "off" ? "Its own figures, beside Skald's" : st === "connected" ? t.counted_from || "" : said,
       open: { tool: `your-${t.id}` }, act: { setup: `tool-${t.id}` } });
   }
   out.push({ id: "search", group: "search", name: "Search Console & Bing", state: searchOn ? "connected" : "off", last: "",

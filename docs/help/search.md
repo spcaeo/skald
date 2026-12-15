@@ -28,6 +28,8 @@ Skald reads Search Console with a **service account**: a robot Google account th
 3. **Test connection.** Skald reads the last 3 days and shows, for example, "OK: 412 rows, clicks 37". Nothing is saved yet.
 4. **Connect.** Choose how much history to fetch: none, 3 months, or 16 months (all Search Console keeps). The history comes in the background, with its progress on the page.
 
+   If the history stops part way (for example while another job writes the history file), the page says **History stopped** at how many weeks, with the reason. The next sync resumes it by itself and fetches only the weeks not stored yet; after 3 tries it waits for you to press **Resume**. The days already stored stay.
+
 **A client's site:** your client does step 1 in their own Search Console. **Copy text to send** gives you a short message with the steps and the robot's email, ready to paste into an email.
 
 ## Connect Bing

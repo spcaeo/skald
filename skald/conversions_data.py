@@ -174,17 +174,19 @@ def likely_label(db, row, likely: tuple | None, tz) -> str:
 
 
 def figures(db, site: str, tz, first: date, last: date, now: str, hours: float,
-            likely: tuple | None = None) -> dict:
+            likely: tuple | None = None, marketing=frozenset()) -> dict:
     """{local day: figures} for first..last. Days with no row are left out.
     `likely`: (ai_likely.fetch_index, window), or None (every likely_ai
-    "Unknown")."""
+    "Unknown"). `marketing` (SKALD-97, not_leads.labels): the site's marketing
+    labels; their rows, and a script-tag finish no other tool confirmed, are no
+    figure (store.repeat_finishes)."""
     from .conversions import store
     from .leads import convert_bucket, visits_bucket
     lo, hi = _stamp(first, tz), _stamp(last + timedelta(days=1), tz)
     journeys = db.execute("SELECT 1 FROM journeys WHERE site = ? LIMIT 1",
                           (site,)).fetchone() is not None
     out: dict = {}
-    again = store.repeat_finishes(db, site)     # one lead counts once (2.26)
+    again = store.repeat_finishes(db, site, marketing=marketing)   # one lead counts once (2.26)
     where = conversions_pages.Finder(db, site, tz, first, last)     # #52
     for r in db.execute("SELECT * FROM conversions WHERE site = ? AND at >= ? AND at < ? "
                         "AND test = 0 ORDER BY at, id", (site, lo, hi)).fetchall():
@@ -372,7 +374,7 @@ def blob(config: dict, folder: Path, site: str, tz, today: date, now: datetime,
     holds the AI user fetches behind likely_ai."""
     from .data_reports import likely_note
     from .leads import likely_fetches
-    from .conversions import from_beacon, store
+    from .conversions import from_beacon, not_leads, store
     found = set_up(config, folder, site)
     path = store.path_for(config, folder)
     if not path.exists():
@@ -384,8 +386,9 @@ def blob(config: dict, folder: Path, site: str, tz, today: date, now: datetime,
     db = store.connect(path)
     try:
         since = recorded_since(config, db, site, tz)
+        marketing = not_leads.labels(config)
         per = figures(db, site, tz, first, today, now_s, hours,
-                      likely_fetches(config, history, today))
+                      likely_fetches(config, history, today), marketing)
         lo, hi = _stamp(start, tz), _stamp(today + timedelta(days=1), tz)
         pages = pages_before(db, site, lo, hi)
         out = {"available": True, "reason": None, "set_up": found, "min_rate": MIN_RATE,
@@ -435,7 +438,9 @@ def blob(config: dict, folder: Path, site: str, tz, today: date, now: datetime,
         days_held = {k.split("/", 1)[1] for k in out["withheld"] if k.startswith("days/")}
         out["timeline"] = timeline(db, site, tz, lo, hi, days_held)
         out["today"] = _today(db, path, site, tz, today, days_held, audited, out["withheld"],
-                              now, since, days=out["days"])
+                              now, since, days=out["days"], marketing=marketing,
+                              config=config)
+        out["marketing_labels"] = sorted(marketing)
     finally:
         db.close()
     return out
@@ -443,17 +448,19 @@ def blob(config: dict, folder: Path, site: str, tz, today: date, now: datetime,
 
 def _today(db, path, site: str, tz, today: date, held: set, audited: bool,
            withheld: dict, now: datetime | None = None, since: str | None = None,
-           days: list | None = None) -> dict:
+           days: list | None = None, marketing=frozenset(),
+           config: dict | None = None) -> dict:
     """conversions.json `today` (conversions_leads.today_block), checked by
     audit_conversions_leads.check_today when audited; withheld (and named
     in `withheld["today"]`) when the recount disagrees or cannot run."""
     from .conversions_leads import by_now, periods, same_time, today_block
-    block = today_block(db, site, tz, today, held)
+    block = today_block(db, site, tz, today, held, marketing)
     if block["state"] == "ok" and now is not None:
         # Yesterday at this hour, and both days by hour (Overview in Live mode).
-        block["by_now"] = by_now(db, site, tz, today, now, held, since)
+        block["by_now"] = by_now(db, site, tz, today, now, held, since, marketing)
         # 2.27: the last day of the 7, 30 and 90 days before, to this hour (Leads' comparison).
-        block["same_time"] = same_time(db, site, tz, today, now, held, since)
+        block["same_time"] = same_time(db, site, tz, today, now, held, since,
+                                       marketing=marketing)
     if block["state"] == "ok" and days is not None:
         # #32: the 7, 30 and 90 days that end today, as every Leads & sales tab counts them.
         block["periods"] = periods(days, today)
@@ -461,7 +468,9 @@ def _today(db, path, site: str, tz, today: date, held: set, audited: bool,
         return block
     from . import audit_conversions_leads
     try:
-        problems = audit_conversions_leads.check_today(path, site, tz, today, block)
+        from .audit_conversions_figures import marketing_of     # the audit reads the setting
+        problems = audit_conversions_leads.check_today(path, site, tz, today, block,
+                                                       marketing_of(config))
     except Exception as why:            # noqa: BLE001 - an unchecked listing is withheld
         problems = [f"the recount could not run: {type(why).__name__}: {why}"]
     if not problems:

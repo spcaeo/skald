@@ -157,6 +157,26 @@ class Data(Server):
         audit_conversions.forget_cache(self.folder)
         self.assertFalse((self.folder / audit_conversions.CACHE).exists())
 
+    def test_beacon_cache_is_per_site(self):
+        """SKALD-95: every site of an install shares the history folder. One site's
+        cached beacon days must never be read back as another's: a site whose tag
+        makes no conversions, audited last, gave every other site zeros, and their
+        lead days were withheld."""
+        spool = self.folder / "beacon"
+        other = self.folder / "sites" / "other.example" / "beacon"
+        other.mkdir(parents=True)
+        first = DAY - timedelta(days=3)
+        mine = audit_conversions.beacon_counts(spool, self.folder, UTC, first, TODAY, TODAY,
+                                               site="example.com")
+        self.assertEqual(audit_conversions.beacon_counts(other, self.folder, UTC, first, TODAY,
+                                                         TODAY, site="other.example"), {})
+        again = audit_conversions.beacon_counts(spool, self.folder, UTC, first, TODAY, TODAY,
+                                                refresh=False, site="example.com")
+        self.assertEqual(again, mine)
+        self.assertEqual(again[DAY.isoformat()][("demo", "completed")], 1)
+        audit_conversions.forget_cache(self.folder)
+        self.assertEqual(list(self.folder.glob("conversions-audit*.json")), [])
+
     def test_daily_and_build(self):
         ctx = SimpleNamespace(config=self.config, db_path=self.folder / "history.sqlite",
                               site="example.com", tz=UTC)

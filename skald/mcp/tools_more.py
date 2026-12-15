@@ -7,7 +7,8 @@ compare and page_story call the same functions the helper's
 lifecycle.story), on the history file opened read-only, so an agent gets
 exactly the answer the page gets. A custom funnel is counted by the funnels
 page's own code (funnels.clean, funnels.compute) over the journeys the
-dashboard wrote to visits.json - no other counting road.
+dashboard wrote: the stored days' in data/journeys/<day>.json (journey_files.py,
+SKALD-99) and today's in visits.json - no other counting road.
 """
 from __future__ import annotations
 
@@ -109,11 +110,14 @@ def _custom(ctx, site, view, args):
     ov = ctx.load(site, view, "overview")
     today = date.fromisoformat(ov.get("today") or ov["anchor"])
     states = {d.get("day"): d.get("state") for d in visits.get("days") or []}
-    journeys = [j for j in visits.get("journeys") or []
-                if states.get(str(j.get("day"))) in ("ok", "partial")]
+    first = today - timedelta(days=int(visits.get("journey_days") or 7))
+    from ..journey_files import read as stored_journeys
+    from .data import data_file
+    beside = data_file(ctx.out, site, view, "visits")     # the folder the day files are in
+    stored = stored_journeys(beside.parent, first, today - timedelta(days=1)) if beside else []
+    journeys = [j for j in stored if states.get(str(j.get("day"))) in ("ok", "partial")]
     if dig(visits, "today", "state") == "ok":
         journeys += list(dig(visits, "today", "journeys") or [])
-    first = today - timedelta(days=int(visits.get("journey_days") or 7))
     result, _ = funnels.compute(f, journeys, first, today, None, _tz(ov))
     left = sorted(d for d, s in states.items() if d and d >= first.isoformat()
                   and s in ("withheld", "missing"))

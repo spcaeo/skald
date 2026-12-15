@@ -25,6 +25,15 @@ a data file without `.json`: `overview`, `live`, `visits`, `hourly`,
 list is `data_files.FILES` and `data_more.FILES`; any file the page's `data/` folder
 holds is served by its name, so `GET .../api/v1/` is the list to trust.
 
+**The stored days' visits (SKALD-99).** `visits` no longer carries the stored days'
+journeys (only the days' figures and `today`), so its `schema_version` is 2 (1 had
+`journeys`); each stored day's are a file of their own.
+`GET .../journeys` lists them, `{"ok", "days": {"YYYY-MM-DD": {"version", "visits"}}}`,
+and `GET .../journeys?day=YYYY-MM-DD` is that day's file, `{"schema_version", "day",
+"version", "journeys": [...]}` (DATA-CONTRACT.md, "data/journeys/&lt;day&gt;.json"); a day
+with none, or `day` in any other form (`2026-W49-1`, `20261207`), answers 404. A script that read `visits`' `journeys` asks for the days it wants
+instead.
+
 The 2.35 files a script most often asks for: `todos` (Overview > Insights' to-do list,
 each with its state: open, done with its re-check, or not now), `lost_pages` (Site > Not
 found: old addresses still asked for, the closest live page, the nginx and Apache lines),

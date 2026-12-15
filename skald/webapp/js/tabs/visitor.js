@@ -31,6 +31,7 @@ import { withUrl } from "../urlactions.js";
 import { shown } from "../labels.js";
 import { mark } from "../icons.js";
 import { DEMO, demoFile } from "../demo.js";
+import { hasVisits, needVisits } from "../data.js";
 import { journeyMap, replayButton, sourceWords, MIDNIGHT } from "../journeymap.js";
 import { call } from "./ipmanager.js";
 import { countryWords, flagEl, city, cityPlace, cityName } from "./readers.js";
@@ -506,8 +507,13 @@ export function openVisitKey(m, value) {
   const [, day, seq] = /^(\d{4}-\d\d-\d\d)\.(\d+)$/.exec(String(value)) || [];
   const gone = `That visitor is no longer kept (journeys are kept ${m?.journey_days || 7} days).`;
   if (!day) return gone;
-  const j = (m?.journeys || []).find((x) => x.day === day && String(x.seq) === seq);
-  return j ? openVisitor(j) : gone;
+  const find = () => (m?.journeys || []).find((x) => x.day === day && String(x.seq) === seq);
+  const j = find();
+  if (j) return openVisitor(j);
+  // A stored day's visits come in their own file (SKALD-99): that day's first.
+  const one = { kind: "history", first: day, last: day };
+  if (!hasVisits(m, one)) return needVisits(m, one).then(() => { const k = find(); return k ? openVisitor(k) : gone; });
+  return gone;
 }
 
 /* who=<token>: a person search made in this browser; a token from another browser says so. */

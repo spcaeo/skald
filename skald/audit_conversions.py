@@ -580,7 +580,7 @@ def findings(config: dict, folder: Path, site: str, tz, first: date, last: date,
                       _removals(db_path, site) if db_path.exists() else None)
     if with_beacon:
         counted = _merge(counted, beacon_counts(beacons, folder, tz, first, last, today,
-                                                refresh, skip, store.keep_days(config)))
+                                                refresh, skip, store.keep_days(config), site))
     if leads is not None and leads.is_file():
         counted = _merge(counted, recount_leads(
             leads, tz, first, last, frozenset(r for t, r, _ in skip if t == LEADS_TOOL)))
@@ -593,9 +593,22 @@ CACHE = "conversions-audit.json"
 CACHE_DAYS = 400
 
 
-def _load_cache(folder: Path, tz) -> dict:
+def cache_path(folder: Path, site: str | None = None) -> Path:
+    """The audit's beacon day counts for one site. Every site of an install
+    shares the history folder, so each has its own file (SKALD-95): with one
+    file for all, the last site audited wrote its days over the others', and a
+    site whose tag makes no conversions gave every other site zeros. The file
+    without a site name (before SKALD-95) is never read: each site counts its
+    days again from its spool, which is kept 400 days."""
+    if not site:
+        return Path(folder) / CACHE
+    from .files import slug
+    return Path(folder) / f"conversions-audit.{slug(site)}.json"
+
+
+def _load_cache(folder: Path, tz, site: str | None = None) -> dict:
     try:
-        got = json.loads((Path(folder) / CACHE).read_text(encoding="utf-8"))
+        got = json.loads(cache_path(folder, site).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     if not isinstance(got, dict) or got.get("tz") != str(tz) or \
@@ -604,7 +617,8 @@ def _load_cache(folder: Path, tz) -> dict:
     return got
 
 
-def _save_cache(folder: Path, tz, days: dict, keep_days: int = CACHE_DAYS) -> None:
+def _save_cache(folder: Path, tz, days: dict, keep_days: int = CACHE_DAYS,
+                site: str | None = None) -> None:
     """The last `keep_days` days' counts (at least CACHE_DAYS); every day when
     conversions are kept for good (0): the beacon spool is kept only
     beacon.keep_days, so an old day's beacon rows are checked against the
@@ -613,25 +627,27 @@ def _save_cache(folder: Path, tz, days: dict, keep_days: int = CACHE_DAYS) -> No
     most = None if keep_days == 0 else max(CACHE_DAYS, int(keep_days))
     keep = dict(sorted(days.items())[-most:]) if most else dict(sorted(days.items()))
     try:
-        write_atomic(Path(folder) / CACHE, json.dumps({"tz": str(tz), "days": keep},
+        write_atomic(cache_path(folder, site), json.dumps({"tz": str(tz), "days": keep},
                                                       separators=(",", ":")))
     except OSError:
         pass
 
 
 def forget_cache(folder: Path) -> None:
-    """After `conversions forget` or `mark-test`: count again."""
-    (Path(folder) / CACHE).unlink(missing_ok=True)
+    """After `conversions forget` or `mark-test`: every site counts again."""
+    for path in Path(folder).glob("conversions-audit*.json"):
+        path.unlink(missing_ok=True)
 
 
 def beacon_counts(spool: Path, folder: Path, tz, first: date, last: date,
                   today: date | None = None, refresh: bool = True,
-                  skip: frozenset = frozenset(), keep_days: int = CACHE_DAYS) -> dict:
+                  skip: frozenset = frozenset(), keep_days: int = CACHE_DAYS,
+                  site: str | None = None) -> dict:
     """recount_beacon over first..last, reading only the files it needs: the
-    counts of whole days before `today` are kept in CACHE beside the history
-    (the audit's own file) and read back unless `refresh`; the days not in
-    it are recounted from two days before them."""
-    cache = {} if today is None else _load_cache(folder, tz)
+    counts of whole days before `today` are kept in the site's own file
+    beside the history (cache_path) and read back unless `refresh`; the days
+    not in it are recounted from two days before them."""
+    cache = {} if today is None else _load_cache(folder, tz, site)
     days = dict(cache.get("days") or {})
     out: dict = {}
     run: list[date] = []
@@ -665,7 +681,7 @@ def beacon_counts(spool: Path, folder: Path, tz, first: date, last: date,
     if run:
         count(run)
     if changed:
-        _save_cache(folder, tz, days, keep_days)
+        _save_cache(folder, tz, days, keep_days, site)
     return out
 
 
@@ -730,7 +746,8 @@ def check_file(config: dict, folder: Path, site: str, tz, first: date, last: dat
     # #52: the page each finished one happened on, the path to it, and how it was tied.
     from . import audit_conversions_page
     for day, problems in audit_conversions_page.check(path, site, tz, first, last,
-                                                      blob["days"]).items():
+                                                      blob["days"],
+                                                      figures.marketing_of(config)).items():
         out.setdefault(f"days/{day}", []).extend(problems)
     # 2.32: revenue and lifetime value, by SQL and from the spool (audit_revenue.py).
     from . import audit_revenue

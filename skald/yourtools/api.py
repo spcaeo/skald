@@ -240,8 +240,9 @@ def view(config: dict, folder, site: str, admin: bool, now=None) -> dict:
 
 
 def states(config: dict, folder, site: str, now=None) -> list[dict]:
-    """[{tool, name, state, words}] for every tool Skald knows: the set-up
-    lines' answer (GET integrations' `yourtools`, setup_items.tool_line)."""
+    """[{tool, name, state, words, error}] for every tool Skald knows: the set-up
+    lines' answer (GET integrations' `yourtools`, setup_items.tool_line). `error`: the
+    tool's own last refusal in plain words, with its fix (SKALD-105), or None."""
     parts = conn.load(folder, site)
     out = []
     for tool, adapter in adapters().items():
@@ -249,7 +250,8 @@ def states(config: dict, folder, site: str, now=None) -> list[dict]:
         key = keys.state(config, folder, site, tool, part.get("options"))
         st = conn.status(part, bool(key.get("set")), now)
         out.append({"tool": tool, "name": adapter.name, "state": st["state"],
-                    "words": st["words"]})
+                    "words": st["words"],
+                    "error": st["error"] if st["state"] in ("failing", "stopped") else None})
     return out
 
 

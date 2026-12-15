@@ -23,14 +23,14 @@ export const GROUPS = [
 export const color = (g) => `var(--g-${g})`;
 
 const cache = new Map();
-export async function getJSON(url, fresh) {
+export async function getJSON(url, fresh, priority = "auto") {
   // The demo has no helper: its answers are files beside the page, or there is none to ask.
   // A page group's helper address (blog/api/compare, SKALD-63) is a helper address too.
   if (DEMO.on && /^(?:[a-z0-9-]+\/)?api\//.test(url)) { url = demoFile(url); if (!url) return null; }
   if (!fresh && cache.has(url)) return cache.get(url);
   // no-cache: the browser keeps the file and asks again each time (If-None-Match), so an
   // unchanged file costs a 304 and a changed one is never shown stale (DEPLOY.md, Cache-Control).
-  const res = await fetch(url, { cache: "no-cache", credentials: "same-origin" });
+  const res = await fetch(url, { cache: "no-cache", credentials: "same-origin", priority });
   // A body nobody reads keeps the connection busy: let it go.
   if (res.status === 404) { res.body?.cancel(); return null; }
   if (!res.ok) { res.body?.cancel(); throw new Error(`${url} answered ${res.status}`); }
@@ -58,6 +58,98 @@ export const EXTRA = ["insights", "not_found", "ai_activity", "campaigns", "page
    refresh reads again the ones this page has already fetched. */
 export const LAZY = ["not_found", "pages", "page_index", "page_trends"];
 
+/* SKALD-101: the files asked for first, the moment the page starts (after app.json): what the
+   Overview's figures and every tab's frame are drawn with (the bar's alerts bell, the markers
+   on the charts, the site list and logos; leads and conversions: the Leads figures and All
+   time's first day), and Right now's. The rest are asked for after them, at a low priority:
+   over HTTP/1.1 a browser opens six connections to a server, so thirty files at once would
+   queue these behind the others. */
+export const FIRST = ["overview", "leads", "conversions", "alerts", "markers", "favicons", "sites", "realtime"];
+const ORDER = [...FIRST, ...EXTRA.filter((n) => !FIRST.includes(n))];
+
+/* SKALD-99: the stored days' visits. app.json holds today's visits (the live count's) and
+   names each stored day's file and version (`visitDays`, {day: version}); a tab that lists
+   visits of a past period names "visits" among its needs (sections.js), and the page
+   fetches data/journeys/<day>.json for the days of that period only, once each (the
+   address carries the version, so the browser keeps it for good). A day not fetched yet,
+   or whose file could not be read, is simply not in m.journeys: flow.js keptFor and the
+   lists then say its visits are not all kept, never 0. An app.json without visitDays (an
+   older run, the demo) carries every visit itself: nothing to fetch. */
+export const VISITS = "visits";
+
+/* The lead marks (#31, app.json `won`) on a stored day's visits, as this model's app.json has
+   them: put on when the day arrives, and again on a day the refresh keeps (a lead may have
+   come since), never by an older model's fetch landing late. */
+function markVisits(js, won) {
+  for (const j of js || []) {
+    const w = won?.[`${j.day}.${j.seq}`];
+    if (w) j.won = w;
+    else delete j.won;
+  }
+}
+
+function visitState(raw, previous) {
+  const days = raw.visitDays && typeof raw.visitDays === "object" ? raw.visitDays : null;
+  const got = new Map();
+  // The two-minute refresh keeps the days it already has whose version is unchanged (a day
+  // stored again has a new one); one that failed is asked again.
+  for (const [d, e] of previous?.visits?.got || []) {
+    if (days && days[d] === e.v && e.js) { markVisits(e.js, raw.won); got.set(d, e); }
+  }
+  return { days, today: raw.journeys || [], got, wait: new Map() };
+}
+
+/* m.journeys: today's first, then each fetched day's, newest first (the order app.json kept). */
+function joinVisits(m) {
+  const V = m.visits;
+  if (!V?.days) return;
+  const stored = [...V.got.keys()].sort().reverse().flatMap((d) => V.got.get(d).js || []);
+  m.journeys = [...V.today, ...stored];
+}
+
+/* The stored days of range r that have a visits file (today's visits are app.json's). */
+export function visitDaysIn(m, r) {
+  const days = m?.visits?.days;
+  if (!days || !r || r.kind !== "history" || !r.first) return [];
+  const last = m.anchor && r.last > m.anchor ? m.anchor : r.last;
+  return Object.keys(days).filter((d) => d >= r.first && d <= last).sort();
+}
+
+/* Every stored day of range r is in m.journeys (or was asked for and could not be read). */
+export function hasVisits(m, r) {
+  return visitDaysIn(m, r).every((d) => m.visits.got.has(d));
+}
+
+async function fetchDay(m, day) {
+  const url = `${base(m.view)}journeys/${day}.json?v=${encodeURIComponent(m.visits.days[day])}`;
+  try {
+    const res = await fetch(url, { credentials: "same-origin" });
+    if (!res.ok) { res.body?.cancel(); return null; }
+    const body = await res.json();
+    return Array.isArray(body?.journeys) ? body.journeys.map((j) => (j.day ? j : { ...j, day })) : null;
+  } catch {
+    return null;
+  }
+}
+
+/* Fetch the stored days of range r the page does not have yet (once, however many ask). */
+export function needVisits(m, r) {
+  const V = m?.visits;
+  const want = visitDaysIn(m, r).filter((d) => !V.got.has(d));
+  if (!want.length) return Promise.resolve();
+  return Promise.all(want.map((d) => {
+    if (!V.wait.has(d)) {
+      V.wait.set(d, fetchDay(m, d).then((js) => {
+        markVisits(js, m.won);
+        V.got.set(d, { v: V.days[d], js });
+        V.wait.delete(d);
+        joinVisits(m);
+      }));
+    }
+    return V.wait.get(d);
+  })).then(() => undefined);
+}
+
 // A file into the model: its figures, or why its builder failed (kept apart: "could not be built").
 function take(raw, n, got) {
   if (got?.state === "error") raw.failed[n] = got.error || "no reason given";
@@ -65,56 +157,143 @@ function take(raw, n, got) {
   raw.x[n] = got && got.schema_version === 1 && got.state !== "error" ? got : null;
 }
 
-/* Every big file in `names` is in the model (or was asked for and is not there). */
-export function has(m, names) {
-  return !m?.lazy || names.every((n) => !LAZY.includes(n) || m.lazy.done.has(n));
+// A file still on its way: one the page start asked for and has not got (SKALD-101), or a
+// big one (LAZY) nobody has fetched yet.
+const coming = (m, n) => m.lazy.wait.has(n) && m.lazy.start?.has(n) || (LAZY.includes(n) && !m.lazy.done.has(n));
+
+/* Every file in `names` is in the model (or was asked for and is not there): a big one
+   (LAZY), or one the page start has not got yet (SKALD-101); with VISITS and a state, every
+   stored day of the state's period too (SKALD-99). */
+export function has(m, names, s) {
+  if (s && names.includes(VISITS) && !hasVisits(m, rangeOf(m, s))) return false;
+  return !m?.lazy || names.every((n) => n === VISITS || !coming(m, n));
 }
 
-/* Fetch the big files in `names` the model does not have yet (once, however many ask). */
-export function need(m, names) {
-  if (!m?.lazy) return Promise.resolve();
+/* Fetch the files in `names` the model does not have yet (once, however many ask), or wait
+   for those the page start already asked for; with VISITS and a state, the stored days of
+   the state's period too. */
+export function need(m, names, s) {
+  const visits = s && names.includes(VISITS) ? needVisits(m, rangeOf(m, s)) : Promise.resolve();
+  if (!m?.lazy) return visits;
   const { done, wait, fetch: get } = m.lazy;
-  return Promise.all(names.filter((n) => LAZY.includes(n) && !done.has(n)).map((n) => {
+  return Promise.all([visits, ...names.filter((n) => coming(m, n)).map((n) => {
     if (!wait.has(n)) wait.set(n, get(n).then((got) => { take(m, n, got); done.add(n); wait.delete(n); }));
     return wait.get(n);
-  })).then(() => undefined);
+  })]).then(() => undefined);
 }
 
-export async function load(s, { fresh = false, previous = null } = {}) {
+/* SKALD-101: which files a page asked for last time (its address and view), kept by the
+   browser (localStorage), so the next start asks for them beside app.json rather than
+   after it. app.json still decides: a file it does not list is dropped when it comes, one
+   it lists and the guess missed is asked for then. A page with no such note (a first
+   visit, a private window) waits for app.json, as before. */
+const PLANS = "skald.files";
+function planKey(view) {
+  return `${PLANS}:${globalThis.location?.pathname || ""}:${view || "all"}`;
+}
+export function rememberedPlan(view) {
+  try {
+    const got = JSON.parse(globalThis.localStorage?.getItem(planKey(view)) || "null");
+    return got && typeof got === "object" && (got.files === null || Array.isArray(got.files)) ? got : null;
+  } catch { return null; }
+}
+function remember(view, raw) {
+  try {
+    globalThis.localStorage?.setItem(planKey(view), JSON.stringify({
+      files: Array.isArray(raw.files) ? raw.files : null, slim: Array.isArray(raw.slim) ? raw.slim : [], demo: !!raw.demo }));
+  } catch { /* no room, or no storage: the next start waits for app.json */ }
+}
+// A plan: which files there are (app.json `files`; none listed: every one) and which have
+// a slim copy. sites.json is written beside app.json by the site list (multisite.py), not
+// by the data files app.json lists, so it is always asked for (2.6.0).
+function planOf(p) {
+  const files = Array.isArray(p?.files) ? new Set(p.files) : null;
+  return { listed: (n) => n === "sites" || files === null || files.has(n), slim: new Set(Array.isArray(p?.slim) ? p.slim : []) };
+}
+
+/* Read the page's figures. app.json first, and every file it lists beside it (EXTRA) but the
+   big ones (LAZY) this page has not had yet. With a plan from the page's last start
+   (rememberedPlan, or `previous`), those files are asked for at once, beside app.json.
+
+   `early` (the page start, SKALD-101): return as soon as app.json and overview.json are in;
+   the other files come on their own. `m.x` notes every read of one still on its way
+   (`m.missed`), so main.js draws a tab only when every file it read was in, and lazy.js
+   `later` draws an Overview panel when its own files come: never a figure drawn from half
+   the files. Without `early`, every file is in before it returns. */
+export async function load(s, { fresh = false, previous = null, early = false } = {}) {
   const get = (name) => getJSON(base(s.view) + name, fresh);
-  const raw = await adapt(get);
-  setDemo(raw.demo);
-  // app.json lists the files written beside it; ask only for those, so a file not there yet is not a failed request.
-  // sites.json is written beside app.json by the site list (multisite.py), not by the data
-  // files app.json lists, so it is always asked for (2.6.0: before, the switcher never had it).
-  const listed = (n) => n === "sites" || !Array.isArray(raw.files) || raw.files.includes(n);
+  const view = s.view || "all";
   // favicons.json, sites.json and realtime.json (the whole site's, now) live in the site's own data folder only; a view's page reads those.
   // The biggest files have the app's slim copy (data/slim/, slim.py: every row and figure the
   // app draws, without the parts it never draws), when app.json lists it; else the file itself.
-  const slim = new Set(Array.isArray(raw.slim) ? raw.slim : []);
-  const fetchOne = (n) => (n === "favicons" || n === "sites" || n === "realtime" ? getJSON(`data/${n}.json`, fresh)
-    : slim.has(n) ? get(`slim/${n}.json`).then((got) => got ?? get(`${n}.json`)) : get(`${n}.json`));
-  const lazyOne = (n) => (listed(n) ? fetchOne(n).catch(() => null) : Promise.resolve(null));
+  const urlOf = (n, plan) => (n === "favicons" || n === "sites" || n === "realtime" ? `data/${n}.json`
+    : plan.slim.has(n) ? `${base(s.view)}slim/${n}.json` : `${base(s.view)}${n}.json`);
+  const priority = (n) => (FIRST.includes(n) ? "high" : "low");
+  const fetchUrl = (n, url) => (url.startsWith(`${base(s.view)}slim/`)
+    ? getJSON(url, fresh, priority(n)).then((got) => got ?? getJSON(`${base(s.view)}${n}.json`, fresh, priority(n)))
+    : getJSON(url, fresh, priority(n)));
   // A big file comes now only when this page already had it (the refresh); else when asked (need).
   const had = new Set([...(previous?.lazy?.done || [])].filter((n) => LAZY.includes(n)));
   const now = (n) => !LAZY.includes(n) || had.has(n);
-  const extra = await Promise.all(EXTRA.map((n) => (now(n) ? lazyOne(n) : null)));
+  // app.json first (nothing is drawn without it), then the files asked for before it says
+  // which there are.
+  const appJson = adapt(get);
+  const guess = previous && previous.view === view ? previous : rememberedPlan(s.view);
+  const started = new Map();
+  if (guess) {
+    const plan = planOf(guess);
+    for (const n of ORDER) {
+      if (!now(n) || !plan.listed(n)) continue;
+      const url = urlOf(n, plan);
+      started.set(n, { url, got: fetchUrl(n, url).catch(() => null) });
+    }
+  }
+  const raw = await appJson;
+  setDemo(raw.demo);
+  remember(s.view, raw);
+  raw.visits = visitState(raw, previous);
+  // app.json lists the files written beside it; ask only for those, so a file not there yet is not a failed request.
+  const plan = planOf(raw);
+  const lazyOne = (n) => (plan.listed(n) ? fetchUrl(n, urlOf(n, plan)).catch(() => null) : Promise.resolve(null));
+  const asked = new Map(ORDER.filter(now).map((n) => {
+    const early_ = started.get(n);
+    return [n, !plan.listed(n) ? Promise.resolve(null) : early_ && early_.url === urlOf(n, plan) ? early_.got : lazyOne(n)];
+  }));
   // A file whose builder failed holds only {"state": "error", "error"}: kept apart, so a tab says
   // "could not be built" rather than showing it empty.
   raw.failed = {};
-  raw.x = {};
-  EXTRA.forEach((n, i) => take(raw, n, extra[i]));
-  raw.lazy = { done: had, wait: new Map(), fetch: lazyOne };
-  // Returning readers come from overview.json; merge them into the days they belong to.
+  raw.missed = new Set();
+  const store = {};
+  raw.x = new Proxy(store, {
+    get(t, k) {
+      if (typeof k === "string" && !(k in t) && raw.lazy?.start?.has(k) && raw.lazy.wait.has(k)) raw.missed.add(k);
+      return t[k];
+    },
+  });
+  for (const n of EXTRA) if (!asked.has(n)) store[n] = null;
+  raw.lazy = { done: had, wait: new Map(), fetch: lazyOne, start: new Set(asked.keys()) };
+  for (const [n, got] of asked) {
+    raw.lazy.wait.set(n, got.then((body) => { take(raw, n, body); raw.lazy.done.add(n); raw.lazy.wait.delete(n); }));
+  }
+  // Returning readers come from overview.json; merge them into the days they belong to. Every
+  // figure of a day carries them, so the model is not handed out before it is in.
+  await (raw.lazy.wait.get("overview") || Promise.resolve());
   for (const d of raw.x.overview?.days || []) {
     const day = raw.byDay.get(d.day);
     if (day && d.returning) day.returning = d.returning;
   }
-  raw.view = s.view || "all";
+  if (!early) await Promise.all([...raw.lazy.wait.values()]);
+  raw.view = view;
+  joinVisits(raw);
   raw.options = options(raw);
   raw.stamp = stampOf(raw);
   raw.liveStamp = raw.live?.generated_at || "";
   return raw;
+}
+
+// Every file the page start asked for is in (SKALD-101): then load()'s model is whole.
+export function whole(m) {
+  return !m?.lazy?.start || [...m.lazy.start].every((n) => !m.lazy.wait.has(n));
 }
 
 // The bar's "last updated": the live count's time today, else the last day recorded.
@@ -274,6 +453,8 @@ function options(m) {
   for (const d of m.byDay.values()) add(d.by);
   add(m.live?.figures?.by);
   for (const j of m.journeys || []) for (const k of Object.keys(seen)) if (j[k]) seen[k].add(j[k]);
+  // The stored days' visits are not all on the page (SKALD-99): their values come with app.json.
+  for (const [k, list] of Object.entries(m.visitValues || {})) if (seen[k] && Array.isArray(list)) for (const v of list) if (v) seen[k].add(v);
   for (const k of Object.keys(seen)) seen[k].delete("(all others)");
   const out = {};
   for (const [k, set] of Object.entries(seen)) out[k] = [...set].sort();

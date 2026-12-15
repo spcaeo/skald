@@ -50,13 +50,19 @@ export function toolLine(t) {
   const words = { answering: `${name} answers: its figures are in From your tools.`, failing: `${name}: the last try failed. Its figures stay, with their age.`,
     stopped: `${name} stopped answering. Check its key.`, withheld: `${name}'s figures are withheld: Skald's recheck did not match.`,
     no_key: `${name} needs its key.`, waiting: `Waits for ${name}'s first answer.` };
+  const why = String(t.error || "").trim();
+  if (why && t.state === "stopped") words.stopped = `${name} stopped answering. ${why}`;     // SKALD-105: the tool's own reason and fix
+  if (why && t.state === "failing") words.failing = `${name}: the last try failed. ${why} Its figures stay, with their age.`;
   if (t.state === "answering") return { id, title, optional: true, state: "done", says: words.answering, tech: null, act: null };
   if (t.state === "waiting") return { id, title, optional: true, state: "wait", says: words.waiting, tech: null, act: null };
   const says = words[t.state] || (t.words === "Paused" ? "Paused. Switch it on again to see its figures." : `Optional. Show your ${name} figures beside Skald's own, in their own area.`);
   return { id, title, optional: true, state: "todo", says, tech: null, act: TOOL_ACT };
 }
 
-export function setupItems(m, { status = null, tools = null, settings = null, waiting = [], yourtools = null } = {}) {
+const LEADS_TITLE = "Leads arriving";
+const NO_LEAD_YET = "No lead has ever arrived. Connect where your leads come from (your forms or your booking tool), then send a test.";
+
+export function setupItems(m, { status = null, tools = null, settings = null, waiting = [], yourtools = null, leads = null } = {}) {
   const f = latest(m);
   const out = [];
 
@@ -113,6 +119,12 @@ export function setupItems(m, { status = null, tools = null, settings = null, wa
     out.push({ id: "lead", title: "Lead hook tested", optional: true, state: "todo", says: `${u.name}: ${u.unplaced.says}.`, tech: `Fix: ${u.unplaced.fix}`, act: "lead" });
   } else if (ok.length) out.push({ id: "lead", title: "Lead hook tested", optional: true, state: "done", says: `${lead.name}: ${lead.words}.`, tech: null, act: null });
   else out.push({ id: "lead", title: "Lead hook tested", optional: true, state: "todo", says: "Optional. Your forms or booking tool tell Skald about each lead.", tech: null, act: "lead" });
+
+  // 5b. SKALD-106: leads arriving (not optional): set-up is finished only once a real lead came.
+  // leads: GET integrations' `leads` ({first}: the first real lead's time, or null), null when not answered.
+  if (!leads) out.push({ id: "leads", title: LEADS_TITLE, state: "unknown", says: UNKNOWN, tech: null, act: null });
+  else if (leads.first) out.push({ id: "leads", title: LEADS_TITLE, state: "done", says: `Leads are arriving: the first came on ${String(leads.first).slice(0, 10)}.`, tech: null, act: null });
+  else out.push({ id: "leads", title: LEADS_TITLE, state: "todo", says: NO_LEAD_YET, tech: null, act: "lead" });
 
   // 6. Mail: a report on, and a recipient who confirmed.
   if (!settings) out.push({ id: "mail", title: "Mail recipient confirmed", state: "unknown", says: UNKNOWN, tech: null, act: null });

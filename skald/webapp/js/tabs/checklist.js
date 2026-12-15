@@ -48,6 +48,7 @@ async function ask(site, fresh = false) {
     settings: set.ok ? set.settings : null, waiting: set.ok ? set.mail_waiting || [] : [],
     status: integ.ok ? integ.status || [] : null, tools: integ.ok ? integ.tools || [] : null,
     yourtools: integ.ok ? integ.yourtools || null : null,
+    leads: integ.ok ? integ.leads || null : null,     // SKALD-106: set-up is finished once a lead came
   };
   answers.set(site, { at: Date.now(), got });
   return got;

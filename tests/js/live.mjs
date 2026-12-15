@@ -35,6 +35,20 @@ assert.equal(st.state, "syncing");
 assert.equal(st.words, "Connected. Getting Google's history: 36 of 70 weeks. The figures appear as each week arrives.");
 assert.deepEqual(st.pill, ["info", "Syncing"]);
 assert.equal(st.busy, true);
+// SKALD-104: a history download whose process died (running, the site's sync not busy) or that
+// failed is "stopped", never "Syncing" for ever, and the page stops polling for it.
+const DIED = { connected: "sc-domain:docs.example", busy: false, status: { last_sync: "2026-12-11T06:41:27Z", backfill: { state: "running", months: 16, done: 9, of: 70 } }, summary: { days: 84 } };
+st = W.searchState(DIED, "google");
+assert.equal(st.state, "stopped");
+assert.deepEqual(st.pill, ["warn", "History stopped"]);
+assert.equal(st.busy, false);
+assert.equal(st.words, "Connected. Getting Google's history stopped at 9 of 70 weeks; the 84 days already here stay. The next sync resumes it.");
+assert.equal(W.searchState({ ...DIED, busy: true }).state, "syncing", "its sync holds the lock: still running");
+assert.equal(W.searchState({ ...DIED, busy: undefined }).state, "syncing", "busy not known: as before");
+st = W.searchState({ ...DIED, status: { backfill: { state: "failed", months: 16, done: 9, of: 70, tries: 3, error: "database is locked" } } });
+assert.equal(st.state, "stopped");
+assert.equal(st.tech, "database is locked");
+assert.ok(st.words.endsWith("Press Resume in Settings › Leads & tools › Search Console & Bing to try again."), st.words);
 assert.equal(W.searchState(null).state, "off");
 assert.equal(W.searchState({ connected: "x", status: { error: "HTTP 403" }, summary: { days: 4 } }).state, "failing");
 assert.ok(!W.searchState({ connected: "x", status: { error: "HTTP 403" }, summary: { days: 4 } }).words.includes("403"), "the code is not on the first line");

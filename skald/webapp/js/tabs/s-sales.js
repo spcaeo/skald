@@ -33,8 +33,8 @@ const ALL = ["country", "path", "source", "device", "browser", "campaign", "refe
 
 // One line per tab: tests/test_routes.py reads each tab's keep list from its line.
 export default [
-  ["leads", "Leads", leadsTab, { file: "conversions", filters: ["country", "source", "device", "campaign"], chips: "tab", live: salesLive, keep: ["lact", "llabel", "lnow", "lby", "lshow", "lview", "lsplit", "lfind"] }],
+  ["leads", "Leads", leadsTab, { file: "conversions", filters: ["country", "source", "device", "campaign"], chips: "tab", live: salesLive, keep: ["lact", "llabel", "lnow", "lby", "lshow", "lkind", "lview", "lsplit", "lfind"] }],
   ["summary", "Summary", summary, { file: "conversions", filters: [], live: salesLive, keep: ["lact", "llabel", "lpart"] }],
   ["revenue", "Revenue", revenue, { file: "conversions", filters: [], live: salesLive, keep: ["cur", "rby", "tag"] }],
-  ["funnels", "Funnels", funnels, { file: "funnels", needs: ["pages"], filters: ALL, rules: "visit", keep: ["fn", "fsrc", "fstep", "fmode"] }],
+  ["funnels", "Funnels", funnels, { file: "funnels", needs: ["pages", "visits"], filters: ALL, rules: "visit", keep: ["fn", "fsrc", "fstep", "fmode"] }],
 ];

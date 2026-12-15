@@ -90,7 +90,10 @@ class Wording(unittest.TestCase):
                 # Every placeholder listed is in the text, and only those.
                 for mark in got["placeholders"]:
                     self.assertIn(mark, text)
-                self.assertEqual(len(got["placeholders"]), 2 + (tag != "none") + (tag == "ids"))
+                # With visitor IDs: the shared cookie's line and (SKALD-97) Clarity's, each
+                # kept only if the tag has its attribute.
+                self.assertEqual(len(got["placeholders"]), 2 + (tag != "none") + 2 * (tag == "ids"))
+                self.assertEqual(notice.CLARITY_MARK in got["placeholders"], tag == "ids")
 
     def test_days_city_and_one_day(self):
         got = notice.wording(config("full", "full", "none", days=1, city=True))["text"]

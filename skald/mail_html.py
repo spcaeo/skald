@@ -104,7 +104,8 @@ def _leads(config: dict, history, site: str, tz, first: date, last: date) -> int
         got = period_leads(config, history, site, tz, first, last)
         if not got or got["state"] != "ok":
             return None
-        if audit_client_reports.check_leads(store_of(config, history), site, tz, first, last, got):
+        if audit_client_reports.check_leads(store_of(config, history), site, tz, first, last, got,
+                                            config):
             return None
     except Exception:                   # noqa: BLE001 - a missing figure, not a failed mail
         return None

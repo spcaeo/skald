@@ -197,6 +197,18 @@ class Calls(unittest.TestCase):
             self.assertEqual(got.exception.code, code)
 
 
+    def test_web_analytics_off_says_how_to_turn_it_on(self):
+        """SKALD-105: Vercel's 400 "Web Analytics is not enabled for this project" (one site,
+        every 6 h since 15 Nov) said only "refused the question as asked"."""
+        from skald.search import http as h
+        from skald.yourtools import tool_vercel
+        got = tool_vercel._words(h.Failed(400, "bad request",
+                                          "Web Analytics is not enabled for this project"))
+        self.assertTrue(got.startswith("Web Analytics is off for this Vercel project. Turn it on "
+                                       "in Vercel: open the project › Analytics › Enable."), got)
+        self.assertIn("(Vercel said: Web Analytics is not enabled for this project)", got)
+        self.assertNotIn("refused the question", got)
+
 class SyncAndAudit(Base):
     def test_sync_keeps_figures_and_the_recheck_matches(self):
         self.connect()

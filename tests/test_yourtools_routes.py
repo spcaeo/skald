@@ -226,7 +226,7 @@ class Dashboard(Tools):
         self.assertEqual(got.status, 200)
         fake = next(t for t in got.json["yourtools"] if t["tool"] == "fake")
         self.assertEqual(fake, {"tool": "fake", "name": "Fake Tool", "state": "off",
-                                "words": "Not connected"})
+                                "words": "Not connected", "error": None})   # SKALD-105
 
 
 class Nginx(unittest.TestCase):

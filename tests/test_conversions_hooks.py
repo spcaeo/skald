@@ -138,6 +138,67 @@ class Refusals(Base):
         self.assertEqual((got["lead"]["state"], got["lead"]["attention"]), ("received", True))
         self.assertIn("was refused: the signature did not match", got["lead"]["words"])
 
+    def test_only_refused_deliveries_say_no_lead_has_ever_arrived(self):
+        """SKALD-105 (A4): a hook whose every real delivery was refused has never brought a
+        lead. Its line says so first, then the last refusal; it named only the refusal
+        before (one site: a refused delivery two months old, nothing kept since)."""
+        from skald.conversions import roads
+
+        def states():
+            db = store.connect(self.folder / "conversions.sqlite")
+            try:
+                return {s["tool"]: s for s in roads.hook_states(self.config, self.folder,
+                                                                 "example.com", db)}
+            finally:
+                db.close()
+        self.assertEqual(self.post("lead", lead(), secret="wrong")[0], 401)
+        got = states()["lead"]
+        self.assertEqual((got["state"], got["attention"]), ("received", True))
+        self.assertTrue(got["words"].startswith("no lead has ever arrived: the only delivery "),
+                        got["words"])
+        self.assertIn("was refused: the signature did not match", got["words"])
+        self.now = T + 60
+        self.assertEqual(self.post("lead", lead(external_ref="R2"), secret="wrong")[0], 401)
+        self.assertTrue(states()["lead"]["words"].startswith(
+            "no lead has ever arrived: all 2 deliveries so far were refused; the last "),
+            states()["lead"]["words"])
+        # Once one is kept, the line is the usual one again.
+        self.now = T + 120
+        self.assertEqual(self.post("lead", lead(external_ref="R3"))[0], 200)
+        self.assertTrue(states()["lead"]["words"].startswith("last received "))
+
+    def test_many_refusals_after_a_kept_lead_are_not_never_arrived(self):
+        """SKALD-105 review: "no lead has ever arrived" is decided over all time, not
+        the last 50 deliveries. A hook that kept a lead, then had 60 refusals in a row
+        (a rotated key), says only the last refusal; with its delivery rows pruned,
+        the kept lead row still counts."""
+        from skald.conversions import roads
+        self.assertEqual(self.post("lead", lead())[0], 200)
+        db = store.connect(self.folder / "conversions.sqlite")
+        try:
+            for n in range(60):
+                store.log_delivery(db, "example.com", "lead", "bad_signature", 401,
+                                   received_at=f"2026-10-11T12:{n:02d}:30Z")
+            db.commit()
+            got = {s["tool"]: s for s in roads.hook_states(self.config, self.folder,
+                                                           "example.com", db)}["lead"]
+            self.assertNotIn("no lead has ever arrived", got["words"])
+            self.assertIn("was refused: the signature did not match", got["words"])
+            self.assertEqual(roads.never_kept(db, "example.com", "lead"), 0)
+            db.execute("DELETE FROM deliveries WHERE outcome = 'recorded'")
+            db.commit()
+            self.assertEqual(roads.never_kept(db, "example.com", "lead"), 0, "the kept row")
+            db.execute("UPDATE conversions SET test = 1")
+            db.commit()
+            self.assertEqual(roads.never_kept(db, "example.com", "lead"), 60)
+            got = {s["tool"]: s for s in roads.hook_states(self.config, self.folder,
+                                                           "example.com", db)}["lead"]
+            self.assertTrue(got["words"].startswith(
+                "no lead has ever arrived: all 60 deliveries so far were refused; the last "),
+                got["words"])
+        finally:
+            db.close()
+
     def test_too_large_is_413_and_not_read(self):
         handler = FakeHandler("/traffic-hooks/example.com/lead", b"",
                               {"Content-Length": str(64 * 1024 + 1)})

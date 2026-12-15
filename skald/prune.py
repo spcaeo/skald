@@ -11,16 +11,14 @@ from __future__ import annotations
 import sqlite3
 from datetime import timedelta
 
+from . import db_wait
 from .config import setting
 
 
 def _busy(why: sqlite3.OperationalError) -> bool:
     """A file another process holds ("database is locked"), not a broken one
     (disk full, read-only, a missing table): those still stop the run."""
-    code = getattr(why, "sqlite_errorcode", None)
-    if code is not None:
-        return code & 0xFF in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
-    return "locked" in str(why) or "busy" in str(why)
+    return db_wait.busy(why)
 
 
 def _step(ctx, history, name: str, run) -> None:
@@ -39,7 +37,9 @@ def _step(ctx, history, name: str, run) -> None:
                 history.db.rollback()
             except sqlite3.Error:
                 pass
-        ctx.err(f"prune {name}: {type(why).__name__}: {why}; skipped, the next run prunes")
+        who = db_wait.holders(getattr(ctx, "db_path", None))
+        ctx.err(f"prune {name}: {type(why).__name__}: {why}; skipped, the next run prunes"
+                + (f" ({who})" if who else ""))
 
 
 def prune_kept(ctx, history) -> None:

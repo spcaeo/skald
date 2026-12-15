@@ -1,8 +1,7 @@
 """Settings people change from the dashboard, merged with config.yml.
 
-config.yml stays the source for the install (paths, ports, folders). The
-`settings` table in accounts.sqlite holds what people change from the
-Settings pages (docs/SETTINGS.md). One value is read as:
+config.yml stays the source for the install (paths, ports, folders). The `settings` table
+in accounts.sqlite holds what people change from Settings (docs/SETTINGS.md). One value is:
 
     the site's row  >  its organisation's row  >  the install's row
                     >  config.yml  >  the default below
@@ -11,23 +10,21 @@ A key named in config.yml's `settings.locked` list ignores every row: the
 page shows it read-only, with the reason. Every editable key is in SCHEMA,
 with its check, who may change it and where it is saved:
 
-    scope "site:<name>"  a site's page (retention, mail recipients, hosts, goals,
-                         page assets)
+    scope "site:<name>"  a site's page (retention, mail recipients, hosts, goals, assets)
           "org:<id>"     the organisation (security)
           "install"      the whole install (SMTP, backups, the PageSpeed key)
 
-Every change writes an audit row: the key, the old and the new value; for a
-secret only "set" or "cleared", never the value. Secrets (the SMTP password,
-the PageSpeed key) never go into the table: they go to secrets.json beside
-the history (conversions/secrets_store.py: 0600, written atomically), and
-an environment variable of the same name wins, so /etc/skald/env
-keeps working. No API answer carries a secret: only {"set": true}.
+Every change writes an audit row: the key, the old and the new value; for a secret
+only "set" or "cleared", never the value. Secrets (the SMTP password, the PageSpeed
+key) never go into the table: they go to secrets.json beside the history
+(conversions/secrets_store.py: 0600, written atomically), and an environment variable of
+the same name wins, so /etc/skald/env keeps working. No API answer carries a
+secret: only {"set": true}.
 
-The daily run, `live`, the mails, backups, beacon pruning and the visitor
-window read the merged view: cli.Context lays it over its config once
-(`apply`), so code that reads `setting(config, "report", "retention_days")`
-reads the merged value. With no accounts file, or no rows, `apply` changes
-nothing.
+The daily run, `live`, the mails, backups, beacon pruning and the visitor window read the
+merged view: cli.Context lays it over its config once (`apply`), so code that reads
+`setting(config, "report", "retention_days")` reads the merged value. With no accounts
+file, or no rows, `apply` changes nothing.
 """
 from __future__ import annotations
 
@@ -68,7 +65,7 @@ class Invalid(ValueError):
 class Key:
     kind: str                       # int bool email emails text choice host hosts views zone
     #                                 path filename secret events prefixes searchprop bingsite
-    #                                 ipmode minimums notpages pagepatterns postpaths
+    #                                 ipmode minimums notpages pagepatterns postpaths labels
     who: str                        # admin, install or owner
     scopes: tuple                   # where it may be saved; the first is where the page saves
     config: tuple | None            # (section, key) in config.yml
@@ -109,6 +106,8 @@ SCHEMA: dict[str, Key] = {
     # 2.45: keep the ad click ID (gclid, msclkid, fbclid...) on a lead (conversions/fill.py).
     "conversions.click_ids": Key("bool", "admin", SITE_UP, ("conversions", "click_ids"), False,
                                  label="Keep ad click IDs on leads"),
+    "conversions.marketing_labels": Key("labels", "admin", SITE_UP, ("conversions",  # SKALD-97
+                                        "marketing_labels"), [], label="Marketing forms"),
     # 2.29: how long leads are kept (conversions/store.py prune): each lead, its
     # removed rows, the pages its visitor ID read, its identity and the hook
     # spool. 0 (or "forever") keeps them for good: Skald never deletes them;
@@ -508,11 +507,12 @@ def validate(name: str, value, cap: int | None = None):
         return _goals(value)
     if kind == "prefixes":
         return _prefixes(value, key)
-    if kind in ("notpages", "pagepatterns", "postpaths"):
+    if kind in ("notpages", "pagepatterns", "postpaths", "labels"):
         from . import form_names, not_pages
+        from .conversions.not_leads import clean as labels
         try:
             return {"notpages": not_pages.clean_off, "pagepatterns": not_pages.clean_extra,
-                    "postpaths": form_names.clean}[kind](value)
+                    "postpaths": form_names.clean, "labels": labels}[kind](value)
         except ValueError as why:
             raise Invalid(str(why)) from None
     if kind == "minimums":

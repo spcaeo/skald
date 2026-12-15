@@ -64,6 +64,15 @@ class FailCase(unittest.TestCase):
     def outcome(self) -> str:
         return runs.load(self.box.root)["run-daily"]["last_outcome"]
 
+    def add_sites(self, *names: str) -> None:
+        """Other sites listed in the install's config (sites: <file>)."""
+        text = self.box.config.read_text() + "sites:\n"
+        for n, name in enumerate(names):
+            path = self.box.root / f"site{n}.yml"
+            path.write_text(f"site:\n  name: {name}\n  hosts: [{name.split('/')[0]}]\n")
+            text += f"  - {path.name}\n"
+        self.box.config.write_text(text)
+
 
 class TestByDesignSendsNothing(FailCase):
 
@@ -169,6 +178,24 @@ class TestFailuresAreMailedOnce(FailCase):
         self.assertEqual((code, sent), (0, []))
         self.assertIn("by design", out)
 
+    def test_an_old_record_of_a_site_taken_out_does_not_turn_a_withheld_day_into_a_mail(self):
+        """SKALD-94 review: the mail's verdict read every sites/*/runs.json, so a site
+        taken out of the config (its old record stays) made a withheld day, which
+        sends nothing, say "left no record of this run"; a site waiting for its first
+        log lines made it say "a step failed". Only the sites the install runs now
+        count, and waiting is not failing."""
+        now = datetime.now(timezone.utc)
+        self.add_sites("waiting.example")
+        runs.record(self.box.root, "run-daily", 1, now=now, outcome="withheld")
+        sites = self.box.root / "sites"
+        for folder, code, outcome, when in (("waiting.example", 0, "waiting", now),
+                                            ("gone.example", 0, "ok", now - timedelta(days=3))):
+            (sites / folder).mkdir(parents=True)
+            runs.record(sites / folder, "run-daily", code, outcome=outcome, now=when)
+        code, out, sent = self.notify()
+        self.assertEqual((code, sent), (0, []))
+        self.assertIn("by design", out)
+
     def test_a_record_from_before_the_run_started_is_still_no_record(self):
         old = datetime.now(timezone.utc) - timedelta(days=1)
         runs.record(self.box.root, "run-daily", 1, now=old, outcome="withheld")
@@ -176,6 +203,62 @@ class TestFailuresAreMailedOnce(FailCase):
         code, out, sent = self.notify("--started", started)
         self.assertEqual(len(sent), 1)
         self.assertIn("left no record of this run", sent[0].get_content())
+
+    def test_the_mail_names_the_sites_that_failed_not_the_first(self):
+        """SKALD-94: on 8 Dec 2026 the mail named the install's first site, which had run
+        fine, while two other sites had crashed. Each site's own record says which failed,
+        and at which step."""
+        self.add_sites("a.example", "b.example", "c.example")
+        runs.record(self.box.root, "run-daily", 0, outcome="ok")
+        sites = self.box.root / "sites"
+        for name, code, outcome, step in (("a.example", 0, "ok", None),
+                                          ("b.example", 1, "failed", "collect"),
+                                          ("c.example", 1, "failed", "audit")):
+            (sites / name).mkdir(parents=True)
+            runs.record(sites / name, "run-daily", code, outcome=outcome, step=step)
+        self.logfile.write_text("c.example: run-daily crashed; the other sites go on\n")
+        code, out, sent = self.notify()
+        self.assertEqual(len(sent), 1, out)
+        first = sent[0].get_content().splitlines()[0]
+        self.assertIn("run-daily for b.example (at collect) and c.example (at audit),", first)
+        self.assertNotIn("example.com", first)
+
+    def test_only_the_sites_the_install_runs_now_that_failed_are_named(self):
+        """A site waiting for its first log lines did not fail; a site held or taken out
+        of the config keeps its old runs.json, fresh or not; and a site is named by its
+        name, not by its folder."""
+        self.add_sites("example.org/shop", "waiting.example")
+        runs.record(self.box.root, "run-daily", 0, outcome="ok")
+        sites = self.box.root / "sites"
+        old = datetime.now(timezone.utc) - timedelta(days=1)
+        for folder, code, outcome, step, when in (
+                ("example.org-shop", 1, "failed", "collect", None),
+                ("waiting.example", 0, "waiting", None, None),
+                ("held.example", 1, "failed", "audit", None),
+                ("gone.example", 0, "ok", None, old)):
+            (sites / folder).mkdir(parents=True)
+            runs.record(sites / folder, "run-daily", code, outcome=outcome, step=step, now=when)
+        code, out, sent = self.notify()
+        first = sent[0].get_content().splitlines()[0]
+        self.assertIn("run-daily for example.org/shop (at collect),", first)
+        for word in ("waiting.example", "held.example", "gone.example", "example.org-shop"):
+            self.assertNotIn(word, first)
+
+    def test_a_site_that_left_no_record_is_named_too(self):
+        self.add_sites("b.example")
+        runs.record(self.box.root, "run-daily", 0, outcome="ok")
+        (self.box.root / "sites" / "b.example").mkdir(parents=True)
+        runs.record(self.box.root / "sites" / "b.example", "run-daily", 0, outcome="ok",
+                    now=datetime.now(timezone.utc) - timedelta(days=1))
+        code, out, sent = self.notify()
+        first = sent[0].get_content().splitlines()[0]
+        self.assertIn("run-daily for b.example (no record of this run),", first)
+
+    def test_a_single_site_install_names_its_site(self):
+        runs.record(self.box.root, "run-daily", 1, outcome="failed", step="dashboard")
+        code, out, sent = self.notify()
+        self.assertIn("run-daily for example.com (at dashboard),",
+                      sent[0].get_content().splitlines()[0])
 
     def test_an_exit_code_that_disagrees_with_the_record_is_mailed(self):
         runs.record(self.box.root, "run-daily", 1, outcome="withheld")

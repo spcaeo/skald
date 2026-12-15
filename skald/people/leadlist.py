@@ -16,7 +16,13 @@ policy.shown_ref) and its stage now: the latest later stage of
 the same lead (won, lost, cancelled, no-show, rescheduled), else its own.
 
 Left out, listed and never counted (`left_out`): rows marked test, and the lead
-database's spam, duplicate and test leads (they make no conversion row).
+database's spam, duplicate and test leads (they make no conversion row). SKALD-97
+(conversions/not_leads.py): "marketing", a row whose label is one of the site's
+marketing labels; "tag_only", a script-tag finish no other tool confirmed while another
+tool reports that action; "dropped", a script-tag start of a lead action with no finish
+from the same visitor ID within DROP_OFF_SECONDS (stage "started"; `page`, the last page
+its visitor ID viewed by then). A booking no page of the site saw (a demo with no script
+tag step) says `outside`: booked outside the site (a direct link, an email).
 
 Names and emails (`names` True) only when the site keeps them
 (`conversions.identity: full`); the caller checks the role, the CSRF value and
@@ -27,6 +33,9 @@ step's, else its own), refunded_minor (the total refunded so far), customer_ref 
 tags; the steps carry their value. None where none was kept, never 0.
 Since 2.45 each row says which of its touches Skald filled from its visitor
 ID's page views (`filled`: column names, [] for none; conversions/fill.py),
+and (SKALD-97), for owners and admins only (`private`), `clarity_vid`: the value the
+script tag gives Microsoft Clarity as its skald_vid tag, to find the browser's recordings
+there (None for everyone else, and for a row with no visitor ID),
 and, only with `names` (the same gate as names and emails), its ad click
 (`click_kind`, `click_id`; None when none was kept): `clicks` in the answer
 says a row holds one (the view is then written to the privacy log).
@@ -37,7 +46,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime, time, timedelta
 
-from ..conversions import FINISHED, LEAD_ACTIONS, store
+from ..conversions import (BEACON_TOOL, DEMO_ACTIONS, DROPPED, FINISHED, LEAD_ACTIONS,
+                           PAIR_SECONDS, not_leads, store)
 from . import policy
 
 LIMIT = 2000
@@ -83,7 +93,10 @@ def rows(config: dict, folder, site: str, first: date, last: date, names: bool,
         db.row_factory = sqlite3.Row
         try:
             out["rows"], out["truncated"] = _conversions(db, site, lo, hi, tz, full, private,
-                                                         names)
+                                                         names, _marketing(config, site, folder))
+            started, cut = _dropped(db, site, lo, hi, tz, private)
+            out["rows"] += started
+            out["truncated"] = out["truncated"] or cut
         except sqlite3.Error as why:
             return {"ok": False, "error": f"the conversions store could not be read: {why}"}
         finally:
@@ -95,7 +108,8 @@ def rows(config: dict, folder, site: str, first: date, last: date, names: bool,
 
 
 def _conversions(db, site: str, lo: str, hi: str, tz, full: bool,
-                 private: bool = False, clicks: bool = False) -> tuple[list, bool]:
+                 private: bool = False, clicks: bool = False,
+                 marketing=frozenset()) -> tuple[list, bool]:
     cols = {r[1] for r in db.execute("PRAGMA table_info(conversions)")}
     if not cols:
         return [], False
@@ -120,7 +134,10 @@ def _conversions(db, site: str, lo: str, hi: str, tz, full: bool,
         (site, lo, hi, *FINISHED, *LEAD_ACTIONS, LIMIT + 1)).fetchall()
     # One lead, one row (2.26): a lead's repeat finish (a paid after its completed) is
     # not a lead; it shows among the lead's steps.
-    again = store.repeat_finishes(db, site) if "test" in cols else set()
+    # SKALD-97: a row that is no lead for another reason (marketing, tag_only) is listed,
+    # left out, with that reason.
+    again = store._again(db, site) if "test" in cols else set()
+    why = not_leads.left_out(db, site, marketing, again) if "test" in cols else {}
     found = [r for r in found if r["id"] not in again]
     truncated = len(found) > LIMIT
     found = found[:LIMIT]
@@ -136,12 +153,19 @@ def _conversions(db, site: str, lo: str, hi: str, tz, full: bool,
             steps.setdefault((s["tool"], s["external_ref"]), []).append(s)
     journeys = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'table' "
                                          "AND name = 'journeys'")}
+    tagged = _tag_steps(db, site, found, label, test, cash)
     out = []
     for r in found:
         # A counted lead's steps are its counted rows; a test lead's, its test rows (2.25:
         # its drawer lists them too, so marking it never empties its steps).
         mine = [s for s in steps.get((r["tool"], r["external_ref"]), [])
                 if bool(s["test"]) == bool(r["test"])]
+        # SKALD-95: the page's own steps of the same send (opened the form, sent it),
+        # when its script tag saw it too; that finish is no lead of its own. A test
+        # lead keeps them all: they pair with it, test or not (store._again).
+        mine = sorted(mine + [s for s in tagged.get(r["id"], [])
+                              if r["test"] or not s["test"]],
+                      key=lambda s: s["at"])
         later = [s for s in mine if s["stage"] in LATER and s["at"] >= r["at"]]
         now = later[-1]["stage"] if later else r["stage"]
         row = {"id": r["id"], "at": _local(r["at"], tz), "action": r["action"], "label": r["label"],
@@ -150,7 +174,12 @@ def _conversions(db, site: str, lo: str, hi: str, tz, full: bool,
                "source": r["source_type"],
                "first_source": r["first_source"], "campaign": r["campaign"],
                "landing": r["landing"], "country": r["country"], "device": r["device"],
-               "left_out": "test" if r["test"] else None, "browser": bool(r["vid"]),
+               "left_out": "test" if r["test"] else why.get(r["id"]), "browser": bool(r["vid"]),
+               "outside": r["action"] in DEMO_ACTIONS and r["tool"] != BEACON_TOOL
+               and not tagged.get(r["id"]),
+               # SKALD-97: the value of Clarity's skald_vid tag, for owners and admins only
+               # (the gate the script tag's own reference has, policy.shown_ref).
+               "clarity_vid": r["vid"] if private and r["vid"] else None,
                "steps": [{"at": _local(s["at"], tz), "action": s["action"], "stage": s["stage"],
                           "tool": s["tool"], "label": s["label"], "test": bool(s["test"]),
                           "value_minor": s["value_minor"], "currency": s["currency"]}
@@ -169,6 +198,103 @@ def _conversions(db, site: str, lo: str, hi: str, tz, full: bool,
                                                   (site, r["vid"], r["at"], JOURNEY))][::-1]
         out.append(row)
     return out, truncated
+
+
+def _marketing(config: dict, site: str, folder) -> frozenset:
+    """The site's marketing labels (SKALD-97) as the run that built the figures read them:
+    config.yml with the rows saved from Settings written in (settings_store.apply). The
+    helper answering this list holds config.yml only, so a label saved from the page left
+    the figure but not the list."""
+    try:
+        from ..settings_store import apply
+        return not_leads.labels(apply(config, site, folder))
+    except Exception:                       # noqa: BLE001 - the file's own view then
+        return not_leads.labels(config)
+
+
+def _dropped(db, site: str, lo: str, hi: str, tz, private: bool = False) -> tuple[list, bool]:
+    """The script tag's starts in [lo, hi) no finish followed in time (SKALD-97,
+    not_leads.dropped): listed, left out "dropped", never counted. At most LIMIT, the
+    newest, as the leads (True when more were left off): the script tag is public, so
+    fake starts can pile up. Their page views come in one query per 300 rows."""
+    if not {r[1] for r in db.execute("PRAGMA table_info(conversions)")} >= {"test", "vid"}:
+        return [], False
+    ids = not_leads.dropped(db, site, lo, hi, store.stamp(), LIMIT + 1)
+    truncated = len(ids) > LIMIT
+    ids = ids[:LIMIT]
+    found = {}
+    for i in range(0, len(ids), 500):
+        part = ids[i:i + 500]
+        for r in db.execute(f"SELECT id, action, at, vid, source_type, first_source, campaign, "
+                            f"landing, country, device FROM conversions WHERE id IN "
+                            f"({','.join('?' * len(part))})", part):
+            found[r["id"]] = r
+    rows = [found[i] for i in ids if i in found]
+    journeys = _pages(db, site, rows)
+    out = []
+    for r in rows:
+        pages = journeys.get(r["id"], [])
+        out.append({"id": r["id"], "at": _local(r["at"], tz), "action": r["action"],
+                    "label": None, "stage": "started", "now": "started", "tool": BEACON_TOOL,
+                    "ref": None, "source": r["source_type"],
+                    "first_source": r["first_source"], "campaign": r["campaign"],
+                    "landing": r["landing"], "country": r["country"],
+                    "device": r["device"], "left_out": DROPPED, "browser": True,
+                    "outside": False, "page": pages[0][1] if pages else None,
+                    "clarity_vid": r["vid"] if private else None,
+                    "steps": [], "value_minor": None, "currency": None,
+                    "refunded_minor": None, "refunded_currency": None,
+                    "customer_ref": None, "tags": None, "filled": [],
+                    "journey": [{"at": _local(j[0], tz), "path": j[1], "source_type": j[2]}
+                                for j in pages][::-1]})
+    return out, truncated
+
+
+def _pages(db, site: str, rows) -> dict:
+    """{row id: [(at, path, source_type)], newest first}: its visitor ID's last JOURNEY
+    page views up to the row's time, one query per 300 rows. {} without journeys."""
+    out: dict = {}
+    try:
+        for i in range(0, len(rows), 300):
+            part = rows[i:i + 300]
+            values = ", ".join(["(?, ?, ?)"] * len(part))
+            args = [x for r in part for x in (r["id"], r["vid"], r["at"])]
+            for rid, at, path, source in db.execute(
+                    f"WITH s(id, vid, at) AS (VALUES {values}) SELECT id, at, path, source_type "
+                    f"FROM (SELECT s.id AS id, j.at AS at, j.path AS path, j.source_type AS "
+                    f"source_type, ROW_NUMBER() OVER (PARTITION BY s.id ORDER BY j.at DESC) AS n "
+                    f"FROM s JOIN journeys j ON j.site = ? AND j.vid = s.vid AND j.at <= s.at) "
+                    f"WHERE n <= ? ORDER BY id, n", (*args, site, JOURNEY)):
+                out.setdefault(rid, []).append((at, path, source))
+    except sqlite3.Error:
+        return {}
+    return out
+
+
+def _tag_steps(db, site: str, found, label: str, test: str, cash: str) -> dict:
+    """{lead row id: the script tag's rows of the same visitor ID and action}, for
+    a lead another tool sent with a visitor ID (SKALD-95): its starts from
+    ABANDON_HOURS before it (the window a start is finished in) and its finish
+    within PAIR_SECONDS (the one store.repeat_finishes pairs)."""
+    out: dict = {}
+    for r in found:
+        if r["tool"] == BEACON_TOOL or not r["vid"]:
+            continue
+        at = store.parse(r["at"])
+        lo = store.stamp(at - timedelta(hours=store.ABANDON_HOURS))
+        hi = store.stamp(at + timedelta(seconds=PAIR_SECONDS))
+        got = db.execute(f"SELECT tool, external_ref, action, stage, at, "
+                         f"{label.replace('c.', '')} AS label, {test.replace('c.', '')} AS test, "
+                         f"{cash.replace('c.', '')} FROM conversions WHERE site = ? AND "
+                         f"tool = ? AND vid = ? AND action = ? AND at >= ? AND at <= ? "
+                         f"ORDER BY at, id", (site, BEACON_TOOL, r["vid"], r["action"], lo,
+                                             hi)).fetchall()
+        # A finish further off than PAIR_SECONDS is a lead of its own, never a step.
+        got = [s for s in got if s["stage"] not in FINISHED or
+               abs((store.parse(s["at"]) - at).total_seconds()) <= PAIR_SECONDS]
+        if got:
+            out[r["id"]] = got
+    return out
 
 
 def _money(r, steps) -> dict:

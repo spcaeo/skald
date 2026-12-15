@@ -43,7 +43,8 @@ Release 3 (named users, funnels, the read-only API):
   GET  <page>/funnels             the page's funnels.json
   POST <page>/funnels/save        JSON {"name","source","steps"} (funnels.py)
   POST <page>/funnels/delete      {"name"}
-  GET  <page>/api/v1/[<name>]     a data file, or the list of them
+  GET  <page>/api/v1/[<name>]     a data file, or the list of them; journeys: the stored
+                                  days (SKALD-99), journeys?day=YYYY-MM-DD one day's visits
   GET  <page>/api/realtime        Overview > Real time (realtime_api.py)
   GET  /traffic-api/v1/<site>/[<view>/]<name>
                                   the same with "Authorization: Bearer <token>"
@@ -420,11 +421,26 @@ def make_handler(runner: Runner, allowed: set[str], config: dict | None = None,
                 history.db.close()
             return self._json(200 if got.get("ok") else 404, got)
 
+        def _journeys(self, site: str, view: str | None) -> None:
+            """The stored days' visits (SKALD-99, data/journeys/): without ?day= the days
+            written, {day: {version, visits}}; with ?day=YYYY-MM-DD that day's file."""
+            from . import journey_files
+            beside = data_file(out, site, view, "visits")      # inside the dashboard only
+            if beside is None:
+                return self._json(404, {"ok": False, "error": "no such page"})
+            day = self._query().get("day")
+            if day:
+                return self._file(journey_files.day_file(beside.parent, day))
+            self._json(200, {"ok": True, "days": journey_files.listing(beside.parent),
+                             "docs": "DATA-CONTRACT.md, data/journeys/<day>.json"})
+
         def _api_list(self, site: str, view: str | None) -> None:
             folder = Path(out or ".") / site / (view or "") / "data"
             names = sorted(p.stem for p in folder.glob("*.json")) if out else []
             if not names:
                 return self._json(404, {"ok": False, "error": "no such page"})
+            if (folder / "journeys").is_dir():           # the stored days' visits (SKALD-99)
+                names = sorted(names + ["journeys"])
             self._json(200, {"ok": True, "version": "v1", "files": names,
                              "docs": "docs/API.md"})
 
@@ -736,6 +752,8 @@ def make_handler(runner: Runner, allowed: set[str], config: dict | None = None,
             if m is not None:
                 if not m.group("name"):
                     return self._api_list(m.group("site"), m.group("view"))
+                if m.group("name") == "journeys":
+                    return self._journeys(m.group("site"), m.group("view"))
                 return self._file(data_file(out, m.group("site"), m.group("view"),
                                             m.group("name")))
             self._send(405)
@@ -752,6 +770,8 @@ def make_handler(runner: Runner, allowed: set[str], config: dict | None = None,
                 return self._json(401, {"ok": False, "error": why})
             if m.group("name") == "people":             # read_private (tokens.PRIVATE)
                 return people_api.token(self, m, config, live_dir, history_path, config_path)
+            if m.group("name") == "journeys":
+                return self._journeys(m.group("site"), m.group("view"))
             return self._file(data_file(out, m.group("site"), m.group("view"),
                                         m.group("name")))
 

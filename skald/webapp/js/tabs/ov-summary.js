@@ -129,6 +129,8 @@ export default function summary(m, s, o) {
   const at = out.findIndex((el) => is(el, "head"));
   let after = at + 1;
   while (out[after] instanceof Element && out[after].matches(".pl, .ov-setup")) after += 1;
-  out.splice(at >= 0 ? after : 0, 0, rightNow(m, s, o));
+  // SKALD-101: its file (realtime.json, new every live round) comes on its own: the figures
+  // below are drawn without waiting for it (lazy.js later).
+  out.splice(at >= 0 ? after : 0, 0, later(m, ["realtime"], () => rightNow(m, s, o), "Right now"));
   return out.filter(Boolean);
 }

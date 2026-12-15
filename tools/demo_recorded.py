@@ -120,7 +120,8 @@ def periods(site_dir: Path) -> list[tuple[str, str]]:
     """The Visitors tab's presets (state.js RANGES, data.js rangeOf): today, yesterday, 7, 30
     and 90 days to the last whole day, and all time (allTime: from the later of the first
     day the site has data and the first day the page holds)."""
-    app = json.loads((site_dir / "data" / "app.json").read_text())
+    from skald.dashboard_webapp import read_app
+    app = read_app(site_dir / "data" / "app.json")      # with today's part (SKALD-100)
     today, anchor = date.fromisoformat(app["today"]), date.fromisoformat(app["anchor"])
     out = [(today, today), (today - timedelta(days=1), today - timedelta(days=1))]
     out += [(anchor - timedelta(days=k - 1), anchor) for k in (7, 30, 90)]

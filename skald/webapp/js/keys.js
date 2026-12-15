@@ -27,8 +27,12 @@ const keyOf = (tab) => Object.keys(GO).find((x) => GO[x] === tab);
 // What this release added, shown once in the rail until opened. Newest first;
 // a third value names the Help guide (docs/help) the line links to.
 const NEW = {
-  id: "2026-12-09-2.63.0",
+  id: "2026-12-15-2.64.0",
   items: [
+    ["Dashboards open faster", "a site's dashboard no longer downloads every stored visit: each day's visits come in their own file, only for the period you look at, and the files load together.", "getting-started"],
+    ["One form, one lead", "a form seen by the script tag and by your server (or a booking tool) within 2 minutes is one lead; marketing forms you name in Leads & tools are listed, never counted.", "leads-and-conversions"],
+    ["Leads arriving", "set-up is finished only once a real lead has reached Skald, and the lead dialog starts on the way that fits your site.", "getting-started"],
+    ["Why a tool stopped", "Leads & tools shows each tool's own reason and fix, and a stopped Search Console history download can be resumed.", "getting-started"],
     ["Who asked for a missing address", "Site › Not found has a Who asked button on each address: every 404 with its time, browser or bot, the rule that counted it and where it came from.", "crawl-health"],
     ["Your own internal addresses", "an organisation's owners and admins add, pause and delete internal addresses for their organisation's sites, without an install admin.", "internal-traffic"],
     ["Each dashed line named", "with Compare on, Overview's day chart names each dashed line in its own colour: visitors and pages read for the compared period.", "getting-started"],

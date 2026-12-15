@@ -304,5 +304,24 @@ d = drawer();
 assert.ok(button(d, "Test Skald's address") && !button(d, "Send a test lead"));
 assert.ok(say(d).includes("Only a real booking from Calendly shows that Calendly signs with the same signing key as Skald"));
 
+// ---- SKALD-106 (C3): with nothing set up, the lead dialog starts on the road that fits what the
+// site check found (js/connect-plan.js recommend): WordPress's plugin, a booking tool on the page.
+async function firstPick(found) {
+  for (const x of document.body.querySelectorAll("dialog")) x.open = false;
+  document.body.replaceChildren();
+  location.hash = "#settings/site/leads?setup=lead";
+  answers = { "integrations?site": { ok: true, site: "example.com", sites: ["example.com"], found, status: [], webhooks: [],
+    tools: [{ tool: "lead", name: "Your site's server (lead)", set: false, state: "needs_secret", words: "needs a secret", url: ADDR },
+      { ...CAL, set: false, state: "needs_secret", words: "needs a secret" }] } };
+  await hookDialog("example.com", { route: { key: "setup", value: "lead" } });
+  await tick(60);
+  const on = drawer().querySelectorAll("input").find((i) => i.checked);
+  answers = {};
+  return on ? on.getAttribute("value") : null;
+}
+assert.equal(await firstPick({ framework: "wordpress", tags: {} }), "wordpress", "WordPress: the plugin first");
+assert.equal(await firstPick({ framework: "nextjs", tags: {} }), "lead", "Next.js: the lead hook");
+assert.equal(await firstPick(null), "lead", "never checked: the first, as before");
+
 console.log("hook-key: all passed");
 process.exit(0);

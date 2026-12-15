@@ -28,6 +28,8 @@ import { narrowConv } from "./sa-pipeline.js";
 // The dashboard's single filters a lead row carries: state key -> [row field, conversions.json `by` dim].
 export const LEAD_DIMS = { source: ["source", "source_type"], country: ["country", "country"], device: ["device", "device"], campaign: ["campaign", "campaign"] };
 const GLOBAL_WORDS = { source: "Source", country: "Country", device: "Device", campaign: "Campaign" };
+// SKALD-97: the rows that are no lead, by kind (people/leadlist.py `left_out`).
+export const KIND_WORDS = { marketing: "Marketing forms", tag_only: "Script tag only, not confirmed", dropped: "Started, not sent" };
 export const STAGE_WORDS = { open: "New or open", won: "Won", lost: "Lost", cancelled: "Cancelled or no-show", out: "Left out" };
 
 const sourceWords = (v) => (v === "Unknown" ? "Not recorded" : shown(v));
@@ -48,6 +50,8 @@ export function activeFilters(s, view = "list") {
   if (s.lnow) add({ id: "lnow", field: "Stage now", value: STAGE_WORDS[s.lnow] || s.lnow, drop: { lnow: "", ...(s.lnow === "out" ? { lshow: "" } : {}) } }, NOW);
   if (s.lby) add({ id: "lby", field: "Source", value: sourceWords(s.lby), drop: { lby: "" } }, BY);
   if (String(s.lshow || "").split(",").includes("out") && s.lnow !== "out") add({ id: "lshow", field: "Show", value: "Left out too", drop: { lshow: "" } }, NOW);
+  // SKALD-97: one kind of row that is no lead (sa-leads.js KINDS), listed, never counted.
+  if (KIND_WORDS[s.lkind]) add({ id: "lkind", field: "Show", value: KIND_WORDS[s.lkind], drop: { lkind: "" } }, NOW);
   // The dashboard's filters (the top bar's Filters), each top rule or group on its own.
   const tree = fromState(s);
   const one = new Map([...singles(tree, { tidied: true })].map(([k, x]) => [x, k]));
@@ -66,7 +70,7 @@ export function activeFilters(s, view = "list") {
 }
 
 // Clear all: every filter of the row and every dashboard filter.
-export const CLEAR_ALL = { lact: "", llabel: "", lnow: "", lby: "", lshow: "", ...toState({ mode: "all", items: [] }) };
+export const CLEAR_ALL = { lact: "", llabel: "", lnow: "", lby: "", lshow: "", lkind: "", ...toState({ mode: "all", items: [] }) };
 
 // "Source = Search engine · Country = Canada": what is applied, for the count line.
 export const appliedWords = (list) => list.filter((x) => x.applied).map((x) => `${x.field} = ${x.value}`).join(" · ");
@@ -122,7 +126,7 @@ export function figureFile(m, s) {
 }
 
 // The list's own filters (the figure counts a lead when it came in, test rows never).
-export const listOnly = (s) => !!s.lnow || String(s.lshow || "").split(",").includes("out");
+export const listOnly = (s) => !!s.lnow || !!s.lkind || String(s.lshow || "").split(",").includes("out");
 
 // "3 leads" / "1 lead".
 export const leadsWord = (k) => `${n(k)} lead${k === 1 ? "" : "s"}`;

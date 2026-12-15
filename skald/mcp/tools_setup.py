@@ -85,7 +85,13 @@ def setup_left(ctx, args):
     site = _site(ctx, args.get("site"))
     app = None
     if ctx.out is not None and (ctx.out / site / "data").is_dir():
-        app = ctx.load(site, None, "app", required=False)
+        # With today's part (app_today.json, SKALD-100): the live count says what came today.
+        from ..dashboard_webapp import read_app
+        from .data import data_file
+        path = data_file(ctx.out, site, None, "app")
+        app = read_app(path) if path is not None else None
+        if isinstance(app, dict) and app.get("state") == "error":
+            app = None
     got = setup_items.answers(ctx.config, site, ctx.live_dir, ctx.config_path,
                               base=ctx.origin or "")
     lines = setup_items.items(app, **got)

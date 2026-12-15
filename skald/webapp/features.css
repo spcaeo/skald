@@ -120,6 +120,7 @@ td .spark { height: 22px; width: 110px; margin: 0; }
 .msg { font-size: 13px; margin: 8px 0 0; }
 .msg.err { color: var(--bad); }
 .msg.ok { color: var(--good); }
+.msg.warn { color: var(--warn); }
 
 /* the drawer itself is drawer.css's */
 .est { font-size: 11px; color: var(--ink-3); border: 1px dashed var(--gap); border-radius: 5px; padding: 0 5px; margin-left: 6px; }

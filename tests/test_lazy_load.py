@@ -57,7 +57,7 @@ class Readers(unittest.TestCase):
                 ("s-traffic.js", "s-ai.js", "s-sales.js", "s-overview.js", "s-site.js")}
         self.assertRegex(text["s-traffic.js"], r'\["pages", "Pages", pages, \{ needs: \["pages", "page_index", "page_trends"\]')
         self.assertRegex(text["s-ai.js"], r'\["assistants", "Assistants", assistants, \{ needs: \["page_trends"\]')
-        self.assertRegex(text["s-sales.js"], r'\["funnels", "Funnels", funnels, \{ file: "funnels", needs: \["pages"\]')
+        self.assertRegex(text["s-sales.js"], r'\["funnels", "Funnels", funnels, \{ file: "funnels", needs: \["pages", "visits"\]')
         self.assertRegex(text["s-overview.js"], r'later: \["page_trends", "page_index"\]')
         self.assertRegex(text["s-site.js"], r'file: "not_found"')
         summary = (JS / "tabs" / "ov-summary.js").read_text()

@@ -44,6 +44,7 @@ import { primary as uiPrimary } from "../ui/primary.js";
 import { TOOLS_PATH, DRAWER, toolDrawer } from "./yourtools.js";
 import { GROUPS, rowsOf, fits, nextStep, stateWords, isOn } from "../connect-plan.js";
 import { foundChips, go, hashOf, forgetSources } from "../ui/connect.js";
+import { marketingForms } from "./prefs.js";
 
 const FIXED = ["webhooks", "search", "checks"];
 const TITLES = { webhooks: "Send each lead out", search: "Search Console & Bing", checks: "Every check" };
@@ -149,6 +150,8 @@ export function leadsPage(m, s = S.read()) {
   if (!DEMO.on && !sessions()) return h("div", { class: "state" }, h("div", null, "Tools are connected here with accounts. On this server, use skald hooks secret, skald doctor and docs/INTEGRATIONS.md."));
   if (!DEMO.on && isViewer()) return h("div", { class: "state" }, h("div", null, `${VIEWER} Tools are for admins.`));
   const slot = h("div", { class: "set-leads" }, h("p", { class: "empty" }, "Loading your tools..."));
+  // SKALD-97: which of the labels your server sends are marketing forms, not leads.
+  const kinds = DEMO.on ? null : marketingForms(m);
   let titled = null;                       // "Connect a tool", by the title, when nothing is next
   const say = (got) => { if (typeof got === "string") slot.prepend(h("p", { class: "msg err" }, got)); };
   const open = (id) => async () => say(await openTool(id, m));
@@ -193,7 +196,7 @@ export function leadsPage(m, s = S.read()) {
       r.takes_hooks === false ? strip("Off", "This install does not report on this site yet, so its hooks are not answered.", null, { kind: "warn" }) : null,
       titled && !titled.isConnected ? titled : null,
       DEMO.on ? null : nextCard(site, next, found, { onNext: (x) => (x.row ? opts.onOpen(x.row) : go(x.act)), onAgent: () => go({ setup: "finish-tools", by: "agent" }), fixes: broken.length }),
-      ...broken, ...groups, moreBox,
+      ...broken, ...groups, moreBox, kinds,
       checks ? h("p", { class: "set-foot" }, quietButton(`Every check (${checks})`, open("checks"))) : null].filter(Boolean));
     // lt=<group>: scrolled to and marked (a data page's Sources link).
     const hit = s.lt && slot.querySelector(`[data-group="${s.lt}"]`);

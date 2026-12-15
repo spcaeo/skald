@@ -99,7 +99,9 @@ function byLabel(f, label) {
 export function withFile(m, name, f) {
   if (f === m.x[name]) return m;
   const m2 = Object.create(m);
-  m2.x = { ...m.x, [name]: f };
+  // On top of the model's files, not a copy of them: a read of one still on its way at the
+  // page start is noted as before (SKALD-101, data.js load `missed`).
+  m2.x = Object.assign(Object.create(m.x), { [name]: f });
   return m2;
 }
 

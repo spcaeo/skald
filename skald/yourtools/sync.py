@@ -136,7 +136,7 @@ def run_tool(job: Job, tool: str) -> int:
                 store.keep_only(db, job.site, tool, kept)
     finally:
         db.close()
-    audit = recheck(job.folder, job.site, tool).get(tool) or \
+    audit = recheck(job.folder, job.site, tool, job.now).get(tool) or \
         {"ok": True, "problems": [], "answers": 0, "figures": 0, "checked": ""}
     ended = conn.now_text()
     conn.update(job.folder, job.site, tool, ok=True, last_try=ended, last_ok=ended,
@@ -150,14 +150,15 @@ def run_tool(job: Job, tool: str) -> int:
     return 0 if audit.get("ok") else 1
 
 
-def recheck(folder, site: str, tool: str | None = None) -> dict:
+def recheck(folder, site: str, tool: str | None = None, now: datetime | None = None) -> dict:
     """recount.check, and for Clarity (SKALD-71) the page drawer's days read again from
     the stored answers (audit_clarity_pages.py): one result per tool, a problem in
-    either withholds the tool."""
+    either withholds the tool. `now`: the sync's own clock, so the pages window ends
+    on the day the sync asked for, not on the machine's date (None: now)."""
     got = recount.check(folder, site, tool)
     if "clarity" in got:
         from ..audit_clarity_pages import check as pages
-        found, n = pages(folder, site)
+        found, n = pages(folder, site, now)
         part = got["clarity"]
         part["problems"] = (part["problems"] + found)[:recount.MOST_SHOWN]
         part["ok"] = part["ok"] and not found

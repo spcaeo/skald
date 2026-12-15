@@ -53,6 +53,7 @@ user (`skald accounts`); it is for settings that apply to every site of the inst
 | `conversions.identity` | Data retention > People | full / anonymous (full) | admin | site | `conversions.identity` |
 | `conversions.retention_days` | Data retention > Leads | 1-3650, or 0 / `forever`: kept for good (400) | admin | site | `conversions.retention_days` |
 | `journeys.vid_days` | Data retention > Leads | 1-400 (30) | admin | site | `journeys.vid_days` |
+| `conversions.marketing_labels` | Leads & tools > Marketing forms | lead labels, one per line, at most 50 (none): the forms that are marketing, not leads (SKALD-97, `conversions/not_leads.py`); their rows stay listed and are never counted as leads | admin | site | `conversions.marketing_labels` |
 | `conversions.click_ids` | Data retention > Leads | on / off (off): keep a lead's ad click ID (gclid, gbraid, wbraid, msclkid, fbclid, li_fat_id, ttclid, twclid) with it (2.45, `conversions/fill.py`); off deletes the ones kept at the next run | admin | site | `conversions.click_ids` |
 | `backup.daily` | Data retention | 1-60 (14) | install admin | install | `backup.daily` |
 | `backup.weekly` | Data retention | 0-52 (8) | install admin | install | `backup.weekly` |
@@ -343,7 +344,7 @@ name and email, and the pages read with its visitor ID, are kept (`lead_days`, `
 Each site is pruned by its own values (`prune_plan`); a spool day file holding lines of sites
 with different windows is written again with only the lines still kept. A shorter window is
 confirmed like the others; any number of days is shorter than 0. The second count of beacon
-conversions keeps its own day counts (`conversions-audit.json`) for as long as the
+conversions keeps its own day counts (`conversions-audit.<site>.json`) for as long as the
 conversions, so a day older than `beacon.keep_days` is still checked against the count made
 while the beacon spool held it.
 

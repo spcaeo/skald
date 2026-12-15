@@ -31,6 +31,10 @@
 //                             so a move from Overview's Today is never silent (SKALD-32)
 //   liveNote(...)             today's part of the period ("2 of them today so far", Show
 //                             today (live)) and what is verified, in one short line
+//   daysWords(got)            a period not whole, by its days: "1 of 7 days verified, 6
+//                             withheld (the second count disagrees), never zero" (SKALD-96:
+//                             a withheld day is recorded, only not verified; never "not recorded")
+//   countedOn(got)            ", counted on 17 of 30 days (13 withheld)", "" when whole
 //
 // Today's part is the lead store's rows now: conversions.json counts today like every day,
 // and its second count (audit_conversions.py) recounts it on every redraw; the morning run
@@ -191,9 +195,42 @@ export function liveNote(m, s, r, today, total = null) {
     bits.push("Today so far: ", h("b", null, total == null || total < today.leads ? k : total === today.leads ? `${k}, all of the period's` : `${n(today.leads)} of these ${n(total)} leads`), " ",
       h("button", { type: "button", class: "linkish sa-today-go", onclick: () => S.set({ range: "today" }) }, "Show today (live)", h("span", { "aria-hidden": "true" }, " →")), " · ");
   } else if (today && today.ok) bits.push("Today so far: none yet · ");
-  if (!over) bits.push(r.first <= yday ? `${spanWords(r.first, yday, m.today)} ${r.first === yday ? "is a whole day" : "are whole days"}, verified; today is live and verified again once it is whole.`
+  if (!over) bits.push(r.first <= yday ? `${wholeWords(m, r, yday)}; today is live and verified again once it is whole.`
     : "Today is live and verified again once it is whole.");
   return h("p", { class: "sa-today sa-live", role: "status",
     title: "Today's leads are the lead store's rows now, counted like every day and recounted on every redraw. Once today is whole, the morning run counts it again." },
   h("span", { class: "live-dot", "aria-hidden": "true" }), ...bits);
+}
+
+const HELD = "withheld (the second count disagrees)";
+const days = (k) => `${n(k)} day${k === 1 ? "" : "s"}`;
+
+/* SKALD-96: a period not whole, by its days. A withheld day is recorded but not verified (its
+   second count disagrees): never said "not recorded", which is a day with no data at all. */
+export function daysWords(got) {
+  const bits = [`${n(got.ok)} of ${days(got.of)} verified`];
+  if (got.held.length) bits.push(`${n(got.held.length)} ${HELD}`);
+  if (got.before.length) bits.push(`${n(got.before.length)} not recorded`);
+  return `${bits.join(", ")}, never zero`;
+}
+
+// A figure over a period not whole: on how many of its days it counts ("" when whole).
+export function countedOn(got) {
+  if (!got || got.whole) return "";
+  const out = [got.held.length ? `${n(got.held.length)} withheld` : "", got.before.length ? `${n(got.before.length)} not recorded` : ""].filter(Boolean);
+  return `, counted on ${n(got.ok)} of ${days(got.of)}${out.length ? ` (${out.join(", ")})` : ""}`;
+}
+
+// The whole days of a live period (its first day to yesterday), and what is verified of them.
+function wholeWords(m, r, yday) {
+  const span = spanWords(r.first, yday, m.today);
+  const list = [];
+  for (let d = r.first; d <= yday; d = addDays(d, 1)) list.push(d);
+  const got = leadsOn(m, list);
+  if (!got || got.whole) return `${span} ${r.first === yday ? "is a whole day" : "are whole days"}, verified`;
+  const bits = [];
+  if (got.ok) bits.push(`${n(got.ok)} whole day${got.ok === 1 ? "" : "s"} verified`);
+  if (got.held.length) bits.push(`${got.ok ? n(got.held.length) : days(got.held.length)} ${HELD}, not verified`);
+  if (got.before.length) bits.push(`${got.ok || got.held.length ? n(got.before.length) : days(got.before.length)} not recorded`);
+  return `${span}: ${bits.join(", ")}`;
 }

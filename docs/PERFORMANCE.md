@@ -146,6 +146,19 @@ The cost: about 5% on the 1x history file, 2% at 10x.
   5 s; a batch job can wait, a page cannot. A prune that still finds the file locked is
   skipped with one line and the collect goes on; the next run prunes (`prune.py`).
   Accounts and conversions set 10 s and run in WAL (unchanged).
+- **Tried again, not waited longer (SKALD-94).** On 8 Dec 2026 another process kept
+  reading the history for more than 30 s at a time (14:17–14:24 UTC), and two sites'
+  writes gave up at their COMMIT: in rollback-journal mode a writer needs every reader
+  gone. A longer wait would hold SQLite's PENDING lock longer, which refuses every new
+  reader (the live round's sites, a dashboard page). So the steps that only count and
+  store (`check`, `collect`, `audit`, `dashboard`, and the in-page events) are tried
+  again after 60 s and then 120 s, holding nothing in between (`db_wait.again`,
+  `run_steps.AGAIN_WHEN_LOCKED`); a mail or a call to another service never is. Once one
+  step has used up its tries, later steps of the same process try once (`db_wait.spent`),
+  so a long hold cannot add the pauses again for every site. Each
+  give-up, a skipped prune and a site that still crashes name the processes that held
+  the file, from Linux's `/proc/locks` ("held by pid 11 skald.refresh_server
+  (reading)"), so the next one is named, not guessed.
 - **synchronous** left at the default (FULL). NORMAL is only safe in WAL, and accounts
   (sessions, the audit log) and conversions are written rarely.
 - **mmap_size and cache_size** were tried on the history (256 MB and 64 MB): `dashboard` at
@@ -212,6 +225,101 @@ app.json, then the core files, then the helper's `me` and, in Live mode, its rea
 answer. A bundle of the code, or app.json asked for from the page itself, are the next
 steps if a first load must be faster still.
 
+### The visits out of app.json (SKALD-99, 11 Dec 2026)
+
+The sample above holds a few visits a day; the live install did not. app.json carried
+every stored visit of its 180-day window, and a site that keeps everything prunes none, so
+it grew every day: on 11 Dec 2026 the biggest site's app.json was 53 MB (4.1 MB gzip),
+98% of it the `journeys` list (88,720 visits over 37 days), and its Overview took 8 s to
+30 s to show figures from India (about 230 ms from the server), 2.7 s when nothing had
+changed. Each live round rewrote the file, so a browser downloaded it again after every
+round. Measured read-only on all 23 sites; the full report, which names client sites, is
+kept outside the repo.
+
+Now each stored day's visits are a file of their own (`data/journeys/<day>.json`,
+`journey_files.py`; DATA-CONTRACT.md), fetched only for the days of the period a tab
+shows, at an address with the day's version that the browser keeps for good. app.json
+holds today's visits, the list of day files, the values the Filters list offers and the
+lead marks. On the 26 Nov production copy (redrawn locally, old and new compared visit by
+visit: 142,585 visits and every lead mark the same, the Visitors list and flow, Funnels
+and the drawer drawing the same text):
+
+| site (26 Nov copy) | app.json before | after | its day files (gzip, fetched per period) |
+|---|---|---|---|
+| biggest (66,597 visits, 20 days) | 38.5 MB / 3.0 MB gzip | 0.47 MB / 103 KB gzip | 2.8 MB |
+| second (25,644, 29 days) | 17.1 MB / 1.46 MB gzip | 0.84 MB / 143 KB gzip | 1.3 MB |
+| third (17,259, 34 days) | 11.4 MB / 959 KB gzip | 0.76 MB / 134 KB gzip | 0.8 MB |
+
+A redraw writes a day's file only when the day was stored again (its `collected_at` and
+count): the biggest site's first write took 0.87 s, every later redraw 3 ms, where the old
+app.json read, shaped, serialised and compressed every visit each round. Traffic › Visitors
+over 30 days fetches 14 day files the first time (2.8 MB gzip for the biggest site), none
+after.
+
+### Unchanged files are not written again (SKALD-100)
+
+Every live round rewrote every data file of every site, each with a new `generated_at`, so
+a browser asking again every two minutes (no-cache, ETag) almost never got a 304. Now a
+data file carries `content`, a hash of everything but its `generated_at`, first in the
+file, and a redraw keeps a file whose hash is the same (`files.write_json`): its bytes,
+gzip copy and time stay, so its ETag does. The CSV exports are kept by their bytes. Today's
+live part moved out of app.json into `app_today.json`, so app.json changes only with the
+history, the lead marks or the day. On the 26 Nov production copy, a second redraw of the
+22 sites right after the first kept 880 of 947 data files, every app.json and
+app_today.json, all 421 day files and all 550 CSV exports, and took 24.6 s instead of 34.0 s
+(no gzip and no fsync for what did not change). Rewritten each time: quality.json (the page
+reads its time), sites.json (the site list's, never cached) and conversions.json (its
+"by this time of day" comparisons hold the time). Not done here: skipping the building of
+a file whose inputs did not change; that needs each builder's inputs known, and is
+SKALD-103's.
+
+### The page start without its chain (SKALD-101)
+
+On 11 Dec every dashboard took 2.5–3.5 s to show its figures from India, the tiniest too and
+with every data file answering 304: the page asked for app.json, then (its file list in
+hand) for the ~27 other data files, then for "who am I", one after another, over HTTP/1.1
+(six connections, so the 27 files went in waves). Now:
+
+- **Everything at once.** The page notes the file list it got (`data.js` `rememberedPlan`,
+  the browser's localStorage, per page and view), and the next start asks for those files
+  beside app.json; app.json still decides (a file it no longer lists is dropped when it
+  comes, one the note missed is asked for then). "Who am I" goes out beside them too.
+- **app.json first, then the files the Overview and every tab's frame are drawn with**
+  (`FIRST`: overview, leads, conversions, alerts for the bar's bell, markers, favicons, sites,
+  realtime), the rest after them at a low priority: over HTTP/1.1 thirty requests at once
+  queued the Overview's own files behind the others. build.json and "who am I" go out first
+  too: the frame waits for them.
+- **Each tab when its own files are in.** `load({early: true})` hands the model out once
+  app.json and overview.json are in; the model notes every read of a file still on its
+  way (`missed`), and main.js draws a tab only when every file it read was in, else
+  "Loading" in its frame, again when they come. So no tab is drawn from half its files.
+  What is read after a tab is drawn (its crumbs, a fold or a drawer opened early, a
+  sub-view) is drawn again once, when every file of the start is in; the export and report
+  wait for them all. The Overview's Summary reads overview, leads and conversions (and the
+  bar, alerts); Right now (realtime.json, new every round) waits on its own (`lazy.js
+  later`) for a past period, and the figures above do not (on Today they are drawn from it).
+
+Measured in Chrome on a local copy of a sandbox site, every answer held back 230 ms (about
+the round trip from India), HTTP/1.1, the code in the browser's copy (a repeat visit), from
+opening the page to the Overview's tiles:
+
+| repeat visit | frame drawn | tiles drawn |
+|--------------|-------------|-------------|
+| before (SKALD-100's branch) | 1.70–1.85 s | 1.95–2.12 s |
+| after | 0.78–0.94 s | 1.03–1.17 s |
+
+Twelve tab views drew the same text with both (Summary for 7 days and All time, Insights,
+Visitors, Sources for 7 and 30 days, Places, Assistants, Crawlers, Leads, Site › Health,
+Alerts). A first visit is
+unchanged (14 s here: the ~350 code files, SKALD-102), and has no note yet.
+
+**HTTP/2** (not switched on here: a server change, waiting for the owner's go): the host's
+nginx speaks HTTP/1.1 to browsers; with `http2 on;` in its app server block every request
+of a start goes out on one connection at once, so the waves go. Checked on a local nginx
+in front of the image's nginx (as on the server): HTTP/2 to the browser, the image's
+`gzip_static` copies, ETags, 304s and each path's Cache-Control pass through unchanged.
+DEPLOY.md, "Compression and caching"; deployments/skaldanalytics.com/README.md.
+
 ## The live round on the live install (SKALD-80, 1 Dec 2026)
 
 The scheduler starts `live` every 2 minutes; it runs every site in turn. On the live install a
@@ -255,6 +363,75 @@ search.json's Search Console part is now kept between runs while its stored days
 "yesterday at this hour" less often than every run, and keeping the CSV exports and the other
 files made only from history until history changes.
 
+## The live round, again (SKALD-103, 11 Dec 2026)
+
+On 11 Dec a live round of the 23 sites took about 495 s on the live install (the sum of each
+site's median `live time` over the last ~300 rounds), so the `live` process kept one core busy
+all day and "right now" was up to 8 minutes old.
+
+**How it was measured.** The 26 Nov copy of the live history, accounts and conversions files,
+with synthetic logs at each site's real size (`tools/bench_data.day_lines`: yesterday whole in
+`access.log.1`, today to noon in `access.log`, so "yesterday at this hour" reads a real
+yesterday), outbound fetches refused, `skald --today 2026-11-25 live`, on an Apple M3 Max. The
+old and new code ran one after the other on two copies of the same files.
+
+**What was done again and again** (a profiled round):
+
+- *The bot address lists.* Every count, every draw and every Bots file built a
+  `bot_verify.Verifier`, which parsed the ~20 stored lists (`ipaddress`, 4.8 million calls):
+  396 times in a 22-site redraw, 13.4 s, a quarter of it. They are now parsed once per process
+  and version of each file (`bot_verify._parsed`, keyed by the file's inode, time and size;
+  verify-bots writes a list anew, so it is read again at once). dns.json the same way.
+- *robots.txt.* `robots_match.decide` cleaned every rule's pattern again for every path:
+  1.5 million `clean()` calls for AI readiness alone; `clean` is now remembered (`_clean`). The
+  crawler counts of robots.json ask `can_fetch` once per crawler and path per draw.
+- *Changed pages.* `page_trends.changed` matched every changed page against every page of
+  every day (22 million `key()` calls, 11 s on the busiest site); each day's pages are now
+  indexed by key once.
+- *The CSV exports.* Made from stored days only, yet made again every round. They are now made
+  again only when history.sqlite has changed (`export_kept.py`): SQLite's own change counter in
+  the file header, which every write moves in the rollback-journal mode the history uses, with
+  the file's inode, size and time, the code's hash, the key, the day and the credit line; and
+  only into the same folder, with each file as it was made. A live round writes no history,
+  except page dates' checks on a site that has them on (one site on 11 Dec): those rounds make
+  every site's exports again, as before. The header is read with `os.pread` on a descriptor
+  the process keeps open: closing a file of the database would drop SQLite's locks on it. In
+  WAL mode, or when the mark cannot be read, the exports are made every time as before.
+- Smaller: `lost_pages.kind_of` (458,000 calls) and the "is this one of ours?" address check
+  (an address in none of the ranges is remembered) answer from memory.
+
+| a live round, 23 sites, after a first one | seconds | snapshot | redraw |
+|-------------------------------------------|---------|----------|--------|
+| before (SKALD-100's branch)               | 86-89   | 43       | 41-45  |
+| after                                     | 58-63   | 28-31    | 26-33  |
+
+Two pairs run one after the other: 88.6 and 89.0 s before, 60.5 and 60.2 s after (32% less).
+The live server is several times slower than this laptop, so about 495 s there should become
+about 335 s. Both codes drew the same 2,713 data files and CSV exports with the same figures
+(the clock times of sitemap fetch attempts and run intervals aside), and `audit --live` matched
+on all 23 sites (337,076 figures recounted).
+
+**Where the rest goes** (profiled round, 107 s with the profiler): the snapshot 62 s, of which
+"yesterday at this hour" (`by_now.py`, yesterday's log read again to the same time of day) is
+27 s, a quarter of the round; the redraw 42 s (todos 9 s, with its own second count 4 s; lost
+pages 3.7 s; AI readiness 3.2 s; the web app's files 3.4 s, which SKALD-102 works out once per
+process). Reading and classifying the logs themselves was not changed.
+
+**Not done here, each a choice for the owner** (as in SKALD-80):
+
+- *Counting "yesterday at this hour" less often* than every round: up to a quarter of a round.
+  It cannot be kept and topped up exactly: whether a visit is a crawler, a person or a page that
+  never rendered is decided on the whole visit, and a line just after the cut can change the
+  verdict on lines before it, so a cut a few minutes later is a new count, not an old one plus
+  a few lines.
+- *Running sites in parallel*, two or three at a time on the server's 4 cores: about half the
+  round's time, at the cost of more readers of history.sqlite at once (SKALD-76, SKALD-94).
+- *The data files made only from history*: unlike the exports, most of them read more than the
+  history (the site's settings, conversions.sqlite, robots.txt and sitemap copies, the page
+  dates, the clock), so keeping one needs its own list of inputs.
+- *Decoded day blobs between rounds*: 2 s of the 107; a kept copy would have to be decoded
+  again.
+
 ## Left for later
 
 - Done in the same release (2.2.0): tied insights are now ordered by their title, so
@@ -262,5 +439,36 @@ files made only from history until history changes.
 - `live` at 10x is still 6 s for two sites; most of it is now reading today's log
   (`window.analyse_window_views`) and the CSV exports (`dashboard.write_exports`, 30-day
   tables recomputed on every live run). Caching the CSVs between live runs is the next step.
+  Done in SKALD-103 (above): they are made again only when history changes.
 - `backup` writes the weekly gzip at the default level; a lower level would be faster.
 - The 100x size was not run for this report.
+
+## Each code file at its own version (SKALD-102, 11 Dec 2026)
+
+The dashboard's code is ~350 files (318 modules, 38 stylesheets), kept by the browser for a
+year at a versioned address. Until now every address carried one version, a hash of every file,
+so any release, even one changed line, gave all of them new addresses: every browser downloaded
+them all again, 17 s from India on 11 Dec over HTTP/1.1.
+
+Now each file carries its own (`webapp.versions()`): a stylesheet a hash of its bytes, a module
+a hash of its bytes and of the versions of the modules it imports statically (written into it,
+so a change moves its importers too, up to main.js; modules importing each other share one).
+The modules opened on demand with `import("...")` are looked up at run time in
+`_app/js/module-versions.js`, which `install()` writes and main.js imports first: the
+setup screens open one another, and with those versions written in, 104 of them formed one
+cycle above most of the app, so a one-file change would still have moved about 200 of the 318
+modules' addresses. Looked up, a one-file change moves the file and its static importers: a
+median of 13 modules (`tests/test_webapp.py` compares two installs' address lists).
+
+Checked in Chrome on a local demo served with DEPLOY.md's cache rules: after a change to one
+Overview module (`js/tabs/overview.js`), a reload fetched 16 code files (it, the 14 modules that
+import it and are on that page, and the table); the code before fetched all 329. A first visit
+downloads the same files as before, plus the small table: what got smaller is what a browser
+that already has the code downloads after a release. An import whose list ended on a line starting with names
+(`  a, b } from "../hook-key.js"`) carried no version before, so that module was loaded twice;
+the import rule now reads that line too. `install()` writes the files in the order they import
+each other (main.js last), so a browser that loads the page during an install never keeps an
+old file's text at a new address. The versions and the installed text are worked
+out once per process, so the live round no longer rewrites every module's imports at each
+site's turn (1.5 s a profiled 22-site redraw).
+

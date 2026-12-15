@@ -197,7 +197,8 @@ class TestTheAudit(unittest.TestCase):
         day = next(d for d in json.loads((data / "ai_activity.json").read_text())["days"]
                    if d["day"] == DAY.isoformat())
         self.assertEqual(day["ai_read"], WANT)
-        visits = json.loads((data / "visits.json").read_text())["journeys"]
+        from skald import journey_files    # each stored day's visits (SKALD-99)
+        visits = journey_files.read(data)
         listed = {j["start"][11:16]: len(j["ai_read"]["paths"]) for j in visits if j.get("ai_read")}
         self.assertEqual(listed, {"10:05": 2, "12:30": 2, "14:05": 10, "16:02": 2})
 

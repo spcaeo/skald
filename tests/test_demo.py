@@ -171,7 +171,8 @@ class Build(unittest.TestCase):
                                str(self.site / "data" / "overview.json")], capture_output=True, text=True, timeout=60)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("visitorfigs: all passed", done.stdout)
-        live = json.loads((self.site / "data" / "app.json").read_text())["live"]["figures"]
+        from skald.dashboard_webapp import read_app     # with app_today.json (SKALD-100)
+        live = read_app(self.site / "data" / "app.json")["live"]["figures"]
         self.assertEqual(live["returning"]["readers"], live["readers"])
 
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
@@ -408,7 +409,7 @@ console.log(JSON.stringify([got.ok, post.ok, post.demo, other.ok, asked]));
         body = call.split("export async function call(path, body) {", 1)[1]
         self.assertLess(body.index("if (DEMO.on) return"), body.index("fetch("))
         data = (APP_JS / "data.js").read_text()
-        get = data.split("export async function getJSON(url, fresh) {", 1)[1]
+        get = data.split("export async function getJSON(url, fresh", 1)[1]
         self.assertLess(get.index("DEMO.on"), get.index("fetch("))
         ref = data.split("export async function refresh(m) {", 1)[1]
         self.assertLess(ref.index("if (DEMO.on) return"), ref.index("fetch("))

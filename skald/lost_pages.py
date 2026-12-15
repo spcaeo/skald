@@ -42,6 +42,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from datetime import date, timedelta
+from functools import lru_cache
 
 from .closest_page import Live, closest, rules
 
@@ -72,6 +73,13 @@ def kind_of(path: str) -> str | None:
     """"page", "markdown", "sitemap" (a file named *sitemap*.xml) or None (anything else: an asset, a feed, an API)."""
     if not isinstance(path, str) or not path.startswith("/") or path.startswith("//"):
         return None
+    return _kind_of(path)
+
+
+@lru_cache(maxsize=1 << 16)
+def _kind_of(path: str) -> str | None:
+    """kind_of for a path that starts with one "/": a pure function of it, asked about
+    the same paths day after day (458,000 calls a live round; SKALD-103)."""
     low = path.split("?", 1)[0].lower()
     if any(low == o or low.startswith(o + "/") for o in OURS):
         return None

@@ -87,6 +87,23 @@ const known = new Set(K.ROUTE_KEYS.map((k) => k.key));
 for (const r of rows) for (const k of Object.keys(r.act)) assert.ok(known.has(k), `${r.id}: ${k} is a routed key`);
 assert.ok(known.has("lt") && known.has("way"), "lt and way are routed keys");
 
+// SKALD-105: a failing tool's row says the tool's own reason (with its fix), not only "Not answering".
+const failingTool = P.rowsOf({ integ, yours: { ok: true, tools: [{ id: "vercel", name: "Vercel Web Analytics", state: "stopped", words: "Not answering",
+  error: "Web Analytics is off for this Vercel project. Turn it on in Vercel: open the project › Analytics › Enable." }] } }).find((r) => r.id === "your-vercel");
+assert.equal(failingTool.state, "failing");
+assert.equal(failingTool.line, "Not answering: Web Analytics is off for this Vercel project. Turn it on in Vercel: open the project › Analytics › Enable.");
+const fromStates = P.rowsOf({ integ: { ...integ, yourtools: [{ tool: "ga4", name: "Google Analytics", state: "stopped", words: "Not answering", error: "Google Analytics refused: no access." }] } }).find((r) => r.id === "your-ga4");
+assert.equal(fromStates.line, "Not answering: Google Analytics refused: no access.", "the integrations answer carries the error too");
+const fine = P.rowsOf({ integ, yours: { ok: true, tools: [{ id: "ga4", name: "Google Analytics", state: "answering", words: "Answering", error: null, counted_from: "Counted from: GA4" }] } }).find((r) => r.id === "your-ga4");
+assert.equal(fine.line, "Counted from: GA4");
+
+// SKALD-105 (A4): a hook that never had a delivery taken in says so first, then the last refusal.
+const neverKept = P.rowsOf({ integ: { ...integ, tools: [{ tool: "lead", name: "Your site's server (lead)", state: "received", attention: true, set: true,
+  words: "no lead has ever arrived: the only delivery so far (2 months ago) was refused: the signature did not match",
+  last_real: { words: "refused: the signature did not match" } }] } }).find((r) => r.id === "lead");
+assert.equal(neverKept.state, "failing");
+assert.equal(neverKept.line, "No lead has ever arrived. Last try refused: the signature did not match");
+
 // ---- what fits the site: Stripe only where Stripe was found, journeys on Next.js, GA4 by its tag
 assert.equal(P.fits(byId.calendly, NEXT_VERCEL), false, "no Calendly link on the home page");
 assert.equal(P.fits(byId.calendly, { tags: { calendly: ["calendly.com/x"] } }), true);

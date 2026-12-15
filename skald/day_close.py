@@ -131,14 +131,14 @@ def cmd_close_day(ctx) -> int:
     ctx.by_design, ctx.waiting, ctx.recounts = None, False, None
     stopped: list[str] = []
     try:
-        code = run_steps(close_steps(ctx), ctx.err, stopped)
+        code = run_steps(close_steps(ctx), ctx.err, stopped, ctx.db_path)
         if code == 1 and stopped == ["audit"]:
             # Late lines may have landed between the collect and its audit: count the
             # whole day once more, so both roads read them.
             ctx.out(f"{ctx.site}: {day}: the audit did not match; lines may still be "
                     "arriving, so the day is counted once more")
             ctx.by_design, stopped = None, []
-            code = run_steps(close_steps(ctx), ctx.err, stopped)
+            code = run_steps(close_steps(ctx), ctx.err, stopped, ctx.db_path)
     except BaseException as why:
         runs.record(ctx.live_dir, "close-day", 1, outcome="failed",
                     step=stopped[0] if stopped else None, reason=f"{type(why).__name__}: {why}")

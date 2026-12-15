@@ -56,18 +56,28 @@ import { viewSwitch, viewOf } from "../viewswitch.js";
 import { board, timeline, map } from "./sa-views.js";
 import { withUrl, withCopy, copyFact } from "../urlactions.js";
 import { money } from "./revfigs.js";
-import { LEAD_DIMS, activeFilters, filteredBy, appliedWords, figureFile, listOnly, leadsWord, CLEAR_ALL } from "./sa-filters.js";
+import { LEAD_DIMS, activeFilters, filteredBy, appliedWords, figureFile, listOnly, leadsWord, CLEAR_ALL, KIND_WORDS } from "./sa-filters.js";
 import { refCell, afterMark } from "./leadref.js";
-import { salesRange, periodDays, periodBefore, sentenceWords, versusLive, periodCheck, liveNote, csvName } from "./sa-period.js";
+import { salesRange, periodDays, periodBefore, sentenceWords, versusLive, periodCheck, liveNote, csvName, daysWords, countedOn } from "./sa-period.js";
 import { bookingSteps } from "./sa-steps.js";
 import { convList, CONV_SHOW } from "./sa-lists.js";
 import { findBox, findNote } from "./sa-find.js";
 import { connectCard, partlyLine } from "../ui/connect.js";
+import { pageClarity } from "./page-clarity.js";
+import { noNameNote } from "./lead-noname.js";
 
 export const VIEWS = [["list", "List"], ["board", "Board: by stage now"], ["timeline", "Timeline: leads per day"], ["map", "Map: leads by country"]];
 // A lead's stage now, in words, and the group it joins on the board and in the Stage filter.
 export const NOW = { completed: "Completed", paid: "Paid", rescheduled: "Rescheduled", won: "Won", lost: "Lost", cancelled: "Cancelled", no_show: "No-show",
   spam: "Spam", duplicate: "Duplicate", test: "Test" };
+// SKALD-97: the rows that are no lead, listed under Show (lkind), each kind on its own, never
+// counted (people/leadlist.py `left_out`; conversions/not_leads.py): what each row is, and why.
+export const KINDS = {
+  marketing: { name: KIND_WORDS.marketing, row: "Marketing form", why: "a label set as a marketing form (Settings › Leads & tools › Marketing forms): a download or a sign-up, not a lead" },
+  tag_only: { name: KIND_WORDS.tag_only, row: "Script tag only, not confirmed", why: "the page's script tag saw it, but the tool that reports this kind of lead (your site's server, your booking tool) did not send it" },
+  dropped: { name: KIND_WORDS.dropped, row: "Started, not sent", why: "the form was started and nothing was sent by the same browser within 30 minutes" },
+};
+const OUTSIDE = "No page of your site saw this booking: booked outside the site (a direct booking link, an email, another site). It counts as a lead; it has no journey.";
 export const GROUPS = [["open", "New or open"], ["won", "Won"], ["lost", "Lost"], ["cancelled", "Cancelled or no-show"]];
 export const groupOf = (now) => (now === "won" ? "won" : now === "lost" ? "lost" : now === "cancelled" || now === "no_show" ? "cancelled" : "open");
 const HELP = "#help?part=leads-and-conversions";
@@ -94,12 +104,14 @@ export function fetchLeads(first, last, names) {
    with lnow=out alone listed nothing). */
 export function keepRows(rows, s, r) {
   const out = listOf(s.lshow, ["out"]).length > 0 || s.lnow === "out";
+  const kind = KINDS[s.lkind] ? s.lkind : "";
   const dash = Object.entries(LEAD_DIMS).filter(([k]) => s[k]).map(([k, [field]]) => [field, k === "country" ? String(s[k]).toUpperCase() : s[k]]);
   return (rows || []).filter((x) => {
     for (const [field, v] of dash) if ((field === "country" ? String(x[field] || "").toUpperCase() : x[field]) !== v) return false;
     const day = String(x.at || "").slice(0, 10);
     if (day < r.first || day > r.last) return false;
-    if (x.left_out && !out) return false;
+    // SKALD-97: a kind of no-lead row only under its own Show, never with Left out.
+    if (kind ? x.left_out !== kind : x.left_out && (KINDS[x.left_out] || !out)) return false;
     if (s.lact && x.action !== s.lact) return false;
     if (s.llabel && x.label !== s.llabel) return false;
     if (s.lnow && (x.left_out ? "out" : groupOf(x.now)) !== s.lnow) return false;
@@ -109,7 +121,9 @@ export function keepRows(rows, s, r) {
 }
 
 // What the row says in its Stage cell: the stage now, and "left out" when it is.
-const stageWords = (x) => (x.left_out ? `${NOW[x.left_out] || x.left_out} (left out)` : NOW[x.now] || dash(x.now));
+const stageWords = (x) => (KINDS[x.left_out] ? `${KINDS[x.left_out].row} (not a lead)` : x.left_out ? `${NOW[x.left_out] || x.left_out} (left out)` : NOW[x.now] || dash(x.now));
+// SKALD-97: a booking no page of the site saw says so beside what it is.
+const outsideTag = (x) => (x.outside ? h("span", { class: "lbl-tag", title: OUTSIDE }, "booked outside the site") : null);
 
 /* The list's columns: Name and Email only when the answer holds them (an admin or an owner,
    on a site that keeps them); for everyone else the columns are not there at all. */
@@ -120,7 +134,7 @@ export function columnsFor(names, today = "") {
   return [
     { key: "at", label: "When", type: "date", fmt: live, csv: (x) => x.at || "" },
     ...(names ? [{ key: "name", label: "Name", fmt: dash }, { key: "email", label: "Email", fmt: dash, cls: "path nm" }] : []),
-    { key: "action", label: "What", fmt: (v, x) => h("span", null, oneAction(v || ""), labelTag(x.label)), csv: (x) => `${oneAction(x.action || "")}${x.label ? ` (${x.label})` : ""}` },
+    { key: "action", label: "What", fmt: (v, x) => h("span", null, oneAction(v || ""), labelTag(x.label), outsideTag(x)), csv: (x) => `${oneAction(x.action || "")}${x.label ? ` (${x.label})` : ""}${x.outside ? " (booked outside the site)" : ""}` },
     { key: "now", label: "Stage now", fmt: (_, x) => (x.left_out ? h("b", { class: "pp-bad" }, stageWords(x)) : stageWords(x)), csv: stageWords, sort: stageWords },
     { key: "tool", label: "From", fmt: (v) => toolName(v || ""), csv: (x) => toolName(x.tool || "") },
     // The sender's own ID for the lead (2.25: e.g. an app's account id, u-1001), to find it in its admin.
@@ -159,8 +173,13 @@ export function saleFacts(x) {
    reported), its pages up to the moment (the page script's, by its visitor ID), its facts;
    for owners and admins, its profile too (#31, leadprofile.js). */
 export function openLead(x) {
-  const facts = [["When", at(x.at)], ...(x.name || x.email ? [["Name", dash(x.name)], ["Email", dash(x.email)]] : []), ["What", h("span", null, oneAction(x.action || ""), labelTag(x.label))],
-    ...saleFacts(x), ["Stage now", stageWords(x)], ["From", toolName(x.tool || "")], ["Source (last touch)", filledCell(x.source, x, "source_type"), x.source], ["First touch", filledCell(x.first_source, x, "first_source"), x.first_source],
+  const noName = noNameNote(x, mayFind());     // SKALD-108: why a tag-made lead has no name
+  const facts = [["When", at(x.at)], ...(x.name || x.email ? [["Name", dash(x.name)], ["Email", dash(x.email)]] : noName ? [["Name and email", noName]] : []), ["What", h("span", null, oneAction(x.action || ""), labelTag(x.label))],
+    ...saleFacts(x), ["Stage now", stageWords(x)],
+    // SKALD-97: where a form was started and left (the last page its browser read by then).
+    ...(x.left_out === "dropped" ? [["Page", x.page ? withUrl(h("span", { class: "mono" }, x.page), x.page, { cls: "ua-after" }) : "-", x.page]] : []),
+    ...(x.outside ? [["Booked", "Outside the site", OUTSIDE]] : []),
+    ["From", toolName(x.tool || "")], ["Source (last touch)", filledCell(x.source, x, "source_type"), x.source], ["First touch", filledCell(x.first_source, x, "first_source"), x.first_source],
     ["Campaign", filledCell(x.campaign, x, "campaign"), x.campaign], ["Landing page", x.landing ? withUrl(h("span", { class: "mono" }, x.landing), x.landing, { cls: "ua-after" }) : "-"], ["Country", x.country ? countryWords(x.country) : "-"], ["Device", dash(x.device)],
     // 2.45: the ad click ID (conversions.click_ids), only in an owner's or an admin's answer.
     ...(x.click_id ? [["Ad click", withCopy(h("span", { class: "mono lr-id" }, `${x.click_kind}: ${x.click_id}`), x.click_id, { label: `${x.click_kind} click ID`, cls: "ua-after" })]] : [])];
@@ -172,7 +191,22 @@ export function openLead(x) {
     route: x.id != null ? { key: "lead", value: String(x.id) } : null });
   // #31: owners and admins also get the lead's profile (who, every step, their visits in order).
   if (x.ref && mayFind()) opened.then((d) => leadProfile(d, x)).catch(() => {});
+  // SKALD-97: Microsoft Clarity for the page (when connected), and how to find this browser's
+  // recordings there (owners and admins: the value of the skald_vid tag the script tag sets).
+  opened.then((d) => { if (d?.body) d.body.append(...clarityPart(x)); }).catch(() => {});
   return opened;
+}
+
+/* SKALD-97: Clarity's figures for the row's page (page-clarity.js, drawn only when Clarity is
+   connected) and, with the tag's value, where its recordings are. Clarity has no documented
+   address for recordings filtered by a tag: the steps are said, the value is copied. */
+export function clarityPart(x) {
+  const path = x.page || x.landing;
+  const fig = path ? pageClarity(null, path) : null;
+  const tag = x.clarity_vid ? h("section", { class: "s dd-clarity-tag" }, h("h3", null, "This browser in Microsoft Clarity"),
+    h("p", { class: "note" }, "If Clarity runs on your pages and your script tag has data-clarity=\"true\", the tag gives Clarity this browser's visitor ID as the custom tag skald_vid. In Clarity: Recordings › Filters › Custom tags › skald_vid, then this value (Clarity keeps recordings 30 days, and shows a new tag within 2 hours):"),
+    withCopy(h("span", { class: "mono lr-id" }, x.clarity_vid), x.clarity_vid, { label: "the skald_vid value", cls: "ua-after" })) : null;
+  return [fig, tag].filter(Boolean);
 }
 
 /* lead=<id>, from a link: the row in the period on screen (the same answer the list asked
@@ -223,6 +257,13 @@ function versus(fm, m, r, got) {
    beside the figure before those filters, and why. Never a figure that is not counted. */
 function countLine(m, s, r, fig, list, view) {
   const words = appliedWords(list);
+  // SKALD-97: a kind of no-lead row: its rows listed, never the Leads figure, and why.
+  if (KINDS[s.lkind] && view !== "timeline" && view !== "map") {
+    const k = h("b", null, "Counting the rows listed…");
+    const node = h("p", { class: "sa-figure", title: "Rows listed, never counted as leads." }, k, ` · not leads: ${KINDS[s.lkind].why}`);
+    node.say = (rows) => { k.textContent = `${n(rows)} listed`; };
+    return { node, got: null, rowsOnly: true };
+  }
   const said = words ? ` · filtered: ${words}` : "";
   const TITLE = "The Leads figure: forms sent and demos booked, completed, test rows never counted. The same as Overview's Leads tile.";
   const rowsOnly = !fig.f || (view !== "timeline" && view !== "map" && listOnly(s));
@@ -236,7 +277,7 @@ function countLine(m, s, r, fig, list, view) {
     const vs = r.live ? versusLive(fm, m, r, got, s, fig) : versus(fm, m, r, got);
     const node = h("p", { class: "sa-figure", title: TITLE },
       h("b", null, leadsWord(got.leads)), said, vs ? ` · ${vs}` : "", got.demos ? ` · ${n(got.demos)} demo${got.demos === 1 ? "" : "s"} booked` : "",
-      got.whole ? "" : ` · ${n(got.ok)} of ${n(got.of)} days recorded, the others not recorded (never zero)`);
+      got.whole ? "" : ` · ${daysWords(got)}`);
     return { node, got, today: r.live ? leadsOn(fm, [m.today]) : null };
   }
   // The figure before the list's own filters and the breakdowns (What and Label only).
@@ -259,13 +300,13 @@ export function emptyLeads(m, s, r, fig, list) {
   const where = `${none} in ${periodName(r, s, m)}.`;
   const d30 = ["30d", "90d", "all"].includes(s.range) ? null : count("30d");
   if (d30?.got?.leads) {
-    return h("div", { class: "sa-empty sa-wider", role: "status" }, h("p", null, `${where} `, h("b", null, leadsWord(d30.got.leads)), ` in ${d30.w.live ? sentenceWords(d30.w, m, true) : "the last 30 days"}.`),
+    return h("div", { class: "sa-empty sa-wider", role: "status" }, h("p", null, `${where} `, h("b", null, leadsWord(d30.got.leads)), ` in ${d30.w.live ? sentenceWords(d30.w, m, true) : "the last 30 days"}${countedOn(d30.got)}.`),
       btn("Show last 30 days", "30d"), btn("All time", "all"));
   }
   const all = s.range === "all" ? null : count("all");
   if (all?.got?.leads) {
     const since = daysOf(m, all.w)[0] || all.w.first;
-    return h("div", { class: "sa-empty sa-wider", role: "status" }, h("p", null, `${where} `, h("b", null, leadsWord(all.got.leads)), ` since ${long(since)}${all.w.cut ? `, in the ${n(all.w.length)} days the dashboard holds` : ""}.`),
+    return h("div", { class: "sa-empty sa-wider", role: "status" }, h("p", null, `${where} `, h("b", null, leadsWord(all.got.leads)), ` since ${long(since)}${all.w.cut ? `, in the ${n(all.w.length)} days the dashboard holds` : ""}${countedOn(all.got)}.`),
       btn("All time", "all"));
   }
   if (filtered) return h("div", { class: "sa-empty", role: "status" }, h("p", null, `No lead matches these filters, in any period the dashboard holds.`),
@@ -306,6 +347,9 @@ export default function leadsTab(m, s) {
     labels.length || s.llabel ? select("Label", s.llabel, labels, (v) => S.set({ llabel: v }), { all: "Every label" }) : null,
     select("Stage now", s.lnow, [...GROUPS, ["out", "Left out"]], (v) => S.set({ lnow: v, lshow: v === "out" ? "out" : s.lshow }), { all: "Every stage", off: notList }),
     select("Source", s.lby, sourceChoices(f, m, r), (v) => S.set({ lby: v }), { all: "Every source", off: view === "map" ? "Leads by country are not split by source." : "" }),
+    // SKALD-97: the rows that are no lead, one kind at a time (listed, never counted).
+    select("Show", KINDS[s.lkind] ? s.lkind : "", Object.entries(KINDS).map(([k, x]) => [k, x.name]), (v) => S.set({ lkind: v }),
+      { all: "Leads (counted)", off: view === "timeline" || view === "map" ? "The timeline and the map count leads only." : "" }),
   ], {
     more: [toggles("Show", listOf(s.lshow, ["out"]), [["out", "Left out: test, spam, duplicates, cancelled and removed"]], (list) => S.set({ lshow: list.join(",") }))],
     end: viewSwitch("Show leads as", view, VIEWS, (k) => S.set({ lview: k === "list" ? "" : k })),
@@ -328,8 +372,10 @@ export default function leadsTab(m, s) {
     ? convList(CONV_SHOW.map(([k]) => k), { ns: "lo", only: (a) => (s.lact ? a === s.lact : keep.has(a)), label: s.llabel,
       title: s.lact ? `Cancelled, removed and test: ${actionName(s.lact).toLowerCase()}` : "Cancelled, removed and test conversions" }) : null;
   const out = [...top, partlyLine(m, "leads"), ...row, filteredBy(list), line, live, steps, body, tools].filter(Boolean);
-  // The period has no lead (the figure says 0 on checked days): where the leads are instead.
-  if (got && got.ok && !got.leads) { body.append(emptyLeads(m, s, r, fig, list)); return out; }
+  // The period has no lead (the figure says 0 on checked days, and no day is withheld): where
+  // the leads are instead. SKALD-96: a withheld day holds rows the figure does not count yet,
+  // so the list is drawn (one client site, 10 Dec: 66 rows behind "No new leads").
+  if (got && got.ok && !got.leads && !got.held.length) { body.append(emptyLeads(m, s, r, fig, list)); return out; }
   const m2 = fig.f ? withFile(m, "conversions", fig.f) : m;
   if (view === "timeline" || view === "map") {
     if (!fig.f) body.append(h("p", { class: "empty" }, `${fig.why} Remove a filter to see the ${view === "map" ? "map" : "timeline"}.`));

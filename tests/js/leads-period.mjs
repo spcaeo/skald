@@ -430,6 +430,51 @@ assert.deepEqual(ids({ country: "US", lby: "Direct or unknown" }), [], "filters 
   setContext(m, S.read());
 }
 {
+  // SKALD-96: withheld days are recorded, only not verified. One client site, 10 Dec: 4 to 9 Dec
+  // withheld (the second count disagrees), today checked with 0 so far: "0 leads · 1 of 7 days
+  // recorded, the others not recorded", "No new leads in the last 7 days" and no list, while
+  // the store held 66 rows. Here: 16 to 21 Oct withheld, today ok with none finished yet; the
+  // store holds today's two sign-ups (ids 5 and 6).
+  const held = (d) => ({ day: d, state: "withheld", why: "the second count (audit_conversions.py) disagrees" });
+  const days = cdays.map((d) => (d.day >= "2026-10-16" && d.day <= "2026-10-21" ? held(d.day) : d));
+  const mw = { ...m, x: { conversions: { ...f, days } } };
+  const drawOn = async (mm, hash) => {
+    location.hash = hash;
+    setContext(mm, S.read());
+    document.body.replaceChildren();
+    document.body.append(...flat(L.default(mm, S.read())));
+    for (let i = 0; i < 10; i += 1) await tick();
+    return document.body;
+  };
+  const el = await drawOn(mw, "#sales/leads");
+  assert.equal(el.querySelector(".sa-wider"), null, "withheld days: never \"No new leads\"");
+  const g = el.querySelector(".sk-grid");
+  assert.ok(g, "the list is drawn");
+  assert.deepEqual(g.filtered().map((x) => x.id), [6, 5], "with the rows the store holds");
+  const said = lineOf(el);
+  assert.match(said, /^0 leads · 1 of 7 days verified, 6 withheld \(the second count disagrees\), never zero$/, said);
+  const live = text(el.querySelector(".sa-live")).replace(/\s+/g, " ").trim();
+  assert.ok(!/whole days?, verified/.test(live), `withheld days never said verified: ${live}`);
+  assert.equal(live, "Today so far: none yet · Fri 16 Oct to Wed 21 Oct: 6 days withheld (the second count disagrees), not verified; today is live and verified again once it is whole.");
+  // Some verified, some withheld, some never recorded: each said.
+  const mixed = { ...m, x: { conversions: { ...f, days: days.filter((d) => d.day !== "2026-10-16").map((d) => (d.day === "2026-10-17" ? cday(d.day) : d)) } } };
+  const el2 = await drawOn(mixed, "#sales/leads");
+  assert.match(lineOf(el2), / · 2 of 7 days verified, 4 withheld \(the second count disagrees\), 1 not recorded, never zero$/, lineOf(el2));
+  assert.equal(text(el2.querySelector(".sa-live")).replace(/\s+/g, " ").trim(),
+    "Today so far: none yet · Fri 16 Oct to Wed 21 Oct: 1 whole day verified, 4 withheld (the second count disagrees), not verified, 1 not recorded; today is live and verified again once it is whole.");
+  // Days never recorded and none withheld: the empty state stays (those days hold no rows).
+  const before = { ...m, x: { conversions: { ...f, days: cdays.filter((d) => d.day < "2026-10-16" || d.day > "2026-10-18") } } };
+  const el3 = await drawOn(before, "#sales/leads");
+  assert.ok(el3.querySelector(".sa-wider"), "not recorded only: the empty state, as before");
+  assert.match(lineOf(el3), / · 4 of 7 days verified, 3 not recorded, never zero$/, lineOf(el3));
+  // The empty state's 30 days, partly withheld: says on how many days it counts.
+  const old = { ...m, x: { conversions: { ...f, days: cdays.map((d) => (d.day >= "2026-09-23" && d.day <= "2026-10-05" ? held(d.day) : d)) } } };
+  const el4 = await drawOn(old, "#sales/leads");
+  assert.equal(text(el4.querySelector(".sa-wider p")),
+    "No new leads in the last 7 days, Fri 16 Oct to Thu 22 Oct (today, so far). 2 leads in the last 30 days, Wed 23 Sep to today, counted on 17 of 30 days (13 withheld).");
+  setContext(m, S.read());
+}
+{
   // The top bar's chips: a single filter a tab applies is not greyed (2.23 fix: the lookup
   // compared a re-tidied copy by identity, so every such chip said "not on this tab").
   const { applies, filterChips } = await import(new URL("filterpanel.js", JS));

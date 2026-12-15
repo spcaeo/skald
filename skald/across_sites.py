@@ -8,7 +8,8 @@ No new figure here: it reads each site's stored, audited figures from the
 files the dashboard writes beside the site's page, the same its own Sources
 tab reads, and sums them the way the page does (data.js `total`):
 
-  data/app.json        each day's state and readers by source type
+  data/app.json        each day's state and readers by source type (today's live part
+                       is app_today.json beside it, SKALD-100)
                        (days[].by.source); today: the live count's
                        (live.figures.by.source), only while it is "ok"
   data/campaigns.json  each day's social_networks (social_networks.py);
@@ -81,6 +82,13 @@ def _app(body: dict) -> dict:
                      "source": (fig.get("by") or {}).get("source") if fig.get("by") else None}}
 
 
+def _today(body: dict) -> dict | None:
+    """app_today.json's live part, as _app gives app.json's (SKALD-100)."""
+    if "live" not in body:
+        return None
+    return _app({"live": body.get("live")})["live"]
+
+
 def _camp(body: dict) -> dict:
     days = {d["day"]: {"state": d.get("state"), "blob": d.get("social_networks")}
             for d in body.get("days") or [] if isinstance(d, dict) and d.get("day")}
@@ -106,6 +114,10 @@ def figures(out: Path, site: str, rng: str) -> dict:
     "social_days"}. None in a figure: not recorded."""
     data = Path(out) / slug(site) / "data"
     app = _read(data / "app.json", _app)
+    # Today's part is a file of its own (SKALD-100); an older run's app.json holds it.
+    part = _read(data / "app_today.json", _today)
+    if app and part is not None:
+        app = {**app, "live": part}
     camp = _read(data / "campaigns.json", _camp) or {"days": {}, "today": {}}
     row = {"days": 0, "verified": 0, "withheld": 0, "missing": 0, "social_days": 0,
            "sources": {k: None for k, _, _ in SOURCES}, "networks": {k: None for k in NETWORKS}}
