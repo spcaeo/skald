@@ -51,6 +51,7 @@
 
 ## What's new
 
+- **2.65.0: one overview of every site (All sites and Settings › Organisation › Overview: countries, tokens and set-up across your sites); a site's AI assistants page lists only its own tokens; the All sites page follows your theme and has Sign out; long addresses no longer cover the figures, and every Settings page has one width** ([changelog](CHANGELOG.md#2650-2026-12-17)).
 - **2.64.0: dashboards open faster (each day's visits in their own file, loaded together); one form seen by the script tag and by your server is one lead, and marketing forms are listed, never counted; set-up asks for a real lead; Leads & tools says why a tool stopped; the morning run waits for a busy history file** ([changelog](CHANGELOG.md#2640-2026-12-15)).
 - **2.63.0: Site › Not found shows who asked for each missing address (time, browser or bot, the rule that counted it, where from); organisation owners and admins add their own internal addresses; Overview's day chart names each dashed line** ([changelog](CHANGELOG.md#2630-2026-12-09)).
 - **2.62.1: shipped log lines no longer fail with "too many open files" during busy minutes** ([changelog](CHANGELOG.md#2621-2026-12-02)).

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import struct
 import sys
 import tempfile
@@ -391,7 +392,8 @@ class Picker(Server):
         self.assertIn("not recorded for today yet", page)
         self.assertIn("Add a site", page)
         self.assertIn("1 view", page)
-        self.assertNotIn("<script", page)
+        # Works without scripts: the one script is the theme's (SKALD-110), a nicety.
+        self.assertEqual([t for t in re.findall(r"<script[^>]*>", page) if "picker-theme.js" not in t], [])
 
     def test_the_helper_answers_with_logo_and_today_for_the_callers_sites_only(self):
         listed = [{"name": s, "slug": s, "path": f"{s}/", "views": []} for s in (A, B)]
@@ -408,7 +410,9 @@ class Picker(Server):
         self.assertIsNone(site["logo"]["url"])
         self.assertIn("visitors", site["today"])
         page = self.call("GET", "/traffic/", cookie=cookie).raw.decode()
-        self.assertIn("Choose a site", page)
+        # SKALD-110 Part B: with accounts the picker is All sites, with its tabs.
+        self.assertIn("<h1>All sites</h1>", page)
+        self.assertIn('data-ovw-tab="countries"', page)
         self.assertIn(A, page)
         self.assertNotIn(B, page)
         self.assertIn("owner@example.com", page)

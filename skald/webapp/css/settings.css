@@ -42,7 +42,9 @@ h2.has-tip { display: flex; align-items: center; gap: 6px; }
 .set-tabs .stabs-panel { padding-top: 16px; }
 
 /* Cards: each top-level part of a page, tinted by its group (the frame sets data-g). */
-.set-body { --tint: var(--tint-site); --edge: var(--edge-site); }
+/* SKALD-109: one width for every Settings page (some were 880px, the rest the full width), so the
+   cards do not jump moving through the menu; capped only on very wide windows. */
+.set-body { --tint: var(--tint-site); --edge: var(--edge-site); max-width: 1280px; }
 .set-body[data-g="ai"] { --tint: var(--tint-ai); --edge: var(--edge-ai); }
 .set-body[data-g="org"] { --tint: var(--tint-org); --edge: var(--edge-org); }
 .set-body[data-g="you"] { --tint: var(--tint-you); --edge: var(--edge-you); }
@@ -125,7 +127,7 @@ button.set-row:hover .sr-more { color: var(--ink); background: var(--sunk); }
 .todo-find:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .todo-find-i svg { width: 16px; height: 16px; display: block; }
 .todo-find kbd { margin-left: auto; font: 11.5px var(--mono); padding: 1px 6px; border: 1px solid var(--rule); border-radius: 5px; color: var(--ink-3); }
-.todo { display: grid; gap: 14px; max-width: 880px; }
+.todo { display: grid; gap: 14px; }
 .todo-card { background: var(--tint-site); border: 1px solid var(--edge-site); border-radius: 12px; padding: 14px 18px; margin: 0; }
 .todo-card.tc-org { background: var(--tint-org); border-color: var(--edge-org); }
 .todo-card.tc-you { background: var(--tint-you); border-color: var(--edge-you); }
@@ -211,12 +213,15 @@ button.su-row { cursor: pointer; }
 .site-more .ic { width: 16px; height: 16px; }
 
 /* Your account, Audit log, Billing, Tokens & links (v2) */
-.acct-rows, .aud-rows, .tok-rows, .bill-rows { max-width: 880px; }
 .tok-rows .set-row, .bill-rows .set-row, .acct-sessions .set-row { flex-wrap: wrap; }
 .tok-rows .sr-t, .bill-rows .sr-t { min-width: 220px; }
 .tok-act { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .tok-act .confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
 .tok-rows .set-list > .empty, .aud-rows .set-list > .empty { margin: 6px 4px; }
+/* SKALD-110: the whole organisation's tokens apart, under this site's; the count of the others. */
+.tok-rows .tok-sub { margin: 14px 4px 2px; font-size: var(--t-m); }
+.tok-rows .set-list > .note { margin: 2px 4px 6px; }
+.tok-rows .tok-sub + .note + .set-row { border-top: 0; }
 .aud-bar { margin: 0 0 12px; max-width: 360px; }
 .aud-bar select { min-width: 200px; }
 .aud-rows .ui-pill { font-family: var(--mono); font-weight: 560; }
@@ -229,7 +234,7 @@ button.su-row { cursor: pointer; }
 }
 
 /* Settings › Alerts (v2): the state line, two switches, the rules in folds by area */
-.set-alerts { display: grid; gap: 12px; max-width: 880px; }
+.set-alerts { display: grid; gap: 12px; }
 .set-strip.s-good, .set-strip.s-off { border-color: var(--rule); background: var(--surface); }
 .set-alerts .set-strip { margin: 0; }
 .set-alerts .al-row { display: flex; align-items: center; gap: 12px; }

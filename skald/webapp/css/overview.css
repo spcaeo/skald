@@ -154,16 +154,22 @@
 .yt-sec h3 { margin: 0 0 6px; font-size: 14px; }
 .yt-tbl th[scope="row"] { font-weight: 500; text-align: left; }
 .yt-tbl .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.yt-tbl .yt-dim { max-width: 360px; overflow-wrap: anywhere; }
+/* SKALD-109: the row's name wraps inside its column (app.css's th nowrap made long addresses run
+   over the figures beside them); layout.css's .edge-x keeps it in view while the table scrolls. */
+.yt-tbl .yt-dim { min-width: min(18rem, 44vw); max-width: 360px; white-space: normal; overflow-wrap: anywhere; }
+.yt-more { margin: 6px 0 0; }
 .yt-tbl tfoot th, .yt-tbl tfoot td { border-top: 1px solid var(--rule); color: var(--ink-2); font-weight: 600; }
 .yt-tbl .yt-share { color: var(--ink-2); }
 /* SKALD-71: a page's Clarity days (page-clarity.js): the day and the short address on one line;
-   the table scrolls sideways in its .scroll box instead. */
+   the table scrolls sideways in its .scroll box instead. SKALD-109: a long address is cut with
+   "…" inside its column (the whole one on hover), never drawn over the figures beside it. */
 .dd-clarity-days th[scope="row"], .dd-clarity-days .yt-dim { white-space: nowrap; overflow-wrap: normal; }
+.dd-clarity-days td.yt-dim { min-width: 8rem; max-width: 22rem; overflow: hidden; text-overflow: ellipsis; }
 /* More than 15 rows (page-clarity.js ROWS): about 15 show, the rest scroll; the header stays.
    page-clarity.js fits the height to exactly 15 rows once drawn. */
 .dd-clarity-scroll.long { max-height: 46rem; overflow: auto; }
 .dd-clarity-scroll.long thead th { position: sticky; top: 0; z-index: 2; background: var(--surface); }
+.dd-clarity-scroll.long.edge-x thead th:first-child { z-index: 3; }  /* the corner stays over the header cells sliding under it */
 .yt-sec .note { margin: 4px 0 0; font-size: 12px; color: var(--ink-3); }
 
 /* A tool's drawer (yourtools.js toolDrawer): one primary; Pause and Remove the key quieter */

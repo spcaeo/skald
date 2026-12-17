@@ -14,7 +14,7 @@
 // checks it; nothing here adds up anything but a row's share of the total the tool gave.
 // GET integrations/yourtools/figures (any member).
 
-import { h } from "../ui.js";
+import { h, n } from "../ui.js";
 import { call } from "./ipmanager.js";
 import { openDrawer } from "../drawer.js";
 import { pill } from "../ui/pill.js";
@@ -22,6 +22,7 @@ import { FIGURES_PATH, said, change } from "./ov-tools.js";
 
 // The tables first people ask about, then the rest in the tool's own order.
 const ORDER = ["channels", "sources", "landing", "devices", "countries", "events"];
+export const SHOWN = 50;         // rows drawn before "Show all" (SKALD-109)
 const NOT_HERE = "That tool is not connected on this site, or its figures are not kept.";
 
 const totalsOf = (rep) => (rep?.figures || []).filter((f) => f.dim == null);
@@ -66,18 +67,37 @@ function reportTable(key, rep, name) {
   const totals = Object.fromEntries(totalsOf(rep).map((f) => [f.name, f.value]));
   const first = metrics[0];
   const flags = rep.flags || [];
+  const tr = (r) => h("tr", null, h("th", { scope: "row", class: "yt-dim" }, r.dim),
+    ...metrics.map((mt) => h("td", { class: "num" }, said(r.figs[mt.name]?.value ?? null, mt.unit))),
+    totals[first.name] ? h("td", { class: "num yt-share" }, share(r.figs[first.name]?.value ?? null, totals[first.name])) : null);
+  // SKALD-109: a long report (one site's Clarity pages: 638 rows) shows its first SHOWN rows;
+  // "Show all" draws the rest in the tool's order. The total row stays the tool's own either way.
+  // The "Show all (N)" / "Show fewer" button of docs/UI-RULES.md, under the table.
+  const body = h("tbody", null, rows.slice(0, SHOWN).map(tr));
+  let all = false;
+  const what = String(rep.title || key).toLowerCase();
+  const more = rows.length > SHOWN ? h("button", { type: "button", class: "linkish ui-more yt-more", "aria-expanded": "false",
+    "aria-label": `Show all ${n(rows.length)} ${what}`,
+    onclick: (e) => {
+      const btn = e.currentTarget;
+      all = !all;
+      body.replaceChildren(...rows.slice(0, all ? rows.length : SHOWN).map(tr));
+      btn.textContent = all ? "Show fewer" : `Show all (${n(rows.length)})`;
+      btn.setAttribute("aria-label", all ? `Show fewer ${what}` : `Show all ${n(rows.length)} ${what}`);
+      btn.setAttribute("aria-expanded", String(all));
+      if (!all) { btn.focus?.(); btn.scrollIntoView?.({ block: "nearest" }); }   // not left in empty space below
+    } }, `Show all (${n(rows.length)})`) : null;
   return h("section", { class: "yt-sec", "data-report": key }, h("h3", null, rep.title || key),
     h("div", { class: "scroll" }, h("table", { class: "yt-tbl" },
       h("thead", null, h("tr", null, h("th", { scope: "col" }, rep.title || key),
         ...metrics.map((mt) => h("th", { scope: "col", class: "num" }, mt.label)),
         totals[first.name] ? h("th", { scope: "col", class: "num", title: `Each row's ${first.label.toLowerCase()} out of the total ${name} gave` }, "Share") : null)),
-      h("tbody", null, rows.map((r) => h("tr", null, h("th", { scope: "row", class: "yt-dim" }, r.dim),
-        ...metrics.map((mt) => h("td", { class: "num" }, said(r.figs[mt.name]?.value ?? null, mt.unit))),
-        totals[first.name] ? h("td", { class: "num yt-share" }, share(r.figs[first.name]?.value ?? null, totals[first.name])) : null))),
+      body,
       Object.keys(totals).length ? h("tfoot", null, h("tr", null, h("th", { scope: "row" }, `Total, as ${name} gave it`),
         ...metrics.map((mt) => h("td", { class: "num" }, said(totals[mt.name] ?? null, mt.unit))),
         totals[first.name] ? h("td", { class: "num" }, "100%") : null)) : null)),
-    h("p", { class: "note" }, `The top ${rows.length} rows, in the order ${name} gave them${Object.keys(totals).length ? `; the total is the one ${name} gave, so the rows may add up to less` : ""}.`,
+    more,
+    h("p", { class: "note" }, `The top ${rows.length} rows, in the order ${name} gave them${more ? ` (the first ${SHOWN} until you show all)` : ""}${Object.keys(totals).length ? `; the total is the one ${name} gave, so the rows may add up to less` : ""}.`,
       flags.length ? ` As ${name} said: ${flags.join("; ")}.` : ""));
 }
 

@@ -155,14 +155,21 @@ MARK = ('<svg width="28" height="28" viewBox="0 0 64 64" aria-hidden="true">'
         'paint-order="stroke"><path d="M25 41C28 29 38 17 51 10c-2 9-6 16-11 21l-3.5-.5 1.5 3'
         'c-3 3.5-7 7-10.5 9.5z"/><path d="M24.6 39.2l3.6 3.2L11.5 56.5z"/></g></svg>')
 
+# The dark colours: the system's choice, or the theme picked in the dashboard's menu
+# (localStorage "ti-theme", set on <html> by _app/js/picker-theme.js, as the sign-in pages do).
+DARK = ("color-scheme:dark;--page:#0d1319;--surface:#141c24;--sunk:#1b252f;--ink:#e4eaf0;"
+        "--ink-2:#a9b5c1;--ink-3:#8593a0;--rule:#26313c;--grid:#1e2832;--gap:#3a4652;"
+        "--good:#48b883;--warn:#d9a440;--bad:#ef6b63;"
+        "--shadow:0 1px 0 rgba(0,0,0,.3),0 10px 30px -14px rgba(0,0,0,.7)")
+
 CSS = """
 :root{color-scheme:light;--page:#edf0f3;--surface:#fbfcfd;--sunk:#e4e9ee;--ink:#17212b;
 --ink-2:#4f5d6b;--ink-3:#5a6672;--rule:#d8dfe6;--grid:#e6ebf0;--gap:#c3ccd5;--good:#1b7f52;
+--warn:#9a6400;--bad:#c0352f;
 --shadow:0 1px 0 rgba(23,33,43,.04),0 8px 24px -12px rgba(23,33,43,.18);
 --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
-@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#0d1319;--surface:#141c24;
---sunk:#1b252f;--ink:#e4eaf0;--ink-2:#a9b5c1;--ink-3:#8593a0;--rule:#26313c;--grid:#1e2832;
---gap:#3a4652;--good:#48b883;--shadow:0 1px 0 rgba(0,0,0,.3),0 10px 30px -14px rgba(0,0,0,.7)}}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){DARK}}
+:root[data-theme="dark"]{DARK}
 *{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--ink);
 font:14px/1.5 var(--sans)}a{color:inherit}
 :focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:8px}
@@ -176,10 +183,27 @@ max-width:100%;overflow:hidden}
 .pk-me b{width:26px;height:26px;flex:none;border-radius:13px;background:var(--ink);
 color:var(--surface);display:grid;place-items:center;font-size:12px}
 .pk-me span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk-menu{position:relative;min-width:0;max-width:100%}.pk-menu summary{list-style:none;cursor:pointer}
+.pk-menu summary::-webkit-details-marker{display:none}.pk-menu[open] .pk-me{border-color:var(--gap)}
+.pk-menu form{position:absolute;right:0;top:calc(100% + 6px);z-index:5;min-width:180px;margin:0;
+padding:6px;background:var(--surface);border:1px solid var(--rule);border-radius:12px;box-shadow:var(--shadow)}
+.pk-menu button{display:block;width:100%;padding:9px 12px;border:0;border-radius:8px;background:none;
+color:var(--ink);font:inherit;font-weight:600;text-align:left;cursor:pointer}
+.pk-menu button:hover{background:var(--sunk)}
+.pk-right{display:flex;align-items:center;gap:10px;max-width:100%}
+.pk-theme{display:grid;place-items:center;width:40px;height:40px;flex:none;padding:0;
+border:1px solid var(--rule);border-radius:20px;background:none;color:var(--ink-2);cursor:pointer}
+.pk-theme:hover{color:var(--ink);border-color:var(--gap)}.pk-theme[hidden]{display:none}
+.pk-theme svg{width:18px;height:18px}
 main{max-width:1040px;margin:0 auto;padding:44px 32px 56px;display:flex;flex-direction:column;
 gap:26px}
 h1{margin:0;font-size:30px;font-weight:720;letter-spacing:-.02em;line-height:1.15}
 .pk-lede{margin:6px 0 0;color:var(--ink-2);font-size:15.5px}
+.pk-tabs{display:flex;flex-wrap:wrap;gap:4px;margin-top:-10px;border-bottom:1px solid var(--rule)}
+.pk-tabs a{padding:10px 14px;margin-bottom:-1px;border-bottom:2px solid transparent;color:var(--ink-2);
+font-weight:600;text-decoration:none}
+.pk-tabs a[aria-current]{color:var(--ink);border-bottom-color:var(--ink)}
+.pk-sites{display:flex;flex-direction:column;gap:26px}.pk-sites[hidden],.pk-ovw[hidden]{display:none}
 .pk-org h2{margin:0;font-size:19px;font-weight:680;letter-spacing:-.01em}
 .pk-org h2 small{margin-left:6px;color:var(--ink-2);font-size:14px;font-weight:500}
 .pk-org .pk-grid{margin-top:12px}
@@ -225,7 +249,7 @@ white-space:nowrap}
 .pk-empty{padding:22px;border:1px solid var(--rule);border-radius:12px;background:var(--surface)}
 @media (max-width:600px){.pk-top{padding:12px 16px}main{padding:28px 16px 40px;gap:20px}
 h1{font-size:26px}.pk-grid{grid-template-columns:minmax(0,1fr);gap:14px}.pk-card{padding:18px}}
-"""
+""".replace("DARK", DARK)
 
 
 def _place(zone: str | None) -> str | None:
@@ -306,13 +330,17 @@ def _groups(sites: list[dict], orgs: dict[str, str]) -> list[tuple[str, list[dic
 
 def render(sites: list[dict], now: datetime, who: str | None = None,
            add_href: str | None = None, title: str = "Choose a site", across: str = "",
-           orgs: dict[str, str] | None = None) -> str:
+           orgs: dict[str, str] | None = None, allsites: dict | None = None) -> str:
     """The picker page. `sites`: sites.json entries with `logo` and `today`
     (enrich); `who`: the signed-in email; `add_href`: where "Add a site"
     goes (an admin's Settings > Sites), or None for no card;
     `across`: the sources table under the cards (across_sites.section);
     `orgs`: {site: organisation} for a reader in two or more (2.38.0): the
-    cards are grouped under each organisation's name."""
+    cards are grouped under each organisation's name.
+    `allsites` (SKALD-110 Part B, sessions mode): {"page": a listed site's folder,
+    "tokens": the reader may see tokens} - the page is All sites, with the tabs
+    Sites (all of the above), Countries, Tokens & assistants and Set-up, drawn by
+    _app/js/allsites-page.js from orgs/allsites/... under that site's page."""
     named = [s for s in sites if isinstance(s, dict) and s.get("name")]
     cards = "".join(card(s) for s in named)
     add = (f'<li><a class="pk-add" href="{esc(add_href)}"><svg width="22" height="22" '
@@ -329,23 +357,49 @@ def render(sites: list[dict], now: datetime, who: str | None = None,
     else:
         grid = (f'<ul class="pk-grid">{cards}{add}</ul>' if cards or add
                 else '<p class="pk-empty">No sites recorded yet.</p>')
-    me = (f'<span class="pk-me"><b aria-hidden="true">{esc(who[:1].upper())}</b>'
-          f'<span>{esc(who)}</span></span>' if who else "")
+    # The signed-in reader's menu: Sign out, a plain form post (no script needed;
+    # the helper's logout clears the cookie and goes to the sign-in page).
+    me = (f'<details class="pk-menu"><summary class="pk-me">'
+          f'<b aria-hidden="true">{esc(who[:1].upper())}</b><span>{esc(who)}</span>'
+          '<span class="vh"> - account menu: Sign out</span></summary>'
+          '<form method="post" action="/traffic-auth/logout"><button type="submit">Sign out'
+          '</button></form></details>' if who else "")
     zones = {(s.get("today") or {}).get("timezone") for s in sites if isinstance(s, dict)} - {None}
     text, tip = brand.release_line(next(iter(zones)) if len(zones) == 1 else None)
     foot = f'<p class="pk-build" title="{esc(tip)}">{esc(text)}</p>' if text else ""
+    note = ('<p class="pk-note">No logo found on a site? Skald shows its first letter on the '
+            "site's colour instead. Logos are fetched from each site itself, never from an outside "
+            f'icon service. Updated {now:%H:%M %Z}.</p>')
+    from . import webapp
+    v = webapp.versions()
+    head = (f'<script src="_app/js/picker-theme.js?v={v.get("js/picker-theme.js", "")}"></script>')
+    tabs, body, root = "", f"{grid}{across}{note}", ""
+    if allsites and allsites.get("page"):
+        title = "All sites"
+        head += (f'<link rel="stylesheet" href="_app/css/allsites.css?v={v.get("css/allsites.css", "")}">'
+                f'<script type="module" src="_app/js/allsites-page.js?v='
+                f'{v.get("js/allsites-page.js", "")}"></script>')
+        parts = [("sites", "", "Sites"), ("countries", "#sub=countries", "Countries")] + (
+            [("tokens", "#sub=tokens", "Tokens &amp; assistants")] if allsites.get("tokens") else []) + [
+            ("setup", "#sub=setup", "Set-up")]
+        cur = ' aria-current="page"'
+        tabs = ('<nav class="pk-tabs" aria-label="All sites">' + "".join(
+            f'<a href="{href or "#"}" data-ovw-tab="{k}"{cur if k == "sites" else ""}>'
+            f'{words}</a>' for k, href, words in parts) + "</nav>")
+        body = f'<div id="pk-sites" class="pk-sites">{body}</div>'
+        root = (f'<div id="ovw-root" class="pk-ovw" hidden data-page="{esc(allsites["page"])}" '
+                f'data-tokens="{"1" if allsites.get("tokens") else "0"}"></div>')
     return (
         "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
         '<meta name="robots" content="noindex, nofollow, noarchive">'
         '<meta name="referrer" content="no-referrer"><meta name="color-scheme" content="light dark">'
-        f"<title>{esc(title)} · Skald</title><style>{CSS}{ACROSS_CSS}</style></head><body>"
-        f'<header class="pk-top"><span class="pk-brand">{MARK}Skald</span>{me}</header>'
+        f"<title>{esc(title)} · Skald</title><style>{CSS}{ACROSS_CSS}</style>{head}</head><body>"
+        f'<header class="pk-top"><span class="pk-brand">{MARK}Skald</span><span class="pk-right">'
+        '<button type="button" id="pk-theme" class="pk-theme" hidden></button>'
+        f'{me}</span></header>'
         f'<main><div><h1>{esc(title)}</h1><p class="pk-lede">{esc(lede(sites))}</p></div>'
-        f"{grid}{across}"
-        '<p class="pk-note">No logo found on a site? Skald shows its first letter on the '
-        "site's colour instead. Logos are fetched from each site itself, never from an outside "
-        f'icon service. Updated {now:%H:%M %Z}.</p>{foot}</main></body></html>\n')
+        f"{tabs}{body}{root}{foot}</main></body></html>\n")
 
 
 def static_page(names: list[str], now: datetime, out: Path | None) -> str:

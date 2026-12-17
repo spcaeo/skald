@@ -94,7 +94,8 @@ assert.equal(K.KEYS.get("org").kind, "overlay");
 assert.ok(K.INSIDE.includes("otab") && !K.OPENERS.includes("otab"), "otab is inside the drawer");
 assert.ok(K.OPENERS.includes("org"));
 assert.ok(M.SETTINGS_PAGES.some((p) => p.route === "settings/org/orgs" && p.name === "Organisations"));
-assert.equal(M.SETTINGS_GROUPS.find((g) => g.key === "org").pages.at(-1).route, "settings/org/orgs");
+// Organisations, then Overview (SKALD-110 Part B: every site's tokens, set-up and countries).
+assert.deepEqual(M.SETTINGS_GROUPS.find((g) => g.key === "org").pages.slice(-2).map((p) => p.route), ["settings/org/orgs", "settings/org/allsites"]);
 assert.ok(S.HIDDEN.has("settings/org/orgs"), "hidden on a server without accounts");
 
 // ---- the page

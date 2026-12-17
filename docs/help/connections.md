@@ -44,7 +44,7 @@ There are three set-up dialogs, each on its own page. Each is a short dialog wit
 | Read your figures (API) | AI > AI assistants > API | A script or a spreadsheet that reads your figures as JSON |
 | Connect an AI assistant (MCP) | AI > AI assistants > MCP | Claude, ChatGPT or another assistant that answers questions about your traffic |
 
-**Your tokens**, every token of your organisation, is on **Settings > AI > AI assistants > Tokens & links**.
+**Your tokens**, the tokens for this site, is on **Settings > AI > AI assistants > Tokens & links**.
 
 ### Who can use it
 
@@ -200,7 +200,9 @@ Each step in full: [Ask an AI assistant about your traffic](mcp.md).
 
 ## Your tokens
 
-**Settings > AI > AI assistants > Tokens & links** ([Tokens & links](#settings/ai/assistants?sub=tokens)) lists every token of your organisation in one table. The **MCP** tab lists the assistants' tokens too.
+**Settings > AI > AI assistants > Tokens & links** ([Tokens & links](#settings/ai/assistants?sub=tokens)) lists the tokens for the site you are on. A token for several sites shows on each of them, with the others named ("this site, also …"). Tokens for the whole organisation (no site list, such as one that adds sites) are listed apart, under **For the whole organisation**, and only to owners and admins who see every site. A line under the list says how many more tokens are for your other sites. The **MCP** tab lists this site's assistants' tokens the same way.
+
+An admin limited to some sites sees only the tokens whose sites are all theirs, and cannot revoke any other; the same holds for the keys under **Settings > Organisations**, and the audit log leaves out the other tokens' rows.
 
 | Column | What it shows |
 | --- | --- |

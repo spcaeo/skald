@@ -21,6 +21,10 @@ import { mcpTab, apiTab, tokensTab } from "./set-ai.js";
 import { todoPage } from "./set-todo.js";
 import { alertsSettings } from "./set-alerts.js";
 import orgs from "./orgs.js";
+import { call } from "./ipmanager.js";
+import * as S from "../state.js";
+import { view as allSites } from "./allsites.js";
+import { siteSlug } from "./allsites-data.js";
 
 export const SETTINGS_RENDER = {
   "settings/todo": todoPage,
@@ -40,3 +44,10 @@ export const SETTINGS_RENDER = {
   "settings/org/orgs": orgs,
   "settings/you/account": account,
 };
+
+// Settings › Organisation › Overview (SKALD-110 Part B): the All sites page's three tabs,
+// here inside Settings (js/tabs/allsites.js). Links to a site open its own dashboard.
+const allSitesCtx = (s) => ({ call, st: s, set: (patch) => S.set(patch),
+  siteHref: (site, route) => `../${siteSlug(site)}/#${route}` });
+SETTINGS_RENDER["settings/org/allsites"] = Object.fromEntries(
+  ["countries", "tokens", "setup"].map((k) => [k, (m, s) => allSites(k, allSitesCtx(s))]));

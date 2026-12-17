@@ -4,6 +4,103 @@ All notable changes to Skald. Dates are UTC. Versions follow [Semantic Versionin
 
 ## Unreleased
 
+## 2.65.0 (2026-12-17)
+
+One overview of every site: All sites and Settings › Organisation › Overview show countries,
+tokens and set-up across your sites, and the All sites page follows the dashboard's theme and
+has Sign out (SKALD-110). A site's AI assistants page lists only that site's tokens (SKALD-110).
+A UI sweep: long addresses no longer cover the figures, one width for every Settings page, plain
+words instead of internal setting names (SKALD-109).
+
+### Upgrade
+
+- **Back up first** (`docker exec skald skald backup`). No database schema changes:
+  `history.sqlite`, `conversions.sqlite` and `accounts.sqlite` stay as they are.
+- **No recount, no setting, no host nginx change.** The overview's routes are under `orgs/`,
+  which the container's nginx already serves.
+- **Tokens:** `GET tokens` answers `tokens` (this site's), `org_tokens` (the whole
+  organisation's, only for those who see every site) and `elsewhere` (how many more); a script
+  that read every token from `tokens` reads all three.
+
+### Added
+
+- **One overview of every site: All sites and Settings › Organisation › Overview (SKALD-110).**
+  Owners asked for one place to see what is common to all their sites. Today's "Choose a site"
+  page (site menu › All sites) is now **All sites**, with three new tabs beside Sites, and the
+  same tabs are under **Settings › Organisation › Overview**: **Countries** (visitors by
+  country over your sites for today, 7, 30 or 90 days, by site and by country), **Tokens &
+  assistants** (one line per site, opening to its tokens, which are idle - the To do rule - and
+  Revoke; a token for two sites under both, counted once; a kind, In use or Idle filter lists
+  only the sites with a matching token) and **Set-up** (a row per site, a column per To do
+  line; filters: not finished, no lead has ever arrived, a tool failing). Who sees
+  what: owners every site of their organisations; admins only their own sites, and a token
+  only when all its sites are theirs (Part A's rule); viewers set-up (each line's state, not
+  its details) and countries of their sites, no tokens; install admins everything. The server filters (new routes under
+  `orgs/allsites/`, so nginx needs no new line). No new figure: the countries are each site's
+  own Traffic › Places figures on its verified days, summed; a day that is not verified is left
+  out and named, never added as 0. Affects: owners, admins and viewers with accounts. Nothing to
+  do. Settings › To do and the overview now share one idle rule. Checked: 24 new tests over real
+  HTTP (each role, a mixed admin/viewer, the sums against each site's own days, a stale live
+  count, Countries opened before Sites), a JS test of the tabs, an independent code review
+  (its findings fixed), and a Chrome check on a local copy of the production data as an
+  owner, a limited admin and a viewer (a site's Countries figure matched its Traffic ›
+  Places figure).
+  The All sites page also follows the theme picked in the dashboard's menu (Light or Dark; it
+  followed only the system's before, so Light still showed dark on a dark Mac), with a theme
+  button at its top (System, Light, Dark, the dashboard's icons, one setting for both), and the
+  signed-in address there opens a menu with **Sign out** (a plain form: no script needed).
+  Checked: tests (the tab order, the filters on every kind, the theme script's three steps,
+  Sign out ending the session), an independent code review (a long address overflowing a
+  phone screen, fixed), and a Chrome check on the local production copy as an owner, a limited
+  admin and a viewer: each filter's sites matched the server's tokens, Light/Dark/System on
+  both pages, Sign out back to the sign-in page.
+
+### Fixed
+
+- **Long addresses no longer cover the figures beside them; a UI sweep of the dashboard
+  (SKALD-109).** Seen on 15 Dec in Overview › From your tools › Microsoft Clarity › all its
+  figures, where a page address with query strings was drawn over the number columns (334
+  cells on one site), and in a page drawer's Clarity days. The global `th { white-space:
+  nowrap }` beat the rule meant to wrap the row's name. Who: everyone; nothing to do.
+  - A tool's "all its figures" tables wrap the row's name in its column, keep it in view while
+    the figures scroll sideways, and show the first 50 rows with "Show all (N)" / "Show fewer"
+    (one site's Clarity Pages had 638 rows).
+  - The page drawer's Clarity days cut a long address with "…" (the whole one on hover), and an
+    address on another host (a developer's `localhost:3012/`) keeps its host instead of reading
+    as `/` (the site's own host is the site's name when Clarity gives it).
+  - Settings: every page has one width (To do, Alerts, Audit log, Your account, Tokens and
+    Billing were 880 px, the rest full width); the menu shows a shadow where more rows are
+    below or above, and its rows are tighter on windows under 760 px tall.
+  - Plain words for owners where internal setting names were shown: Site › Speed ("Once your
+    Skald admin turns page speed on…", the setting names in a "For your Skald admin" fold), a
+    setting's source "set by your Skald admin" instead of `config.yml`, and the keep-everything
+    line and Settings › Privacy say "your Skald admin" instead of `retention.keep_everything`,
+    and a locked setting says "Locked by your Skald admin" instead of naming `settings.locked`.
+  - "Before: not measured" says a period is "only partly measured" when it is, or "has days that
+    were not collected", instead of always "was before the site was measured".
+  - Traffic › Events: the days left out say each reason once, with runs of days ("Left out (did
+    not pass the checks): 16–26 Nov, 13 Dec."), and every card's figure sits under its name.
+  - Settings › Leads & tools and every Security tab draw an outline of their panels while they
+    load instead of one line of text; a Security file that fails to load says so instead of
+    loading for ever.
+  - Checked: `tests/test_ui_sweep_109.py` and `tests/js/ui-sweep-109.mjs`, the full suite, and
+    in Chrome on a local copy with production's tool answers (overflowing cells 334 → 0, every
+    Settings page 1,184 px on a 1,512 px window, no console error).
+- **A site's AI assistants page listed every site's tokens, and let you revoke them
+  (SKALD-110).** Settings › AI › AI assistants (MCP and Tokens & links) showed the whole
+  organisation's tokens on each site's page (77 tokens across 19 sites on one site's page), each
+  with Revoke. An admin limited to some sites saw them too (names, sites, makers) and could revoke
+  a token for a site they cannot see; the same on Settings › Organisations › Keys, the Test
+  button of a token, and the audit log (a token's rows name its sites). Now a site's page lists only its own tokens (a token for several sites shows
+  on each, "this site, also …"); the whole organisation's tokens are apart, under "For the whole
+  organisation", shown only to those who see every site; a line says how many more are for your
+  other sites. The server filters (`GET tokens` gives `tokens`, `org_tokens`, `elsewhere`), and
+  revoke answers 403 for a token whose sites are not all the reader's (checked on the row it
+  revokes); a limited admin's audit log leaves out other sites' token rows; install admins see
+  every token on both pages. Affects owners and admins;
+  nothing to do. Checked by tests (`tests/test_site_tokens_110.py`, `tests/js/site-tokens-110.mjs`,
+  a limited admin over real HTTP) and in Chrome on a local copy of the live accounts.
+
 ## 2.64.0 (2026-12-15)
 
 ### Upgrade

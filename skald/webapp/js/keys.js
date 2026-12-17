@@ -27,8 +27,12 @@ const keyOf = (tab) => Object.keys(GO).find((x) => GO[x] === tab);
 // What this release added, shown once in the rail until opened. Newest first;
 // a third value names the Help guide (docs/help) the line links to.
 const NEW = {
-  id: "2026-12-15-2.64.0",
+  id: "2026-12-17-2.65.0",
   items: [
+    ["One overview of every site", "All sites (site menu) and Settings › Organisation › Overview show Countries, Tokens & assistants and Set-up across the sites you can see.", "organisations"],
+    ["Each site's own tokens", "a site's AI assistants page lists only that site's tokens; the whole organisation's are apart, and you can revoke only a token whose sites are all yours.", "connections"],
+    ["All sites follows your theme", "the All sites page uses the Light, Dark or System theme picked in the dashboard, with its own theme button and Sign out.", "sign-in-and-team"],
+    ["Long addresses fit", "a tool's figures and a page's Clarity days wrap or cut long addresses instead of drawing them over the numbers; every Settings page has one width.", "getting-started"],
     ["Dashboards open faster", "a site's dashboard no longer downloads every stored visit: each day's visits come in their own file, only for the period you look at, and the files load together.", "getting-started"],
     ["One form, one lead", "a form seen by the script tag and by your server (or a booking tool) within 2 minutes is one lead; marketing forms you name in Leads & tools are listed, never counted.", "leads-and-conversions"],
     ["Leads arriving", "set-up is finished only once a real lead has reached Skald, and the lead dialog starts on the way that fits your site.", "getting-started"],

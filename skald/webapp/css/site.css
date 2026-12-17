@@ -63,3 +63,6 @@ td.q-why, th.q-why { min-width: 320px; }
 .nf-who > .seg { margin: 6px 0 10px; flex-wrap: wrap; }
 .nf-who .ua { font-size: 11.5px; word-break: break-all; }
 .nf-who-b { white-space: nowrap; }
+.sp-setup .sp-admin { margin-top: 6px; font-size: 12.5px; color: var(--ink-3); }
+.sp-setup .sp-admin summary { cursor: pointer; }
+.sp-setup .sp-admin p { margin: 4px 0 0; }

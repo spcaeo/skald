@@ -671,7 +671,7 @@ def keep_everything(config: dict, site: str, live_dir) -> dict | None:
             return None
         return item("keep", "Keep everything", OK,
                     f"off: {rule['words']} Automatic deletion follows those settings")
-    said = {"install": "the install says so (retention.keep_everything)",
+    said = {"install": "your Skald admin turned it on for every site",
             "no plan": "the site's organisation has no plan: the install's own"}.get(why) \
         or f"its plan, {why[5:]}, says so"
     return item("keep", "Keep everything", OK,

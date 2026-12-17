@@ -39,7 +39,7 @@ from .config import setting
 from .rendering import ASSET_PREFIXES
 from .site_logos import COLORS as LOGO_COLORS, SOURCES as LOGO_SOURCES
 
-LOCK_WORDS = "Locked in config.yml (settings.locked) by whoever runs the server."
+LOCK_WORDS = "Locked by your Skald admin for this server: only they can change it."
 WHO_WORDS = {
     "admin": "Only an admin or an owner can change this.",
     "install": "Only an install admin can change this: it applies to every site of the install.",

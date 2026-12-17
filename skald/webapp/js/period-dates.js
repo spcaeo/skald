@@ -113,8 +113,14 @@ export function notMeasuredWords(r, s, { firstWhole, site = "this site", firstDa
   const k = INC_RANGES[s.range] || (r.kind === "history" ? r.length : 1);
   const since = firstDay ? ` (measured from ${short(firstDay)})` : "";
   if (!firstWhole) return `Before: not measured. ${site} has no whole, verified day yet${since}, so there is nothing to compare with. Skald says so instead of showing a rise.`;
-  if (s.range === "custom" || r.all) return `Before: not measured. That period was before ${site} was measured${since}, so there is nothing to compare with. Skald says so instead of showing a rise.`;
+  if (s.range === "custom" || r.all) return `Before: not measured. The days before that period were not all measured${since}, so there is nothing to compare with. Skald says so instead of showing a rise.`;
   const f = firstFull(firstWhole, k, false);
   const what = k === 1 ? "a day against the day before" : `${k} days against the ${k} before`;
-  return `Before: not measured. ${span(addDays(r.first, -k), addDays(r.first, -1))} was before ${site} was measured${since}, so there is nothing to compare with yet. Skald says so instead of showing a rise. The first full ${what} is on ${short(f.on)}${year(f.on) !== year(r.last) ? ` ${year(f.on)}` : ""} (${span(f.a.first, f.a.last)} against ${span(f.b.first, f.b.last)}).`;
+  // SKALD-109: B may be partly measured (16 Oct to 14 Nov against a site measured from 27 Oct):
+  // say "only partly", never "was before it was measured".
+  const bFirst = addDays(r.first, -k), bLast = addDays(r.first, -1);
+  const why = firstDay && firstDay > bLast ? `was before ${site} was measured${since}`
+    : firstDay && firstDay > bFirst ? `is only partly measured (${site} is measured from ${short(firstDay)})`
+    : firstDay ? "has days that were not collected" : `was before ${site} was measured`;
+  return `Before: not measured. ${span(bFirst, bLast)} ${why}, so there is nothing to compare with yet. Skald says so instead of showing a rise. The first full ${what} is on ${short(f.on)}${year(f.on) !== year(r.last) ? ` ${year(f.on)}` : ""} (${span(f.a.first, f.a.last)} against ${span(f.b.first, f.b.last)}).`;
 }

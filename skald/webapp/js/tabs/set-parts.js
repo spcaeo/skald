@@ -6,7 +6,7 @@
 import { rowsCard, statusRow } from "./set-ui.js";
 import { openEdit } from "./set-edit.js";
 
-const FROM = { site: "this site", org: "the organisation", install: "the whole install", config: "config.yml", default: "the default", upgrade: "kept off by the upgrade to 2.4.0" };
+const FROM = { site: "this site", org: "the organisation", install: "the whole install", config: "set by your Skald admin", default: "the default", upgrade: "kept off by the upgrade to 2.4.0" };
 const IP = { full: "Full address", short: "Shortened (last part removed)", off: "Not kept" };
 const DAYS = /days|retention/;
 const list = (v, none) => (Array.isArray(v) && v.length ? v.join(", ") : none);

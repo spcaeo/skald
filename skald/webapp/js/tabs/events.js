@@ -9,12 +9,13 @@
 // their checks. skald.js sends every event here except CODE_ONLY
 // (beacon.CODE_ONLY), which only the site's own code sends.
 
-import { h, n, short } from "../ui.js";
+import { h, n, short, addDays } from "../ui.js";
 import { rangeOf, pathMatch } from "../data.js";
 import { lines, legend } from "../charts.js";
 import { table } from "../table.js";
 import * as S from "../state.js";
 import { head } from "./common.js";
+import { span } from "../period-dates.js";
 import { info } from "./tiles.js";
 import { sessions, isViewer } from "../access.js";
 import { everSent, howToSend, neverSentAny } from "../notset.js";
@@ -109,10 +110,29 @@ function pivot(rows, by, names) {
   return [...out.values()].map((row) => Object.fromEntries([["k", row.k], ["total", row.total], ...names.map((e) => [e, row[e] || 0])]));
 }
 
+/* Runs of days in a row as "16–26 Nov", single days as "13 Dec" (SKALD-109). */
+export function dayRuns(days) {
+  const out = [];
+  for (const d of [...new Set(days)].sort()) {
+    const last = out[out.length - 1];
+    if (last && addDays(last[1], 1) === d) last[1] = d; else out.push([d, d]);
+  }
+  return out.map(([a, b]) => span(a, b));
+}
+
+/* The days left out, each reason said once: "Left out (did not pass the checks): 16–26 Nov, 13 Dec." */
+export function leftOutWords(days) {
+  const why = [["withheld", "did not pass the checks"], ["missing", "not collected"]];
+  const parts = why.map(([st, words]) => {
+    const these = days.filter((d) => d.state === st).map((d) => d.day);
+    return these.length ? `(${words}): ${dayRuns(these).join(", ")}` : null;
+  }).filter(Boolean);
+  return parts.length ? `Left out ${parts.join("; left out ")}.` : null;
+}
+
 function leftOut(days) {
-  const bad = days.filter((d) => d.state === "withheld" || d.state === "missing");
-  if (!bad.length) return null;
-  return h("p", { class: "note" }, `Left out: ${bad.map((d) => `${short(d.day)} ${d.state === "withheld" ? "(did not pass the checks)" : "(not collected)"}`).join(", ")}.`);
+  const words = leftOutWords(days);
+  return words ? h("p", { class: "note" }, words) : null;
 }
 
 // Goals: events per 100 visits by source over the range's countable days

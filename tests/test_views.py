@@ -183,7 +183,7 @@ class TestViewPages(ViewCase):
     def test_the_site_index_does_not_list_views_as_sites(self):
         index = (self.box.root / "www" / "index.html").read_text()
         self.assertIn('href="example.com/"', index)
-        self.assertNotIn("::", index)
+        self.assertNotIn("::", index.split("</style>", 1)[1])    # the page, not its CSS
 
 
 class TestViewsWithoutConfig(unittest.TestCase):

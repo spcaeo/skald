@@ -156,6 +156,7 @@ You cannot change your own role or remove yourself. Viewers see the team list wi
 
 - Select the round **You** button at the foot of the sidebar, then **Sign out**.
 - Or, on [Your account](#settings/you/account), select **Sign out of this browser**.
+- Or, on the **All sites** page, select your address at the top right, then **Sign out**.
 
 ## Related guides
 

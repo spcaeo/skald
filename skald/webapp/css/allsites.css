@@ -1,0 +1,47 @@
+/* SKALD-110 Part B: the overview of every site (js/tabs/allsites.js), in Settings ›
+   Organisation › Overview and on the All sites page (/traffic/, site_picker.py). Only the
+   shared colour names (app.css, and the picker's own :root), so both themes follow. */
+.ovw{display:flex;flex-direction:column;gap:14px;min-width:0}
+.ovw-note{margin:0;color:var(--ink-2);font-size:13.5px;max-width:92ch}
+.ovw-bar{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}
+.ovw-pills{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ovw-pl{font-size:13px;color:var(--ink-3)}
+.ovw-pill{min-height:32px;padding:4px 12px;border:1px solid var(--rule);border-radius:16px;background:var(--surface);
+  color:var(--ink-2);font:inherit;font-size:13.5px;cursor:pointer}
+.ovw-pill[aria-pressed="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.ovw-pill:focus-visible,.ovw-btn:focus-visible,.ovw-site summary:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.ovw-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.ovw-tile{display:flex;flex-direction:column;gap:4px;padding:10px 14px;border:1px solid var(--rule);border-radius:10px;background:var(--surface)}
+.ovw-tile span{font-size:12.5px;color:var(--ink-2)}
+.ovw-tile b{font-size:22px;font-variant-numeric:tabular-nums}
+.ovw-warn-t{color:var(--warn,#9a6400)}
+.ovw-org{display:flex;flex-direction:column;gap:8px}
+.ovw-org h2,.ovw-h{margin:6px 0 0;font-size:17px}
+.ovw-org h2 small{font-size:13px;font-weight:400;color:var(--ink-3)}
+.ovw-site{border:1px solid var(--rule);border-radius:10px;background:var(--surface);padding:0 12px}
+.ovw-site summary{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;min-height:44px;cursor:pointer}
+.ovw-site summary b{min-width:min(240px,100%);overflow-wrap:anywhere}
+.ovw-site summary span{color:var(--ink-2);font-size:13.5px}
+.ovw-site[open]{padding-bottom:12px}
+.ovw-wrap{overflow-x:auto;border:1px solid var(--rule);border-radius:10px;background:var(--surface)}
+.ovw-t{border-collapse:collapse;width:100%;font-size:13.5px}
+.ovw-t th,.ovw-t td{padding:8px 10px;border-bottom:1px solid var(--grid);text-align:left;vertical-align:middle}
+.ovw-t thead th{font-size:12.5px;font-weight:600;color:var(--ink-3);white-space:nowrap}
+.ovw-t tbody th{font-weight:600;overflow-wrap:anywhere}
+.ovw-t tbody tr:last-child>*{border-bottom:0}
+.ovw-t tfoot th,.ovw-t tfoot td{border-top:1px solid var(--rule);border-bottom:0;font-weight:700}
+.ovw-t small{color:var(--ink-3);font-weight:400}
+.ovw-t a{color:inherit}
+.ovw-grid td,.ovw-grid tbody th{white-space:nowrap}
+.ovw-grid thead th{white-space:normal;min-width:84px;vertical-align:bottom}
+.ovw-more{align-self:flex-start}
+.ovw-num{text-align:right!important;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ovw-dim{color:var(--ink-3)}
+.ovw-chip{display:inline-block;margin:1px 4px 1px 0;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;
+  border:1px solid currentColor}
+.ovw-good{color:var(--good,#18734a)}
+.ovw-warn{color:var(--warn,#9a6400)}
+.ovw-bad{color:var(--bad,#c0352f)}
+.ovw-mute{color:var(--ink-3)}
+.ovw-btn{min-height:32px;padding:0 12px;border:1px solid var(--gap);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
+.ovw-btn[disabled]{opacity:.6;cursor:default}

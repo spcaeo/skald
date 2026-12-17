@@ -168,7 +168,7 @@ When your site reports leads (a form, a booking), they show beside the visitors 
 
 The round **You** button beside the gear holds your own choices:
 
-- **Theme**: System, Light or Dark.
+- **Theme**: System, Light or Dark. The **All sites** page follows the same choice, and the button at its top right changes it there too.
 - **Time zone**: show times in the site's zone (the default), your own zone, or UTC. A time reads the same way everywhere: how long ago, then the moment, such as "3 h ago (18 Oct 13:43 EDT)".
 - **Your account**, **Settings**, **Help**, **Keyboard shortcuts**, **What's new**, **About Skald** and **Plain page** (every figure, without scripts).
 - **Sign out**.

@@ -603,7 +603,7 @@ def make_handler(runner: Runner, allowed: set[str], config: dict | None = None,
                 return team_api.handle(self, True, config, live_dir, allowed, same_origin)
             if orgs_api.is_orgs(self.path):             # Settings > Organisations
                 return orgs_api.handle(self, True, config, live_dir, allowed, same_origin,
-                                       history_path)
+                                       history_path, out, config_path)
             if not self._gated():
                 return None
             if logo_api.is_logo(self.path):             # the site's logo (2.6.0)
@@ -703,7 +703,7 @@ def make_handler(runner: Runner, allowed: set[str], config: dict | None = None,
                 return team_api.handle(self, False, config, live_dir, allowed, same_origin)
             if orgs_api.is_orgs(self.path):
                 return orgs_api.handle(self, False, config, live_dir, allowed, same_origin,
-                                       history_path)
+                                       history_path, out, config_path)
             m = route(TOKEN_PATH, self.path)
             if m is not None:
                 return self._token_get(m)

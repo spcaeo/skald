@@ -124,6 +124,23 @@ a.tab, a.foot-btn { text-decoration: none; box-sizing: border-box; }
 /* The menu scrolls inside the sidebar when the window is shorter than it
    (the sidebar is one screen high): no page is ever out of reach. */
 .rail .nav { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+/* SKALD-109: a soft shadow at the edge that has more rows past it (Settings' menu on a 700px
+   window cut "People" in half with no sign it scrolls). The page-coloured covers scroll with the
+   rows and hide the shadow once that end is reached. */
+.rail .nav {
+  background:
+    linear-gradient(var(--page) 30%, transparent) top / 100% 28px no-repeat local,
+    linear-gradient(transparent, var(--page) 70%) bottom / 100% 28px no-repeat local,
+    radial-gradient(farthest-side at 50% 0, color-mix(in srgb, var(--ink) 30%, transparent), transparent) top / 100% 16px no-repeat scroll,
+    radial-gradient(farthest-side at 50% 100%, color-mix(in srgb, var(--ink) 30%, transparent), transparent) bottom / 100% 16px no-repeat scroll;
+  background-color: var(--page);
+}
+/* short windows: Settings' rows a little tighter, so fewer are below the edge */
+@media (min-width: 768px) and (max-height: 760px) {
+  .app:not([data-rail="icons"]) .nav.in-settings .tab:not(.nav-back) { height: 26px; }
+  .app:not([data-rail="icons"]) .nav.in-settings .nav-h { margin: 4px 10px 1px; }
+  .app:not([data-rail="icons"]) .nav.in-settings .nav-title { margin: 2px 10px 0; font-size: 16px; }
+}
 /* Theme and What's new, one click away in the foot. */
 .foot-btn.quick { position: relative; width: 34px; padding: 0; justify-content: center; }
 /* Settings on its own line; theme, what's new, you and fold share the line below. */

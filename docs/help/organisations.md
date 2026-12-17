@@ -1,6 +1,6 @@
 # Organisations
 
-Manage every organisation in one place: its sites, members, invites, keys and audit log, which sites each person sees, its privacy class, and archive or restore it without deleting anything.
+Manage every organisation in one place: its sites, members, invites, keys and audit log, which sites each person sees, its privacy class, and archive or restore it without deleting anything. **Overview** (also **All sites** in the site menu) shows every site's tokens, set-up and countries at once.
 
 This page comes with accounts. Open it at **Settings > Organisation > Organisations**, or [here](#settings/org/orgs).
 
@@ -35,6 +35,16 @@ Select a card. Its details open in a drawer, with tabs:
 The open organisation and its tab are in the page's address (for example `#settings/org/orgs?org=3&otab=members`), so you can copy the link and send it. The address names the organisation by its number, never by its name, and never holds an email. A link to an organisation you are not in says it is not available to you.
 
 Owners and admins change things; viewers only look. Only an owner changes the sign-in rule, makes another owner or archives the organisation. Only an install admin makes an organisation or changes its privacy class.
+
+## All your sites at once
+
+**All sites**, in the site menu, and **Settings > Organisation > Overview** ([here](#settings/org/allsites)) show the same three tabs over every site you can see:
+
+- **Countries**: visitors by country, over your sites, for today, 7, 30 or 90 days: by site, with the visits that had no country in a column of their own, then by country (with the sites most of it came from). Each site's figures are its own **Traffic > Places** figures on its verified days, so every row and column adds up. A day that is not verified is left out and named. One person who visited two of your sites counts on both.
+- **Tokens & assistants**: one line per site, with how many tokens it has, of which kind (MCP, API, ingest) and how many are idle. Open a line for its tokens: name, kind, scopes, the sites it is for, when it was made and last used, and **Revoke**. A token for two sites is under both, and counted once. A token is idle when it was never used two weeks after it was made, or not used for 90 days, as in **Settings > To do**. Filter by **In use** or **Idle**, and by kind: a filter lists only the sites with a token it matches; **All** and **Any** list every site.
+- **Set-up**: a row per site and a column per set-up line, the same lines as each site's **Settings > To do**. Show only the sites whose set-up is not finished, where no lead has ever arrived, or where one of your tools is failing. A line Skald could not read says **Not known**, never Done. Viewers see each line's state; its details stay with owners and admins.
+
+Who sees what: owners see every site of their organisations; admins only the sites they may see, and only the tokens whose sites are all theirs; viewers see **Set-up** and **Countries** for their sites, and no tokens. An install admin sees every organisation. The tab and its filters stay in the page's address, so a copied link opens the same view.
 
 ## Make an organisation
 
