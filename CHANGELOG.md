@@ -4,6 +4,14 @@ All notable changes to Skald. Dates are UTC. Versions follow [Semantic Versionin
 
 ## Unreleased
 
+### Fixed
+
+- **`skald backup` no longer exits 1 when `backup.weekly` is 0.** The weekly gzip was
+  written and then pruned in the same run, and printing the written files failed on the
+  deleted path (FileNotFoundError) after the daily copy had succeeded; the run was
+  recorded as failed. With `backup.weekly` (or `--weekly-keep`) 0, no weekly copy is
+  written. Affects: installs that keep 0 weekly copies; daily copies were fine.
+
 ## 2.65.0 (2026-12-17)
 
 One overview of every site: All sites and Settings › Organisation › Overview show countries,

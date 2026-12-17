@@ -119,7 +119,7 @@ Viewers see the pages read-only.
 | Pages of visitors who have not signed up yet | The pages read with a visitor ID that has no lead yet (card **Leads**) | 1 to 400 days | 30 |
 | Keep ad click IDs on leads | The ad click ID (gclid, msclkid, fbclid...) kept with each lead, for owners and admins only (card **Leads**). Turned off, the ones kept are deleted at the next run. See [Ad click IDs](leads-and-conversions.md#ad-click-ids-off-unless-you-turn-them-on) | On or off | Off |
 | Daily backup copies | Copies of the history on the server, for every site | 1 to 60 | 14 |
-| Weekly backup copies | Weekly copies of the history | 0 to 52 | 8 |
+| Weekly backup copies | Weekly copies of the history; 0 keeps none, so none is written | 0 to 52 | 8 |
 
 Each field says where its value comes from: this site, the organisation, the whole server, the config file, or the default.
 
