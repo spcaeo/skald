@@ -93,6 +93,13 @@ class TestCopy(unittest.TestCase):
         written, _ = backup.make(self.box.db, self.folder, date(2026, 10, 11))  # Sunday
         self.assertIn(weekly, written)
 
+    def test_weekly_keep_zero_writes_no_weekly_copy(self):
+        written, problems = backup.make(self.box.db, self.folder, date(2026, 10, 7),
+                                        weekly_keep=0)
+        self.assertEqual(problems, [])
+        self.assertEqual([p.name for p in written], ["history-2026-10-07.sqlite"])
+        self.assertEqual(list(self.folder.glob("history-weekly-*.gz")), [])
+
 
 class TestCommand(unittest.TestCase):
     def setUp(self):
@@ -164,6 +171,16 @@ class TestCommand(unittest.TestCase):
         self.assertIn("table days", err)
         runs = json.loads((self.box.root / "runs.json").read_text())
         self.assertEqual(runs["backup"]["last_exit"], 1)
+
+    def test_weekly_zero_backup_exits_zero(self):
+        self.box.config.write_text(self.box.config.read_text() + "backup:\n  weekly: 0\n")
+        code, out, err = self.box.run("--today", "2026-10-07", "backup")
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("history-weekly", out)
+        self.assertFalse((self.box.root / "backups" /
+                          "history-weekly-2026-W41.sqlite.gz").exists())
+        runs = json.loads((self.box.root / "runs.json").read_text())
+        self.assertEqual(runs["backup"]["last_exit"], 0)
 
     def test_config_dir_and_host(self):
         text = self.box.config.read_text() + "backup:\n  dir: copies\n  ssh_host: 192.0.2.5\n"
