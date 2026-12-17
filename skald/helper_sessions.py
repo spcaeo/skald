@@ -228,8 +228,14 @@ def listing(h, out: Path | None, who: dict, config=None, live_dir=None,
         # Where visitors came from on each of the caller's sites (across_sites.py):
         # only the sites listed here, so another organisation's never shows.
         from .across_sites import section
+        # All sites' tabs (SKALD-110 Part B): read through the first site listed; tokens
+        # only for a reader who is an owner or admin somewhere (or an install admin).
+        allsites = ({"page": f"{slug(sites[0]['name'])}/",
+                     "tokens": bool(who.get("admin_sites") or who.get("install_admin"))}
+                    if sites else None)
         page = site_picker.render(sites, datetime.now(timezone.utc), who.get("email"), add,
-                                  across=section(out, sites), orgs=org_names(who))
+                                  across=section(out, sites), orgs=org_names(who),
+                                  allsites=allsites)
         return _send(h, 200, page.encode("utf-8"), "text/html; charset=utf-8")
     current = SITES_JSON.match(path).group("site")
     file = (Path(out) / "sites.json" if current is None

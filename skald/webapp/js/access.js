@@ -13,7 +13,7 @@ import { call, setCsrf, csrfHeaders } from "./tabs/ipmanager.js";
 import { HIDDEN, ACCOUNT_TABS } from "./state.js";
 import { DEMO } from "./demo.js";
 
-export const ME = { user: null, role: null, name: null, org: null, mode: "basic", install_admin: false, totp_on: false, saas: false, plan: null, update: null, welcome: false };
+export const ME = { user: null, role: null, name: null, org: null, mode: "basic", install_admin: false, totp_on: false, saas: false, plan: null, update: null, welcome: false, manages: false };
 export const VIEWER = "Only an admin can change this. You are signed in as a viewer.";
 export const isViewer = () => ME.role === "viewer";
 export const sessions = () => ME.mode === "sessions";
@@ -37,6 +37,7 @@ export async function loadMe(model, asked = null) {
     ME.saas = !!r.saas; ME.plan = r.plan || null;          // saas: the plan and its banner
     ME.update = r.update || null;                          // a newer release (owners, admins)
     ME.welcome = !!r.welcome;                              // a new person's first load (welcome.js)
+    ME.manages = !!r.manages;                              // owner or admin anywhere (Overview's Tokens)
     setCsrf(r.csrf);
   }
   HIDDEN.clear();
@@ -46,6 +47,8 @@ export async function loadMe(model, asked = null) {
   // (Sign-in rules is a tab of People: <route>#<sub>, settings-menu.js tabKey.)
   if (ME.role !== "owner") HIDDEN.add("settings/org/people#security");
   if (isViewer()) ["settings/site/leads", "settings/org/audit"].forEach((k) => HIDDEN.add(k));
+  // Overview's Tokens: for an owner or admin of any organisation, whatever this site's role.
+  if (!ME.manages && !ME.install_admin) HIDDEN.add("settings/org/allsites#tokens");
   return ME;
 }
 

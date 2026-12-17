@@ -45,6 +45,7 @@ import { TOOLS_PATH, DRAWER, toolDrawer } from "./yourtools.js";
 import { GROUPS, rowsOf, fits, nextStep, stateWords, isOn } from "../connect-plan.js";
 import { foundChips, go, hashOf, forgetSources } from "../ui/connect.js";
 import { marketingForms } from "./prefs.js";
+import { skeleton } from "../ui/skeleton.js";
 
 const FIXED = ["webhooks", "search", "checks"];
 const TITLES = { webhooks: "Send each lead out", search: "Search Console & Bing", checks: "Every check" };
@@ -149,7 +150,7 @@ export function nextCard(site, next, found, { onNext, onAgent, agent = true, fix
 export function leadsPage(m, s = S.read()) {
   if (!DEMO.on && !sessions()) return h("div", { class: "state" }, h("div", null, "Tools are connected here with accounts. On this server, use skald hooks secret, skald doctor and docs/INTEGRATIONS.md."));
   if (!DEMO.on && isViewer()) return h("div", { class: "state" }, h("div", null, `${VIEWER} Tools are for admins.`));
-  const slot = h("div", { class: "set-leads" }, h("p", { class: "empty" }, "Loading your tools..."));
+  const slot = h("div", { class: "set-leads" }, skeleton("Loading your tools…", { rows: 4 }));
   // SKALD-97: which of the labels your server sends are marketing forms, not leads.
   const kinds = DEMO.on ? null : marketingForms(m);
   let titled = null;                       // "Connect a tool", by the title, when nothing is next

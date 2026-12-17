@@ -164,6 +164,19 @@ sourceLink("bookings");                            // the head's way back: #sett
 - What Skald found comes from GET integrations' `found` (the set-up's site check). Never fetch
   the site for it.
 
+### `skeleton.js`: a page's outline while it loads (SKALD-109)
+
+```js
+import { skeleton } from "../ui/skeleton.js";
+const slot = h("div", null, skeleton("Loading your tools…", { rows: 4 }));
+// later: slot.replaceChildren(...the answer)
+```
+
+A slow page shows its loading words and grey bars where its panels will be (`role=status`,
+`aria-busy`), not one line of text on an empty page. The bars pulse, and stay still with
+reduced motion. Used by Settings › Leads & tools, every Security tab (`sec-common.js secTab`) and Security ›
+"Who is scanning us?"'s address list.
+
 ### `css/ui.css`: the visual system
 
 | Class | What it is |

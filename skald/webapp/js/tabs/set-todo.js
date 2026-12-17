@@ -71,7 +71,8 @@ export function todoPage(m) {
 
   function draw(got) {
     const list = todoItems({ setup: items, manage, accounts: sessions(), totpOn: ME.totp_on !== false, saas: !!ME.saas, plan: ME.plan,
-      sites: got.sites?.ok ? got.sites.sites : null, invites: got.team?.ok ? got.team.invites : null, tokens: got.tokens?.ok ? got.tokens.tokens : null });
+      sites: got.sites?.ok ? got.sites.sites : null, invites: got.team?.ok ? got.team.invites : null, // SKALD-110: the tokens this page shows (the site's and the whole organisation's), so the count matches it.
+      tokens: got.tokens?.ok ? [...(got.tokens.tokens || []), ...(got.tokens.org_tokens || [])] : null });
     const org = list.filter((x) => x.scope === "org"), you = list.filter((x) => x.scope === "you");
     const needs = list.filter((x) => x.scope !== "site" || !x.optional);
     const done = items.filter((i) => i.state === "done");

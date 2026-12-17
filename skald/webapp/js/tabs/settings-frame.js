@@ -155,7 +155,8 @@ export function framed(route, render) {
     const slot = h("span", { class: "set-act" });
     watch(body, slot);
     // Settings › Organisation: which organisation these pages are, and Switch (org-line.js).
-    const line = g === "org" ? orgLine(route) : null;
+    // Not on Overview: it spans every organisation (SKALD-110 Part B).
+    const line = g === "org" && route !== "settings/org/allsites" ? orgLine(route) : null;
     return [jumpMenu(route), line, titleRow(route, page.name, sub, lede, slot), body].filter(Boolean);
   };
 }

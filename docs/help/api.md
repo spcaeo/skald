@@ -27,7 +27,7 @@ The page has:
 - **Set up the API**: a dialog in three steps, **How it works** (the base address, the files), **Token** (with the curl command right under it) and **Test** (admins only);
 - **Quick look while you are signed in**: the address of the overview file in this browser, and every file name you can put in place of `overview`.
 
-Your tokens are on their own page, **Settings > AI > AI assistants > Tokens & links** ([Tokens & links](#settings/ai/assistants?sub=tokens)): every token of your organisation, **New token**, and the shared links (admins only).
+Your tokens are on their own page, **Settings > AI > AI assistants > Tokens & links** ([Tokens & links](#settings/ai/assistants?sub=tokens)): the tokens for this site, the ones for the whole organisation apart, **New token**, and the shared links (admins only).
 
 ## Tokens
 

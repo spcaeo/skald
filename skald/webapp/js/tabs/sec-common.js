@@ -14,6 +14,7 @@ import { mayFind } from "./person.js";
 import { tabHead, emptyState } from "./sa-options.js";
 import { periodOf, sumOf } from "../sec-data.js";
 import { countryWords } from "./readers.js";
+import { skeleton } from "../ui/skeleton.js";
 
 export const HELP = "#help?part=security";
 export const at = (ts) => (ts ? tzTime(ts, { date: true, label: false }) : "-");
@@ -86,7 +87,7 @@ export function missingNote(p, t) {
 export function secTab(m, s, { title, question, help, draw, period, marks = false }) {
   const r = rangeOf(m, s);
   const top = tabHead(title, question, r, { help, more: HELP, period });
-  const body = h("div", { class: "sec-body" }, h("p", { class: "empty" }, "Loading Security…"));
+  const body = h("div", { class: "sec-body" }, skeleton("Loading Security…"));
   if (s.view && s.view !== "all") {
     body.replaceChildren(emptyState("Security covers the whole site, every host: choose All pages to see it.", ["Show all pages", () => S.set({ view: "" })]));
     return [...top, body];
@@ -98,7 +99,7 @@ export function secTab(m, s, { title, question, help, draw, period, marks = fals
     const t = sumOf(p.blobs);
     const parts = [draw({ f, r, p, t, m, s, mk })].flat(Infinity).filter(Boolean);
     body.replaceChildren(...parts);
-  });
+  }).catch(() => body.replaceChildren(emptyState("Security could not be loaded. Reload the page to try again.", null, { bad: true })));  // SKALD-109: never a loading outline for ever
   return [...top, body];
 }
 

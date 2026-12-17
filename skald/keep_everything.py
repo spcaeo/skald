@@ -171,8 +171,8 @@ class Keeper:
                      "settings" + (", even though the install keeps everything." if self.install
                                    else "."))
         elif self.install:
-            words = (f"{who} an internal organisation: the install keeps everything "
-                     "(retention.keep_everything), so nothing is deleted by itself.")
+            words = (f"{who} an internal organisation: your Skald admin keeps everything "
+                     "on this install, so nothing is deleted by itself.")
         else:
             words = (f"{who} an internal organisation: the install does not keep "
                      "everything, so the retention settings apply.")

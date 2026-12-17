@@ -32,6 +32,19 @@ function fitRows(box) {
 
 /* An address without its scheme and host ("/pricing/?utm_source=news"); the whole one on hover. */
 export const local = (a) => String(a).replace(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i, "") || "/";
+const hostOf = (a) => (String(a).match(/^[a-z][a-z0-9+.-]*:\/\/([^/?#]*)/i) || [])[1] || "";
+/* SKALD-109: the short address, with its host kept when it is not the page's own
+   (Clarity also lists a developer's http://localhost:3012/, which must not read as "/"). */
+/* The site's own host: the site's name (or www. before it) when a row carries it, else the
+   host most of Clarity's rows carry. */
+export function ownHost(days, site = "") {
+  const n = new Map();
+  for (const d of days) for (const r of d.rows || []) { const k = hostOf(r.address); if (k) n.set(k, (n.get(k) || 0) + 1); }
+  const bare = String(site).replace(/^www\./, "");
+  const named = bare ? [...n.keys()].find((k) => k.replace(/^www\./, "") === bare) : null;
+  return named || [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || "";
+}
+export const shown = (a, own) => (own && hostOf(a) && hostOf(a) !== own ? `${hostOf(a)}${local(a)}` : local(a));
 
 /* The figure names of every row, in the order Clarity gave them first. */
 export function columns(days) {
@@ -43,7 +56,7 @@ export function columns(days) {
 }
 
 /* One table row per day and address; a day not asked, or without the page, says so. */
-export function dayRows(days, cols, multi) {
+export function dayRows(days, cols, multi, own = "") {
   const span = cols.length + (multi ? 1 : 0);
   const rows = [];
   for (const d of days) {
@@ -56,7 +69,7 @@ export function dayRows(days, cols, multi) {
     }
     for (const r of d.rows) {
       const by = Object.fromEntries(r.figures.map((f) => [f.name, f.value]));
-      rows.push(h("tr", null, head(), multi ? h("td", { class: "yt-dim", title: r.address }, local(r.address)) : null,
+      rows.push(h("tr", null, head(), multi ? h("td", { class: "yt-dim", title: r.address }, shown(r.address, own)) : null,
         ...cols.map((c) => h("td", { class: "num" }, c.name in by ? said(by[c.name]) : "-"))));
     }
   }
@@ -86,7 +99,7 @@ export function pageClarity(m, path) {
     const days = got.days || [];
     const cols = columns(days);
     const multi = days.some((d) => (d.rows || []).length > 1 || (d.rows || []).some((r) => !String(r.address).endsWith(got.address)));
-    const trs = cols.length ? dayRows(days, cols, multi) : [];
+    const trs = cols.length ? dayRows(days, cols, multi, ownHost(days, m.site)) : [];
     const long = trs.length > ROWS;
     const box2 = h("div", { class: `scroll dd-clarity-scroll${long ? " long" : ""}` }, h("table", { class: "yt-tbl dd-clarity-days" },
       h("thead", null, h("tr", null, h("th", { scope: "col" }, "Day"), multi ? h("th", { scope: "col" }, "Address") : null,

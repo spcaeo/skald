@@ -250,6 +250,10 @@ is `schema_version` 2 (its `journeys` moved to `data/journeys/<day>.json`) and `
 version 2 keeps today's live part in `app_today.json`: a script reading them changes with them.
 The script tag gives Microsoft Clarity the visitor ID only with `data-clarity="true"`.
 
+**2.65.0:** no schema change, no recount, nothing to set, no host nginx change. `GET tokens`
+answers `tokens` (this site's only), `org_tokens` and `elsewhere`: a script that listed every
+token from `tokens` reads all three. The overview's routes are under `orgs/allsites/`.
+
 ## Docker
 
 An image is never changed in place: `upgrade` in a container says to pull the

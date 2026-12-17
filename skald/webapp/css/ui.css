@@ -186,3 +186,11 @@
 .fp-group { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; }
 .fp-group > span { font-weight: 600; }
 /* 2.43: Include today left the period's More menu for Summary's and Pages' period line (period-line.js). */
+
+/* skeleton.js (SKALD-109): a page's outline while it loads; no colour of its own */
+.ui-skel { display: grid; gap: 10px; }
+.ui-skel-w { margin: 0; }
+.ui-skel-bar { display: block; height: 64px; border-radius: 12px; background: var(--sunk); animation: ui-skel 1.4s ease-in-out infinite; }
+.ui-skel-bar.wide { height: 96px; }
+@keyframes ui-skel { 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .ui-skel-bar { animation: none; } }

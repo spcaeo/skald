@@ -62,7 +62,9 @@ export default function speed(m, s) {
     : "not in the log: the server's log format needs the request time (Help › Getting started says how)");
   if (!everTested && file.status?.state !== "failing") {
     out.push(h("div", { class: "state sp-setup", html: ICON.info }, h("div", null, h("strong", null, "Page speed is not set up yet: no page has been tested. "),
-      "The daily run tests the top 5 landing pages on a phone and a desktop with Google PageSpeed Insights once pagespeed.enabled is set to true in the site's config and a free PageSpeed API key is in pagespeed.api_key or the PSI_API_KEY setting; without a key Google often refuses. The first figures appear the day after.")),
+      "Once your Skald admin turns page speed on, the daily run tests the top 5 landing pages on a phone and a desktop with Google PageSpeed Insights; the first figures appear the day after. ",
+      h("details", { class: "sp-admin" }, h("summary", null, "For your Skald admin"),
+        h("p", null, "Set pagespeed.enabled to true in the site's config, and a free PageSpeed API key in pagespeed.api_key or the PSI_API_KEY setting: without a key Google often refuses.")))),
     h("section", { class: "s" }, h("div", { class: "kpis" }, serverTile)));
     return out;
   }

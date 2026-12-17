@@ -483,8 +483,10 @@ def token(c, site: str, tid: str, press: bool = False) -> dict | None:
     from .accounts import apitokens
     row = next((t for t in apitokens.listing(c.db, c.org["id"]) if str(t.get("id")) == tid),
                None)
-    if row is None:
-        return None
+    from .accounts.users import site_access
+    limit = site_access(c.db, c.org["id"], c.uid)
+    if row is None or not apitokens.seen_by(row, None if limit is None else set(limit)):
+        return None                     # SKALD-110: never a token for a site not theirs
     if row.get("revoked_at"):
         return _out("bad", "This key was revoked.", None, "Make a new one if it is still needed.",
                     final=True)

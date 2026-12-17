@@ -12,6 +12,8 @@ Served by the refresh helper (refresh_server.py) for every site page,
   POST account/name | account/password | account/signout-all
   POST account/totp/start (password) | account/totp/confirm | account/totp/off (password)
   GET  tokens; POST tokens/create (shown once) | tokens/revoke  admin
+       (SKALD-110: GET gives this site's tokens, the organisation-wide ones apart,
+       and only those whose sites the reader all sees; revoke refuses the others)
   GET  audit?action=&limit=      {entries}                     admin
 
 In basic mode they answer 404. The helper reads the session from the
@@ -149,6 +151,11 @@ def me(h, config, live_dir, site: str, user: str, role: str) -> dict:
             user = users.find_user(db, user_id=who["user_id"])
             body.update(user=who["email"], name=who["name"] or None, csrf=who["csrf"],
                         install_admin=who["install_admin"],
+                        # SKALD-110 Part B: an owner or admin of any organisation (Overview's
+                        # Tokens tab), whatever their role on this page's site.
+                        manages=bool(who["install_admin"]) or any(
+                            o["role"] in ("owner", "admin")
+                            for o in accounts.list_orgs(db, who["user_id"])),
                         totp_on=bool(user and user["totp_on"]),
                         welcome=users.take_welcome(db, who["user_id"]))
     finally:
@@ -381,8 +388,30 @@ def account_totp_off(c: Ctx, form):
 
 # ------------------------------------------------------- tokens, audit
 
+def _token_limit(c: Ctx) -> set[str] | None:
+    """The sites whose tokens the reader may see (SKALD-110): every site for an
+    install admin, as on Settings > Organisations (orgs_api._limited)."""
+    return None if c.session.get("install_admin") else _reader_limit(c)
+
+
+def _seen_tokens(c: Ctx) -> list[dict]:
+    """The organisation's tokens this reader may see (SKALD-110), without org_id."""
+    mine = _token_limit(c)
+    return [{k: v for k, v in t.items() if k != "org_id"}
+            for t in apitokens.listing(c.db, c.org["id"]) if apitokens.seen_by(t, mine)]
+
+
 def tokens(c: Ctx, form):
-    return c.ok(tokens=apitokens.listing(c.db, c.org["id"]))
+    """SKALD-110: this site's tokens (a token for several sites shows on each),
+    the whole organisation's apart, and how many more are for the reader's other
+    sites. Never a token for a site the reader cannot see."""
+    seen = _seen_tokens(c)
+    here = [t for t in seen if apitokens.covers(t, c.site)]
+    whole = [t for t in seen if not t["sites"]]
+    own = set(accounts.sites_of_org(c.db, c.org["id"]))     # a site moved away shows nowhere
+    elsewhere = sum(1 for t in seen if t["sites"] and not t["revoked_at"]
+                    and not apitokens.covers(t, c.site) and own.intersection(t["sites"]))
+    return c.ok(site=c.site, tokens=here, org_tokens=whole, elsewhere=elsewhere)
 
 
 def tokens_create(c: Ctx, form):
@@ -406,7 +435,9 @@ def tokens_create(c: Ctx, form):
 
 def tokens_revoke(c: Ctx, form):
     try:
-        apitokens.revoke(c.db, c.org["id"], text(form, "id", 200), c.uid)
+        apitokens.revoke(c.db, c.org["id"], text(form, "id", 200), c.uid, _token_limit(c))
+    except apitokens.NotYours as why:
+        return c.no(403, str(why))
     except ValueError as why:
         return c.no(404, str(why))
     return c.ok()
@@ -419,7 +450,7 @@ def audit(c: Ctx, form):
     except ValueError:
         limit = 200
     entries = auditlog.recent(c.db, c.org["id"], limit, q.get("action") or None)
-    return c.ok(entries=entries)
+    return c.ok(entries=apitokens.audit_seen(c.db, c.org["id"], entries, _token_limit(c)))
 
 
 ROUTES = {

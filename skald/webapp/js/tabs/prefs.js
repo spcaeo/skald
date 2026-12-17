@@ -34,7 +34,7 @@ import { editPart, openEdit } from "./set-edit.js";
 import { partCard } from "./set-parts.js";
 import { help, primary, rowsCard, statusRow } from "./set-ui.js";
 
-const SOURCE = { site: "set for this site", org: "set for the organisation", install: "set for the whole install", config: "from config.yml", default: "the default",
+const SOURCE = { site: "set for this site", org: "set for the organisation", install: "set for the whole install", config: "set by your Skald admin", default: "the default",
   upgrade: "kept off by the upgrade to 2.4.0; turn it on once your privacy notice says so" };
 const BASIC = "These settings come with accounts. On this server they are set in config.yml by whoever runs it.";
 // privacy.keep_ips (2.15.0): the three choices, each with one line.

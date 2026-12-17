@@ -136,6 +136,10 @@ Kept while the tab is open (its `keep` list in `js/tabs/s-*.js`).
 | `conn` | tabs/connections.js | a connection dialog: `send` and `sample` (Test a sample of a log, 2.35) on Collect data, `api` on Read figures (API), `mcp` on AI assistant (MCP) | `conn=api&step=2` |
 | `asst` | tabs/conn-read.js | the MCP dialog by hand: the assistant chosen, `claude-desktop`, `chatgpt` or `other` (absent: Claude Code). The token never goes in the address (2.40.0) | `conn=mcp&step=2&agent=hand&asst=claude-desktop` |
 | `sub` | tabs/settings-frame.js | a settings page's in-page tab (absent: the first): Data `logs`, `script`, `counting`, `sample`; Site `details`, `internal`; Mail & reports `mail`, `reports`; AI assistants `mcp`, `api`, `tokens`; AI answers `profiles`, `keys`; People `team`, `security` (2.42.0). Leads & tools has no tabs: an older `sub=search` or `sub=webhooks` opens that drawer (`tool=`) | `#settings/site/data?sub=script` |
+| `ovf` | tabs/allsites.js | Settings › Organisation › Overview and the All sites page, Tokens & assistants: which tokens show, `use` (in use) or `idle` (absent: all) (SKALD-110) | `#settings/org/allsites?ovf=idle` |
+| `ovk` | tabs/allsites.js | the same tab: one kind of token, `mcp`, `api` or `ingest` (absent: every kind) | `ovk=mcp` |
+| `ovs` | tabs/allsites.js | the same page, Set-up: which sites show, `open` (set-up not finished), `nolead` (no lead has ever arrived), `failing` (a tool failing) (absent: all) | `sub=setup&ovs=open` |
+| `ovr` | tabs/allsites.js | the same page, Countries: the period, `today`, `7d`, `30d` or `90d` (absent: `7d`). On the All sites page (`/traffic/`) these keys and `sub` sit in the hash: `#sub=countries&ovr=30d` | `sub=countries&ovr=30d` |
 | `lfmt` | tabs/conn-sample.js | Test a sample: the reader chosen (a format name; absent: Detect it). The pasted lines never go in the address, so a link or a reload opens step 1 to paste again | `conn=sample&step=1&lfmt=caddy_json` |
 | `step` | tabs/conn-ui.js | the step of the dialog open, 1 first | `step=2` |
 | `org`, `ppl`, `sees` | tabs/site-wizard-org.js | Add a site, step 1 (2.43): the organisation the site goes to, `same`, an organisation's id (another of yours) or `new`; the members of this organisation ticked to use it there, by user id joined by dots; and what the people invited see, `site` (this site only) or `all` (every site of the organisation), written once chosen (absent: this site only, or every site in a new organisation). Settings › Organisations' **Add a site** opens `setup=new&org=<id>`: one of your other organisations opens on **Another of mine**, chosen; this one (or one not yours) on **This organisation**. A typed email and a new organisation's name never go in the address: they stay in the page, then in the site's set-up row. All three leave with the dialog, `org` too (js/overlays.js) | `setup=new&org=new&by=agent` |
@@ -176,6 +180,7 @@ it shows in a drawer: a tool (`tool=`), or the form that changes a part (`edit=`
 | Organisation | Billing | `#settings/org/billing` |
 | Organisation | Audit log | `#settings/org/audit` |
 | Organisation | Organisations (cards; each one's drawer `org=<id>`, its tab `otab=`) | `#settings/org/orgs` |
+| Organisation | Overview (Countries, Tokens & assistants, Set-up; the same tabs as the All sites page, SKALD-110) | `#settings/org/allsites` |
 | You | Your account | `#settings/you/account` |
 
 Every older address opens its new home with every parameter it carried

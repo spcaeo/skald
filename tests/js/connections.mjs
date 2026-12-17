@@ -113,7 +113,7 @@ assert.equal(mcpRoot.querySelectorAll("button.set-go").length, 1, "one button");
 assert.ok(mtext.indexOf("Connect an assistant") < mtext.indexOf("Assistants connected"), "the tokens after the button");
 assert.ok(!mtext.includes("How it works"), "how it works is behind the ?");
 assert.ok(mtext.includes("https://www.example.com/traffic-mcp"), "the MCP address");
-assert.ok(mtext.includes("No token for an assistant yet"), "only mcp tokens: none of the two here");
+assert.ok(mtext.includes("No assistant is connected to this site yet"), "only mcp tokens: none of the two here");
 assert.equal(mcpRoot.querySelectorAll(".cn-purpose").length, 0);
 assert.ok(button(apiRoot, "Set up the API") && !apiRoot.textContent.includes("How it works"));
 assert.ok(apiRoot.textContent.includes(`https://www.example.com/traffic-api/v1/${SITE}/`));

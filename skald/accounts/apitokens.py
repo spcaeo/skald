@@ -21,6 +21,10 @@ organisation (and, if it names sites, only those). Scopes:
                  or admin who sees every site (or the server), and checked like
                  setup at every use (`check_org`).
 
+Who sees a token in Settings (SKALD-110): `seen_by`, every site it names within
+the reader's own; a site's page shows those that `covers` it, and the
+whole-organisation ones apart.
+
 `private=True` is the old flag and means `read_private`. `check` writes
 `last_used` at most once a minute per token.
 
@@ -245,16 +249,50 @@ def check_org(db, header: str | None, scope="add_sites") -> tuple[bool, str, dic
     return True, "", entry
 
 
-def revoke(db, org_id, token_id, actor) -> None:
+class NotYours(PermissionError):
+    """SKALD-110: the token is also for sites the reader cannot see."""
+
+
+def revoke(db, org_id, token_id, actor, limit=None) -> None:
+    """`limit`: the reader's sites (a set; None: every site). A token they may
+    not see (`seen_by`) is refused with NotYours, checked on the row revoked."""
     tid = str(token_id or "").removeprefix("skald_").split("_", 1)[0]
     with base.tx(db):
-        row = base.one(db, "SELECT name, revoked_at FROM tokens WHERE id = ? AND org_id = ?",
-                       (tid, org_id))
+        row = base.one(db, "SELECT name, sites, revoked_at FROM tokens WHERE id = ? AND "
+                           "org_id = ?", (tid, org_id))
         if row is None:
             raise ValueError(f"There is no token {tid} in this organisation.")
+        if not seen_by({"sites": json.loads(row["sites"]) if row["sites"] else None}, limit):
+            raise NotYours("This token is also for sites you cannot see: an owner, or an "
+                           "admin who sees every site, can revoke it.")
         if not row["revoked_at"]:
             db.execute("UPDATE tokens SET revoked_at = ? WHERE id = ?", (base.now(), tid))
         auditlog.record(db, org_id, actor, "token.revoke", tid, row["name"])
+
+
+def covers(entry, site) -> bool:
+    """Whether a token is for `site` by name (SKALD-110). A token with no site
+    list is for the whole organisation and shows in its own section instead."""
+    return bool(entry.get("sites")) and site in entry["sites"]
+
+
+def seen_by(entry, limit) -> bool:
+    """Whether a member who sees `limit` (a set of site names; None: every site)
+    may see, and so revoke, a token (SKALD-110): every site it names must be
+    theirs. A whole-organisation token is for those who see every site."""
+    if limit is None:
+        return True
+    return bool(entry.get("sites")) and all(s in limit for s in entry["sites"])
+
+
+def audit_seen(db, org_id, entries, limit) -> list[dict]:
+    """SKALD-110: the audit rows a reader limited to `limit` may read: a token's
+    rows (their detail names its sites) only for a token they may see."""
+    if limit is None:
+        return entries
+    seen = {t["id"] for t in listing(db, org_id) if seen_by(t, limit)}
+    return [e for e in entries
+            if not str(e.get("action") or "").startswith("token.") or e.get("target") in seen]
 
 
 def listing(db, org_id) -> list[dict]:

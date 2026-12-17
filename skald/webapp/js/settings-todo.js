@@ -15,7 +15,8 @@
 //   act   a set-up line's dialog (the Finish set-up dialog for that line), else
 //   href  the page that fixes it
 
-const DAY = 86400000;
+import { idle as idleToken } from "./tabs/allsites-data.js";
+
 const LEVEL = { bad: 0, warn: 1, info: 2 };
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const VERB = { assets: "Fix", rsc: "Fix", countries: "Fix", privacy: "Review" };
@@ -39,7 +40,6 @@ export function finishWords(items) {
   return req ? `Finish set-up (${open.length} left)` : `Add the optional (${open.length})`;
 }
 
-const when = (iso) => { const t = Date.parse(iso || ""); return Number.isFinite(t) ? t : null; };
 
 export function todoItems({ setup = [], sites = null, plan = null, invites = null, totpOn = true, accounts = false, tokens = null, manage = false, saas = false, now = Date.now() } = {}) {
   const out = [];
@@ -62,11 +62,8 @@ export function todoItems({ setup = [], sites = null, plan = null, invites = nul
         verb: "Review", href: "#settings/org/billing" });
     const waiting = (invites || []).length;
     if (waiting) out.push({ id: "invites", scope: "org", level: "info", says: `${plural(waiting, "invite is", "invites are")} not accepted yet.`, verb: "Review", href: "#settings/org/people" });
-    const idle = (tokens || []).filter((t) => {
-      if (t.revoked_at) return false;
-      const used = when(t.last_used), made = when(t.created_at);
-      return used != null ? now - used >= 90 * DAY : made != null && now - made >= 14 * DAY;
-    }).length;
+    // One rule with Settings › Organisation › Overview (SKALD-110): tabs/allsites-data.js.
+    const idle = (tokens || []).filter((t) => idleToken(t, now)).length;
     if (idle) out.push({ id: "tokens", scope: "org", level: "info", says: `${plural(idle, "token has", "tokens have")} not been used for a long time. Revoke what you no longer use.`, verb: "Review", href: "#settings/ai/assistants?sub=tokens" });
   }
   if (accounts && !totpOn) out.push({ id: "totp", scope: "you", level: "warn", says: "Two-step sign-in is off for your account.", verb: "Set up", href: "#settings/you/account" });

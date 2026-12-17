@@ -21,6 +21,7 @@ import { optionsRow, select, choice, emptyState } from "./sa-options.js";
 import { merge } from "../sec-data.js";
 import { secTab, loadAddresses, addressWords, spanOf, at, flagOf, answered, topOf, LOOKED, missingNote } from "./sec-common.js";
 import { CDN_GUIDE } from "./common.js";
+import { skeleton } from "../ui/skeleton.js";
 
 const HELP_TEXT = "A scanner is an address and user agent that asked for at least one path no real site serves (.env, wp-login.php, phpinfo.php...) or sent an attack string. All its requests of the day are on its row. Scanners and addresses are counted per day: one that came back on three days is three. A forged referrer: it claimed to come from one of the site's own pages (or a subdomain) but never loaded the site's files. Sent to the bare IP: it asked the server's address, not the site's name, which only scanners do.";
 
@@ -113,7 +114,7 @@ export default function scanners(m, s) {
       ], { notes: [HELP_TEXT] }));
       parts.push(h("div", { class: "card sec-cats" }, h("h2", null, "What they looked for"),
         blist(ranked(t.categories), { color: "var(--bad)", total: t.probes, label: (k) => LOOKED[k] || k, limit: 8, empty: "No probe." })));
-      const holder = h("div", { class: "sec-who" }, h("p", { class: "empty" }, "Loading the scanners…"));
+      const holder = h("div", { class: "sec-who" }, skeleton("Loading the scanners…", { rows: 2 }));
       parts.push(holder, missingNote(p, t));
       const [first, last] = spanOf(m, r);
       loadAddresses(first, last).then((ans) => {

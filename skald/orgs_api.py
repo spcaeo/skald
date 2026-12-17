@@ -36,7 +36,7 @@ from __future__ import annotations
 
 import re
 
-from . import auth_api
+from . import auth_api, allsites_api
 from .accounts import (apitokens, auditlog, invites, org_admin, orgs, sessions, site_state,
                        users)
 from .auth_api import answer, csrf_ok, note, read_json, text
@@ -44,8 +44,10 @@ from .auth_api import answer, csrf_ok, note, read_json, text
 PAGE = r"^/traffic/(?P<site>[a-z0-9.-]+)/(?:(?P<view>[a-z0-9-]+)/)?"
 PATH = re.compile(PAGE + r"(?P<act>orgs(?:/(?:show|create|rename|privacy|archive|restore"
                          r"|move-site|transfer|leave|prefs|token-revoke|auditlog"
-                         r"|member/(?:invite|role|remove|sites)|invite/(?:resend|cancel)))?)$")
-GETS = {"orgs", "orgs/show", "orgs/auditlog"}
+                         r"|member/(?:invite|role|remove|sites)|invite/(?:resend|cancel)"
+                         r"|allsites/(?:tokens|setup|countries)))?)$")
+GETS = {"orgs", "orgs/show", "orgs/auditlog", "orgs/allsites/tokens",
+        "orgs/allsites/setup", "orgs/allsites/countries"}
 RANK = {"viewer": 0, "admin": 1, "owner": 2}
 NOT_YOURS = "There is no such organisation, or you are not a member of it."
 LOCKED_ACTS = ("orgs/member/", "orgs/invite/", "orgs/token-revoke")
@@ -63,10 +65,11 @@ def is_orgs(path: str) -> bool:
 
 
 class Ctx:
-    def __init__(self, h, db, session, site, config, live_dir, allowed, history_path=None):
+    def __init__(self, h, db, session, site, config, live_dir, allowed, history_path=None,
+                 out=None, config_path=None):
         self.h, self.db, self.session, self.site = h, db, session, site
         self.config, self.live_dir, self.allowed = config, live_dir, allowed
-        self.history_path = history_path
+        self.history_path, self.out, self.config_path = history_path, out, config_path
         self.uid = session["user_id"]
         self.install_admin = bool(session["install_admin"])
 
@@ -90,7 +93,7 @@ class Org:
 
 
 def handle(h, write: bool, config, live_dir, allowed: set[str], same_origin,
-           history_path=None) -> None:
+           history_path=None, out=None, config_path=None) -> None:
     if not auth_api.sessions_mode(config):
         return answer(h, 404, {"ok": False, "error": "not found"})
     m = match(h.path)
@@ -103,12 +106,14 @@ def handle(h, write: bool, config, live_dir, allowed: set[str], same_origin,
     if db is None:
         return answer(h, 503, {"ok": False, "error": "accounts are not set up here"})
     try:
-        return _route(h, db, m, act, write, config, live_dir, allowed, history_path)
+        return _route(h, db, m, act, write, config, live_dir, allowed, history_path,
+                      out, config_path)
     finally:
         db.close()
 
 
-def _route(h, db, m, act, write, config, live_dir, allowed, history_path=None):
+def _route(h, db, m, act, write, config, live_dir, allowed, history_path=None, out=None,
+           config_path=None):
     session = sessions.resolve(db, auth_api.cookie_of(h.headers))
     if session is None:
         return answer(h, 401, {"ok": False, "error": "Sign in first."})
@@ -119,7 +124,8 @@ def _route(h, db, m, act, write, config, live_dir, allowed, history_path=None):
     role, _org = users.site_role(db, session["user_id"], m.group("site"))
     if role is None:
         return answer(h, 403, {"ok": False, "error": "You are not a member here."})
-    c = Ctx(h, db, session, m.group("site"), config, live_dir, allowed, history_path)
+    c = Ctx(h, db, session, m.group("site"), config, live_dir, allowed, history_path, out,
+            config_path)
     form = auth_api.query(h.path)
     if write:
         form = read_json(h)
@@ -275,7 +281,8 @@ def show(c: Ctx, form):
                          for i in invites.pending(c.db, org.id)] if admin else [],
                 settings=_settings(c, org.id),
                 keys=[{k: v for k, v in t.items() if k != "org_id"}
-                      for t in apitokens.listing(c.db, org.id)] if admin else [],
+                      for t in apitokens.listing(c.db, org.id)
+                      if apitokens.seen_by(t, mine)] if admin else [],
                 movable=_movable(c, org) if admin else [],
                 install_keeps=install_on(c.config))
 
@@ -288,7 +295,8 @@ def audit(c: Ctx, form):
         limit = max(1, min(int(form.get("limit") or 200), 1000))
     except ValueError:
         limit = 200
-    return c.ok(entries=auditlog.recent(c.db, org.id, limit, form.get("action") or None))
+    entries = auditlog.recent(c.db, org.id, limit, form.get("action") or None)
+    return c.ok(entries=apitokens.audit_seen(c.db, org.id, entries, _limited(c, org.id)))
 
 
 # ------------------------------------------------------------- organisation
@@ -581,7 +589,9 @@ def token_revoke(c: Ctx, form):
     if org is None or _locked(c, org):
         return None
     try:
-        apitokens.revoke(c.db, org.id, text(form, "id", 200), c.uid)
+        apitokens.revoke(c.db, org.id, text(form, "id", 200), c.uid, _limited(c, org.id))
+    except apitokens.NotYours as why:
+        return c.no(403, str(why))
     except ValueError as why:
         return c.no(404, str(why))
     return c.ok()
@@ -596,3 +606,4 @@ ROUTES = {
     "orgs/member/sites": member_sites, "orgs/invite/resend": invite_resend,
     "orgs/invite/cancel": invite_cancel, "orgs/token-revoke": token_revoke,
 }
+ROUTES.update(allsites_api.ROUTES)      # SKALD-110 Part B: the overview of every site

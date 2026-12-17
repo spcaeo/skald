@@ -280,7 +280,7 @@ tr.vs-mover td { background: color-mix(in srgb, var(--va) 4%, transparent); }
 
 /* ------------------------------------------------------------------ events */
 .ev-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; overflow: hidden; }
-.ev-t { display: grid; gap: 2px; padding: 11px 14px; box-shadow: 1px 0 0 var(--rule), 0 1px 0 var(--rule); }
+.ev-t { display: grid; gap: 2px; align-content: start; padding: 11px 14px; box-shadow: 1px 0 0 var(--rule), 0 1px 0 var(--rule); } /* SKALD-109: the figure right under the name in every card, not spread by a taller neighbour */
 .ev-l { font-size: 12.5px; font-weight: 620; color: var(--ink-2); }
 .ev-t b { font-size: 21px; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
 .ev-t small { font-size: 11.5px; color: var(--ink-3); }
