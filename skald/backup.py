@@ -8,7 +8,8 @@ from cron) does three things:
      history-YYYY-MM-DD.sqlite (the local date in report.timezone), through a
      temporary name and a rename, mode 0640, and keeps the newest --keep;
   2. on Sundays, or when this ISO week has no weekly copy yet, also writes a
-     gzip copy history-weekly-YYYY-Www.sqlite.gz, keeping --weekly-keep;
+     gzip copy history-weekly-YYYY-Www.sqlite.gz, keeping --weekly-keep
+     (0 keeps none, so no weekly copy is written);
   3. restores what it wrote into a scratch file (gunzipped for the weekly),
      runs PRAGMA integrity_check and compares the row count of every table
      with the counts taken from the source at the moment of the copy.
@@ -222,7 +223,9 @@ def make(source: Path, folder: Path, day: date, keep: int = 14,
     _write_manifest(daily, seen)
     written = [daily]
     weekly = folder / weekly_name(day, stem)
-    if day.weekday() == 6 or not weekly.exists():
+    # weekly_keep 0 keeps no weekly copies: do not write one only to prune it
+    # in the same run (it would be missing for the restore test and the print).
+    if (weekly_keep > 0 or not prune) and (day.weekday() == 6 or not weekly.exists()):
         _gzip(daily, weekly)
         _write_manifest(weekly, seen)
         written.append(weekly)
