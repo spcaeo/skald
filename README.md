@@ -4,6 +4,8 @@
 
 <h1 align="center">Skald</h1>
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-spcaeo-skald-d6868dcd/badge.svg)](https://www.tensorblock.co/mcp/servers/github-spcaeo-skald-d6868dcd)
+
 <p align="center"><sub>Say it “skawld” (/skɔːld/), one syllable, rhymes with “called”: an old Norse poet who told what happened.</sub></p>
 
 <p align="center">
