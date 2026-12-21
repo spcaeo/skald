@@ -546,7 +546,8 @@ async function render(s, { keepScroll = false, changed = false } = {}) {
   }
   if (sec) {
     // A section: its tabs right under the bar's title, the notices and the chosen tab's page in the strip's panel.
-    const tabs = sec.tabs.filter(([k]) => S.shown(k)).map(([k, nm]) => {
+    // A tab with strip: false (Overview › Your tools) is in the strip only while it is open.
+    const tabs = sec.tabs.filter(([k]) => S.shown(k) && (TAB[k].strip !== false || k === s.tab)).map(([k, nm]) => {
       const [count, countLabel] = TAB[k].badge?.(model) || [];
       return { key: k, name: nm, href: S.hashFor({ ...s, tab: k, dd: "" }), count, countLabel, group: TAB[k].group };
     });

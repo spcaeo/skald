@@ -26,6 +26,7 @@ import { statusRow } from "./set-ui.js";
 import { withCopy } from "../urlactions.js";
 import { loading, copyButton, numbered } from "./setup-common.js";
 import { arrivedBox } from "../ui/live.js";
+import { forgetFigures } from "./ov-tools.js";
 
 export const TOOLS_PATH = "integrations/yourtools";
 export const DRAWER = "your-";                   // tool=your-<id>: one of your tools' drawer
@@ -46,7 +47,8 @@ export function toolRows(r, open) {
   return { rows: on.map((t) => toolRow(t, open(`${DRAWER}${t.id}`))), off: tools.filter((t) => t.state === "off") };
 }
 
-const post = (act, site, body) => call(`${TOOLS_PATH}/${act}`, { site, ...body });
+// A change here (a key, options, pause, remove, sync) forgets Overview's kept answer (SKALD-114).
+const post = (act, site, body) => { forgetFigures(); return call(`${TOOLS_PATH}/${act}`, { site, ...body }); };
 
 function optionFields(t, st) {
   return Object.entries(t.option_specs || {}).map(([k, o]) => {

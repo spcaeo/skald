@@ -155,8 +155,6 @@ const RESTORE = {
   lines: async (v) => (await import("./tabs/agent-many.js")).openLinesKey(v),
   // Settings › Leads & tools: one tool's details, or Send each lead out, Search Console, Every check.
   tool: async (v, m) => (await import("./tabs/set-leads.js")).openToolKey(v, m),
-  // SKALD-55: Overview's From your tools, one tool's figures in full (js/tabs/ov-tools-drawer.js).
-  ytool: async (v) => (await import("./tabs/ov-tools-drawer.js")).openToolKey(v),
   // SKALD-56: Traffic › Agent files, one file (js/tabs/agent-files-drawer.js).
   afile: async (v, m, s) => (await import("./tabs/agent-files-drawer.js")).openFileKey(m, s, v),
   // 2.43: recorded journeys, a session the site sent (rj) and Connect (rjc) (js/tabs/recorded.js).

@@ -212,6 +212,49 @@ class Dashboard(Tools):
         self.assertEqual(self.change("pause", {"tool": "fake"}, viewer,
                                      self.session("viewer@example.com")[1]).status, 403)
 
+    def test_the_screens_answers_carry_tables_without_their_rows(self):
+        # SKALD-114: Clarity's pages made the card's answer 3.5 MB; the screens get each
+        # table's words, days, flags and its count of figures, never the figures themselves.
+        sync.connect(self.config, self.live, A, "fake", {"account": "acme"}, "cli", key=ys.KEY)
+        job = sync.Job(self.config, A, self.live, sync.datetime.now(sync.timezone.utc),
+                       lambda *a: None, lambda *a: None)
+        self.assertEqual(sync.run(job), 0)
+        full = api.view(self.config, self.live, A, admin=False)["tools"][0]["reports"]["totals"]
+        self.assertEqual(len(full["figures"]), 4, "view() itself still has every figure")
+        viewer, _ = self.session("viewer@example.com")
+        for path, cookie in (("integrations/yourtools/figures", viewer),
+                             ("integrations/yourtools", None)):
+            got = self.get(path, cookie=cookie) if cookie else self.get(path)
+            self.assertEqual(got.status, 200, got.json)
+            tool = next(t for t in got.json["tools"] if t["id"] == "fake")
+            totals = tool["reports"]["totals"]
+            self.assertNotIn("figures", totals, path)
+            self.assertEqual(totals["rows"], 4, path)
+            self.assertEqual({k: totals[k] for k in ("title", "start", "end", "note", "flags")},
+                             {k: full[k] for k in ("title", "start", "end", "note", "flags")}, path)
+            self.assertEqual([(f["label"], f["value"]) for f in tool["headline"]],
+                             [("Visits", 120), ("Signups", None)], path)
+            self.assertEqual(tool["period"]["note"], "the tool's own day", path)
+
+    def test_light_keeps_the_other_addresses_count_never_their_rows(self):
+        t = {"id": "clarity", "headline": [{"name": "sessions", "value": 5}],
+             "before": {"sessions": 4}, "before_period": {"start": "a", "end": "b"},
+             "reports": {"pages": {"title": "Pages", "start": "a", "end": "b", "note": None,
+                                   "fetched_at": "c", "flags": ["x"],
+                                   "figures": [{"name": "sessions", "dim": "/", "value": 5}] * 3,
+                                   "other_dims": ["http://localhost:3012/"],
+                                   "other": {"rows": 1, "sessions": 2, "hosts": ["localhost:3012"],
+                                             "more_hosts": 0}}}}
+        got = api.light(t)
+        self.assertEqual(got["reports"]["pages"],
+                         {"title": "Pages", "start": "a", "end": "b", "note": None,
+                          "fetched_at": "c", "flags": ["x"], "rows": 3,
+                          "other": {"rows": 1, "sessions": 2, "hosts": ["localhost:3012"],
+                                    "more_hosts": 0}})
+        self.assertEqual((got["headline"], got["before"], got["before_period"]),
+                         (t["headline"], t["before"], t["before_period"]))
+        self.assertEqual(len(t["reports"]["pages"]["figures"]), 3, "the tool's view is untouched")
+
     def test_sync_now_is_rate_limited(self):
         self.assertEqual(self.change("sync", {"tool": "fake"}).status, 409, "not connected")
         sync.connect(self.config, self.live, A, "fake", {"account": "acme"}, "cli", key=ys.KEY)

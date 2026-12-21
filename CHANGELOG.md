@@ -4,6 +4,144 @@ All notable changes to Skald. Dates are UTC. Versions follow [Semantic Versionin
 
 ## Unreleased
 
+## 2.66.0 (2026-12-21)
+
+Overview › Your tools: each tool's figures (Microsoft Clarity, Google Analytics) on a page of
+their own, with pages of 50, a search, headers that stay in view and copy/open on addresses, and
+Clarity's rows from other addresses kept apart (SKALD-111). The "From your tools" card comes with
+the rest of the page instead of ~7 s later (SKALD-114). All sites › Countries opens on a world
+map, and By country has pages of 20 and a search (SKALD-112). Text columns are no longer squeezed
+on a smaller window, and the hammering list names each address once (SKALD-113).
+
+### Upgrade
+
+- **Back up first** (`docker exec skald skald backup`). No database schema changes:
+  `history.sqlite`, `conversions.sqlite`, `accounts.sqlite` and `yourtools.sqlite` stay as they
+  are.
+- **No recount, no setting, no host nginx change.** The tool page's route is under
+  `integrations/`, which the container's nginx already serves.
+- **Answers:** `GET integrations/yourtools/figures` and the admins' `GET integrations/yourtools`
+  now give each table without its rows (`rows` says how many it holds); a script that read the
+  rows there reads them from the new `GET integrations/yourtools/tool?tool=<id>&day=`. MCP's
+  `your_tools`, the mails and alerts are unchanged.
+- **Clarity's recheck** now also checks the split of rows from other addresses; a mismatch
+  withholds Clarity as before.
+
+### Added
+
+- **All sites › Countries: a world map, and By country in pages with a search (SKALD-112).**
+  The approved design for the overview had a world map above the tables. It was left out of
+  2.65.0 to ship the tables first, so the tab opened straight on By site. Now **All sites ›
+  Countries** (and **Settings › Organisation › Overview › Countries**) opens on Real time's
+  world map, without its "active now" bubbles: each country is shaded light to dark by its
+  visitors over your sites for the period (Today, 7, 30 or 90 days). Hover or focus a country
+  for its visitors and share; a click (Enter or Space) opens its row in **By country** with
+  its split by site, on the right page, and scrolls to it. Visitors with no country, the
+  folded "(all others)" and places too small for the map's shapes are not drawn, and the line
+  under the map says how many. **By country** now shows 20 countries a page, with page buttons,
+  and a **Search countries** box (code or name, such as IND or India), in place of "Show all N
+  countries" (owner's review of the samples, 21 Dec). Who it affects: everyone who opens the
+  Countries tab (owners, admins and viewers, over the sites they see). What to do: nothing.
+  The map uses the very figures of the By country table, so there is no new figure and no new
+  count. Checked: JS tests (map shading, not-drawn total = table total, paging, search, click
+  to the right page), page test (the All sites page loads the map's styles), and Chrome on a
+  local copy of production data as owner, limited admin and viewer, Light and Dark.
+
+### Changed
+
+- **Your tools' figures have a page of their own: Overview › Your tools (SKALD-111).** "All
+  figures from Microsoft Clarity" (and from Google Analytics and any other tool you connected)
+  opened a side drawer; Clarity's Pages table there has hundreds of rows and about 37 columns,
+  and when it was scrolled the column names went out of view, leaving numbers with no
+  headings. It is now a full page, `#overview/tools?yt=clarity` (the old `?ytool=` links and
+  `#overview/tools/clarity` open it): the tool's name and "Counted from", its state and links
+  into the tool, a switch between your tools, six tiles of its main figures with their change,
+  a contents bar that stays at the top, then Totals and every report. Each report is the
+  dashboard's standard table: search, filters, columns, Download CSV and pages of 50 rows
+  instead of "Show all (725)"; its header row and first column stay in view while it scrolls
+  down or sideways; rows stay in the tool's own order until you sort; the tool's own total sits
+  under it. Clarity's page has a day picker (it answers one day at a time; a day Skald did not
+  ask is greyed, never 0), its tiles change against the day before when that day was asked,
+  grey rather than green or red (a fall in dead clicks is good news), its totals in one small
+  card per kind, and "Show:" buttons on Pages (Main figures, Traffic, Dead clicks... All 37).
+  The period buttons do not show there: the tool's own days apply. Who: everyone who sees the
+  card. Nothing to do. Checked: Python and JS tests, the design approved first, and a
+  Chrome check on a local copy with sample Clarity (20 days, 725 pages) and Google Analytics
+  answers, Light and Dark, wide and narrow.
+
+### Fixed
+
+- **Text columns are no longer squeezed on a smaller window (SKALD-113).** On a window under
+  about 1,400 px, Traffic › Events › By page broke page addresses one letter a line: the Page
+  column was 63 px wide at 1,280 px, one row 259 px tall, because nine figure headers that never
+  wrap took the room (seen on a live site, 17 Dec). Now every table: a page or address column is
+  never narrower than 28 characters and wraps after a `/`, `?`, `&` or `=`, not letter by
+  letter; the first column of words (what the row is) keeps at least 14 characters; when the
+  window is too small the table scrolls sideways with that column held, instead of squeezing
+  it. Events' figure headers may take two lines (the Page column is now 268 px at 1,280 px, rows
+  at most three lines). Traffic › Agent files: "Other bots and tools" stays on one line (it took
+  four). Security › Who is scanning us?: the user agent is one line cut with "…", the whole on
+  hover; what it looked for, what was answered and its signs keep 16 characters a line; the
+  search hint is short enough for its box. Site › Data quality: headers take at most two lines
+  (one took four: "Browser-like requests moved to bots" is now "Moved to bots", in full in its
+  tooltip and the CSV); "Why" takes no width when every day of the period is good. Overview's
+  change words ("≈ about the same") stay on one line.
+- **Login and form hammering listed one address 153 times (SKALD-113).** Each row lists one
+  suspect per address and user agent, so an address that sent each POST with another user
+  agent came back once per POST. The Address cell (and Bursts' and Injection's) now names each
+  address once, with how many user agents it used ("203.0.113.7 (153 user agents)"), the first
+  five then "and N more" (all on hover, for a screen reader and in the CSV, which listed
+  internal row numbers before). Copy takes the addresses alone. Someone who may not see addresses gets the count ("153 suspects") instead of 153 row numbers. The POSTs and every other figure
+  are unchanged.
+- Who it affects: everyone who opens these tables on a window under ~1,400 px; the hammering
+  list at any width. What to do: nothing. Checked: tests (tests/test_ui_widths_113.py and
+  tests/js/ui-widths-113.mjs), and a Chrome sweep of 15 tabs on a copy of a live site's data at
+  1,024, 1,280, 1,440 and 1,920 px before and after.
+- **All sites could keep an old copy of its tabs' code for a year after an upgrade (SKALD-112).**
+  Found while checking SKALD-112 on a local copy: the All sites page (`/traffic/`) named
+  each script at its new version (`?v=`, kept a year by the browser) as soon as the new
+  image started. But the files themselves are replaced only by the first live run, a few
+  minutes later. A browser that opened All sites in between kept the old code under the new
+  address, so it would not have shown the new map. The page now names versioned addresses only
+  once the installed app is this version (`_app/VERSION`), and plain addresses (never kept)
+  before that. The dashboard's own pages were never affected (their shells are rewritten
+  with the app). Who it affects: anyone opening All sites in the minutes after an upgrade.
+  What to do: nothing. Checked: a test for both cases, plus the same stale copy seen and
+  then gone on a local container.
+- **Rows from localhost, a LAN address or a preview build no longer read as the site's own
+  Clarity figures (SKALD-111).** Clarity answers for the whole project, wherever it is loaded:
+  a developer's computer (`localhost:3012`), a local network, preview builds, or another part
+  of the site on a host of its own, such as an app; on one site 127 of 7,744 sessions in 16
+  days came from such addresses. A page's Clarity panel (Traffic › Pages) matched rows by path only, so the home page
+  `/` also showed `localhost:3012/`. Now only rows whose host is the site's own (its name or
+  `site.hosts`, with or without www.) are a page's; the panel says how many it left out. On the
+  tool page, Pages lists the site's own rows and folds the others into "From other addresses,
+  not this site" with their count and sessions, and the card and the page say Clarity's totals
+  include them (Clarity gives no split by address, so nothing is taken off). Addresses in these
+  tables have copy and open, as every other address in the dashboard. Who: sites with
+  Microsoft Clarity connected. Nothing to do; the site's developers can stop it at the source by
+  loading Clarity only on the live host. Checked: tests, and the independent audit
+  (`audit_clarity_pages.py`, run after every Clarity sync) now reads the same split, the
+  left-out counts and the tool page's days again by its own code.
+
+- **Overview's "From your tools" card shows up with the rest of the page (SKALD-114).** On
+  Overview › Summary and Today, each period click drew the page at once, but the card stayed
+  empty for about 7 seconds. Its answer (`integrations/yourtools/figures`) carried every row
+  of every table the tools gave: 3.5 MB on one site, 3.3 MB of it Microsoft Clarity's Pages,
+  sent unpacked (Skald never compresses the helper's answers, against BREACH), and it was asked
+  again on each click, though a tool's figures never follow the period. Now the card's answer,
+  and the admins' list in Settings › Leads & tools, carry each table without its rows: its
+  name, days, what the tool said and its count of figures. The page keeps the card's last
+  answer for the site, draws it with the page, and asks again quietly once it is a minute old;
+  a change in Settings › Leads & tools forgets it. Every row stays on the tool's own page, in
+  the mails and in MCP. Who: sites with a tool connected, most of all with Clarity. Nothing to
+  do. Checked: tests (the answers have no rows; the card draws the kept answer at once, asks
+  again once it is old, keeps a drawn card when a re-ask fails, drops it on a refusal, keeps
+  each site's apart, forgets it after a change in Settings); a local copy of the live data
+  (15 sites, 77 tool views: the same headline, changes, days and notes, 8.5 MB of answers
+  down to 73 KB; the card on one site 4.1 MB → 4.3 KB, drawn within 25 ms of a period click);
+  the tools' recheck audit still matches.
+
 ## 2.65.0 (2026-12-17)
 
 One overview of every site: All sites and Settings › Organisation › Overview show countries,

@@ -159,13 +159,13 @@ MARK = ('<svg width="28" height="28" viewBox="0 0 64 64" aria-hidden="true">'
 # (localStorage "ti-theme", set on <html> by _app/js/picker-theme.js, as the sign-in pages do).
 DARK = ("color-scheme:dark;--page:#0d1319;--surface:#141c24;--sunk:#1b252f;--ink:#e4eaf0;"
         "--ink-2:#a9b5c1;--ink-3:#8593a0;--rule:#26313c;--grid:#1e2832;--gap:#3a4652;"
-        "--good:#48b883;--warn:#d9a440;--bad:#ef6b63;"
+        "--good:#48b883;--warn:#d9a440;--bad:#ef6b63;--g-people:#3987e5;--focus:#e4eaf0;"
         "--shadow:0 1px 0 rgba(0,0,0,.3),0 10px 30px -14px rgba(0,0,0,.7)")
 
 CSS = """
 :root{color-scheme:light;--page:#edf0f3;--surface:#fbfcfd;--sunk:#e4e9ee;--ink:#17212b;
 --ink-2:#4f5d6b;--ink-3:#5a6672;--rule:#d8dfe6;--grid:#e6ebf0;--gap:#c3ccd5;--good:#1b7f52;
---warn:#9a6400;--bad:#c0352f;
+--warn:#9a6400;--bad:#c0352f;--g-people:#2a78d6;--focus:#17212b;--ease:cubic-bezier(.2,.7,.2,1);
 --shadow:0 1px 0 rgba(23,33,43,.04),0 8px 24px -12px rgba(23,33,43,.18);
 --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){DARK}}
@@ -249,6 +249,13 @@ white-space:nowrap}
 .pk-empty{padding:22px;border:1px solid var(--rule);border-radius:12px;background:var(--surface)}
 @media (max-width:600px){.pk-top{padding:12px 16px}main{padding:28px 16px 40px;gap:20px}
 h1{font-size:26px}.pk-grid{grid-template-columns:minmax(0,1fr);gap:14px}.pk-card{padding:18px}}
+.tip{position:fixed;z-index:60;pointer-events:none;min-width:140px;max-width:280px;background:var(--ink);
+color:var(--surface);border-radius:9px;padding:8px 10px;font-size:12.5px;box-shadow:var(--shadow);
+transform:translate(-50%,calc(-100% - 12px))}
+.tip .t-h{color:color-mix(in srgb,var(--surface) 70%,var(--ink));font-size:11.5px;margin-bottom:4px}
+.tip .t-r{display:flex;align-items:center;gap:8px}
+.tip .t-r b{font-variant-numeric:tabular-nums;font-weight:650;min-width:3ch}
+.tip .t-k{width:12px;height:3px;border-radius:2px;flex:none}
 """.replace("DARK", DARK)
 
 
@@ -330,7 +337,8 @@ def _groups(sites: list[dict], orgs: dict[str, str]) -> list[tuple[str, list[dic
 
 def render(sites: list[dict], now: datetime, who: str | None = None,
            add_href: str | None = None, title: str = "Choose a site", across: str = "",
-           orgs: dict[str, str] | None = None, allsites: dict | None = None) -> str:
+           orgs: dict[str, str] | None = None, allsites: dict | None = None,
+           app_ready: bool = True) -> str:
     """The picker page. `sites`: sites.json entries with `logo` and `today`
     (enrich); `who`: the signed-in email; `add_href`: where "Add a site"
     goes (an admin's Settings > Sites), or None for no card;
@@ -371,12 +379,16 @@ def render(sites: list[dict], now: datetime, who: str | None = None,
             "site's colour instead. Logos are fetched from each site itself, never from an outside "
             f'icon service. Updated {now:%H:%M %Z}.</p>')
     from . import webapp
-    v = webapp.versions()
+    # Versioned addresses only once the installed app is this code's (webapp.installed):
+    # before that, plain addresses, which nginx sends "no-cache" (SKALD-112).
+    v = webapp.versions() if app_ready else {}
     head = (f'<script src="_app/js/picker-theme.js?v={v.get("js/picker-theme.js", "")}"></script>')
     tabs, body, root = "", f"{grid}{across}{note}", ""
     if allsites and allsites.get("page"):
         title = "All sites"
-        head += (f'<link rel="stylesheet" href="_app/css/allsites.css?v={v.get("css/allsites.css", "")}">'
+        # Countries' world map (SKALD-112) is Real time's: its shapes' and colours' rules.
+        head += (f'<link rel="stylesheet" href="_app/css/realtime.css?v={v.get("css/realtime.css", "")}">'
+                f'<link rel="stylesheet" href="_app/css/allsites.css?v={v.get("css/allsites.css", "")}">'
                 f'<script type="module" src="_app/js/allsites-page.js?v='
                 f'{v.get("js/allsites-page.js", "")}"></script>')
         parts = [("sites", "", "Sites"), ("countries", "#sub=countries", "Countries")] + (

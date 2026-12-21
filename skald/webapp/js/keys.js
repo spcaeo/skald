@@ -27,8 +27,12 @@ const keyOf = (tab) => Object.keys(GO).find((x) => GO[x] === tab);
 // What this release added, shown once in the rail until opened. Newest first;
 // a third value names the Help guide (docs/help) the line links to.
 const NEW = {
-  id: "2026-12-17-2.65.0",
+  id: "2026-12-21-2.66.0",
   items: [
+    ["Your tools, a page each", "Overview › Your tools shows one tool's figures on its own page: Clarity day by day, each report in pages of 50 with a search, headers that stay in view, and rows from other addresses kept apart.", "your-tools"],
+    ["Your tools card comes at once", "Overview's \"From your tools\" card is drawn with the rest of the page, and a period click no longer fetches it again.", "your-tools"],
+    ["A world map of your sites", "All sites › Countries opens on a world map shaded by visitors; By country shows 20 countries a page, with a search by code or name.", "organisations"],
+    ["Tables fit smaller windows", "page addresses wrap at / ? & = instead of letter by letter, and the hammering list names each address once with how many user agents it used.", "security"],
     ["One overview of every site", "All sites (site menu) and Settings › Organisation › Overview show Countries, Tokens & assistants and Set-up across the sites you can see.", "organisations"],
     ["Each site's own tokens", "a site's AI assistants page lists only that site's tokens; the whole organisation's are apart, and you can revoke only a token whose sites are all yours.", "connections"],
     ["All sites follows your theme", "the All sites page uses the Light, Dark or System theme picked in the dashboard, with its own theme button and Sign out.", "sign-in-and-team"],

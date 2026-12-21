@@ -95,3 +95,20 @@ export function countryName(code) {
   if (NAMES[k]) return NAMES[k];
   try { regions ||= new Intl.DisplayNames(["en"], { type: "region" }); return regions.of(k) || k; } catch { return k; }
 }
+
+/* A city, as stored (logs.city_db): "Toronto, Ontario, CA" - the city, its region,
+   the country code last. cityCode -> "CA", cityPlace -> "Toronto, Ontario",
+   city -> "Toronto, Ontario, CAN" (the alpha-3 code, like every country); "Not recorded" for none. */
+export const cityCode = (label) => /, ([A-Z]{2})$/.exec(label || "")?.[1] || "";
+export const cityPlace = (label) => String(label || "").replace(/, [A-Z]{2}$/, "");
+export function city(label) {
+  if (!label || label === "Unknown") return "Not recorded";
+  if (label === "(all others)") return label;
+  const cc = cityCode(label);
+  return cc ? `${cityPlace(label)}, ${code3(cc)}` : cityPlace(label);
+}
+// The city in full, for a tooltip: "Toronto, Ontario, Canada".
+export const cityName = (label) => {
+  const cc = cityCode(label);
+  return cc ? `${cityPlace(label)}, ${countryName(cc)}` : city(label);
+};

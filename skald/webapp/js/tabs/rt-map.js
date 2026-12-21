@@ -25,7 +25,7 @@
 
 import { h, n, tip, untip, reduced } from "../ui.js";
 import { WORLD } from "../../vendor/world-110m.js";
-import { country, countryName, cityCode, cityName } from "./readers.js";
+import { code3 as country, countryName, cityCode, cityName } from "../countries.js";
 
 const NS = "http://www.w3.org/2000/svg";
 const STEPS = 5;
@@ -73,8 +73,9 @@ export function project(lon, lat) {
 // The cities a map can place: a known point, not the folded tail.
 export const placed = (cities) => Object.entries(cities || {}).filter(([k, r]) => k !== "(all others)" && Number.isFinite(r?.lat) && Number.isFinite(r?.lon) && r.visits > 0);
 
-// unit: what a country's number counts ("leads", Leads & sales > Leads); live: false leaves out the "active now" bubbles and words.
-export function worldMap({ onPick, onCity, onHover, label = "World map of today's visits", unit = "", live: activeNow = true } = {}) {
+// unit: what a country's number counts ("leads", Leads & sales > Leads); live: false leaves out the "active now" bubbles and words;
+// more(cc, row): extra tooltip lines [{value, label}] (All sites › Countries: the share of all visitors), read aloud too.
+export function worldMap({ onPick, onCity, onHover, label = "World map of today's visits", unit = "", live: activeNow = true, more = null } = {}) {
   const one = unit ? unit.replace(/s$/, "") : "visit", many = unit || "visits today";
   const box = svg("svg", { viewBox: `0 0 ${WORLD.width} ${WORLD.height}`, class: "rt-svg", role: "group", "aria-label": label });
   const land = svg("g", { class: "rt-land" });
@@ -101,13 +102,15 @@ export function worldMap({ onPick, onCity, onHover, label = "World map of today'
   const words = (cc) => {
     const row = data[cc] || { visits: 0, active: 0 };
     const counted = unit ? `${n(row.visits)} ${row.visits === 1 ? one : many}` : `${n(row.visits)} visit${row.visits === 1 ? "" : "s"} today`;
-    return [`${country(cc)}, ${countryName(cc)}`, counted, ...(activeNow ? [`${n(row.active)} active in the last 30 minutes`] : [])];
+    return [`${country(cc)}, ${countryName(cc)}`, counted, ...(activeNow ? [`${n(row.active)} active in the last 30 minutes`] : []),
+      ...(more ? more(cc, row).map((r) => `${r.value} ${r.label}`) : [])];
   };
   const show = (cc, x, y) => {
     const [name, v, a] = words(cc);
     const row = data[cc] || {};
     tip(x, y, name, [{ color: row.visits ? "var(--g-people)" : null, value: n(row.visits || 0), label: many },
-      ...(activeNow ? [{ color: row.active ? "var(--rt-live)" : null, value: n(row.active || 0), label: "active in the last 30 minutes" }] : [])]);
+      ...(activeNow ? [{ color: row.active ? "var(--rt-live)" : null, value: n(row.active || 0), label: "active in the last 30 minutes" }] : []),
+      ...(more ? more(cc, row).map((r) => ({ color: null, ...r })) : [])]);
     return a ? `${name}: ${v}, ${a}` : `${name}: ${v}`;
   };
   const target = (e) => e.target.closest?.("[data-cc]");

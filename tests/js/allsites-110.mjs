@@ -112,17 +112,86 @@ assert.ok(all.indexOf("By site") < all.indexOf("By country"), "By site comes fir
 assert.ok(all.includes("not recorded"), "a site with no verified day says so");
 assert.ok(all.includes("6 of 7 days verified"));
 
-// More than 15 countries: the first 15, then a button that shows the rest.
-const many = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [String.fromCharCode(65 + i) + "Q", 20 - i]));
+// SKALD-112: By country, 20 countries a page and a search by code or name (owner's review, 21 Dec).
+const many = Object.fromEntries(Array.from({ length: 45 }, (_, i) => [`${String.fromCharCode(65 + Math.floor(i / 26))}${String.fromCharCode(65 + (i % 26))}`, 100 - i]));
+many.IN = 1; many.US = 200; many.Unknown = 7; many["(all others)"] = 3;
 answers.countries = { ok: true, range: "30d", orgs: [{ id: 1, name: "Alpha", sites: [{ site: "a.example", days: 30, verified: 30, withheld: 0, missing: 0, countries: many }] }] };
+forget();
 host = view("countries", ctx({ ovr: "30d" }));
 await settle(); await settle();
-const rows = () => host.querySelectorAll("tr[data-more]");
-assert.equal(rows().length, 5);
-assert.ok(rows().every((r) => r.hidden), "the rest wait for the button");
-const more = host.querySelectorAll("button").find((b) => b.textContent === "Show all 20 countries");
-more.click();
-assert.ok(rows().every((r) => !r.hidden));
+const bodyRows = () => host.querySelectorAll("tbody tr[data-cc]");
+const tables = () => host.querySelectorAll("table");
+const byCountryRows = () => tables().at(-1).querySelectorAll("tbody tr[data-cc]");
+const nCountries = Object.keys(many).length;            // 49, the US and IN included
+assert.equal(byCountryRows().length, 20, "one page: 20 countries");
+assert.equal(byCountryRows()[0].dataset.cc, "US", "most first");
+all = text(host);
+assert.ok(all.includes(`${nCountries} countries`) && all.includes(`Showing 1–20 of ${nCountries}`));
+assert.ok(!all.includes("Show all"), "no more 'Show all' button");
+const pagerBtn = (w) => host.querySelectorAll("nav.ovw-pager button").find((b) => b.textContent === w);
+assert.ok(pagerBtn("‹ Previous").hasAttribute("disabled"));
+pagerBtn("Next ›").click();
+assert.equal(byCountryRows().length, 20);
+assert.equal(document.activeElement, pagerBtn("Next ›"), "focus stays on Next, drawn again");
+assert.ok(text(host).includes(`Showing 21–40 of ${nCountries}`));
+pagerBtn("3").click();
+assert.equal(byCountryRows().length, nCountries - 40, "the last page holds the rest");
+assert.ok(pagerBtn("Next ›").hasAttribute("disabled"));
+assert.equal(document.activeElement, pagerBtn("3"), "the page's own button, as it is the one pressed");
+assert.equal(byCountryRows().at(-1).dataset.cc, "Unknown", "no country: last, whatever its number");
+pagerBtn("‹ Previous").click(); pagerBtn("‹ Previous").click();
+assert.equal(document.activeElement.getAttribute("aria-current"), "page", "Previous now off: focus on page 1");
+assert.equal(document.activeElement.textContent, "1");
+// The search: a code (alpha-2 or alpha-3) or a name, case ignored; the pages start again.
+const search = host.querySelector("input.ovw-search");
+const typed = (v) => { search.value = v; search.dispatchEvent(new Event("input")); };
+typed("ind");
+assert.deepEqual(byCountryRows().map((r) => r.dataset.cc), ["IN"], "India by its alpha-3 code");
+assert.ok(text(host).includes(`1 of ${nCountries} countries match`));
+assert.ok(host.querySelector("nav.ovw-pager").hidden, "one page: no pager");
+typed("UNITED STATES");
+assert.deepEqual(byCountryRows().map((r) => r.dataset.cc), ["US"]);
+typed("zz-none");
+assert.equal(byCountryRows().length, 0);
+assert.ok(text(host).includes('No country matches "zz-none"'));
+typed("");
+assert.equal(byCountryRows().length, 20);
+// A row opens its split by site.
+const usBtn = byCountryRows()[0].querySelector("button");
+usBtn.click();
+assert.equal(byCountryRows()[0].querySelector("button").getAttribute("aria-expanded"), "true");
+assert.equal(document.activeElement, byCountryRows()[0].querySelector("button"), "focus stays on the row opened");
+assert.ok(text(host).includes("Split by site: a.example 200"));
+
+// The world map: shaded from the very figures of By country, no "active now" bubbles; not
+// drawn: no country, the folded tail, a code with no shape. Hover: name, visitors, share.
+const { mapFigures } = await import("../../skald/webapp/js/tabs/allsites.js");
+const mf = mapFigures(D.countryTables(answers.countries.orgs));
+assert.equal(mf.on.US.visits, 200);
+assert.equal(mf.on.IN.visits, 1);
+assert.ok(!("Unknown" in mf.on) && !("(all others)" in mf.on));
+const tableTotal = D.countryTables(answers.countries.orgs).total;
+assert.equal(Object.values(mf.on).reduce((a, r) => a + r.visits, 0) + mf.offTotal, tableTotal, "map + not on the map = the table's total");
+assert.ok(text(host).includes("World map") && text(host).indexOf("World map") < text(host).indexOf("By site"), "the map comes first");
+assert.ok(text(host).includes(`Not on the map: ${mf.offTotal.toLocaleString("en-US")} visitors`));
+const land = host.querySelector("g.rt-land");
+const shape = (cc) => land.querySelectorAll(`[data-cc="${cc}"]`)[0];
+assert.ok(shape("US").getAttribute("class").includes("s5"), "the top country, darkest");
+assert.ok(shape("IN").getAttribute("class").match(/ s[1-5]$/), "a country with visitors is shaded");
+assert.ok(shape("FR").getAttribute("class").endsWith(" s0"), "no visitors: not shaded");
+assert.equal(host.querySelectorAll("circle.rt-bub").length, 0, "not live: no bubbles");
+assert.match(shape("US").getAttribute("aria-label"), /USA, United States, 200 visitors, .*% of all visitors/);
+// A click on India (on page 3, behind a search) clears the search, shows its page, opens its row.
+typed("united");
+land.dispatchEvent(Object.assign(new Event("click"), { target: shape("IN") }));
+assert.equal(search.value, "", "the search is cleared");
+const inRow = byCountryRows().find((r) => r.dataset.cc === "IN");
+assert.ok(inRow, "India's page is shown");
+assert.equal(inRow.querySelector("button").getAttribute("aria-expanded"), "true");
+assert.equal(document.activeElement, inRow.querySelector("button"), "focus on the opened row");
+// A country with no visitors does nothing.
+land.dispatchEvent(Object.assign(new Event("click"), { target: shape("FR") }));
+assert.ok(byCountryRows().find((r) => r.dataset.cc === "IN"), "still on India's page");
 
 // A filter draws from the answer kept, without asking again.
 forget();

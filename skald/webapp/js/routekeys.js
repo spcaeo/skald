@@ -48,6 +48,8 @@ export const ROUTE_KEYS = [
   { key: "arw", kind: "tab", owner: "tabs/aiready.js", means: "AI & bots > Assistants, Pages AI can't read well: the problem shown (copy, 404, errors, robots, slow; every one when absent)" },
   { key: "net", kind: "tab", owner: "tabs/tr-social.js", means: "Traffic > Sources: the social network open under the grid (x, linkedin, facebook, ...; with src_seg=social)" },
   { key: "pubfrom", kind: "tab", owner: "tabs/tr-pages.js", means: "Traffic > Pages: published from" },
+  { key: "yt", kind: "tab", owner: "tabs/ov-tool-page.js", means: "Overview › Your tools: the tool shown, by its id (clarity, ga4, vercel, calendly, resend); the first connected when absent", example: "clarity" },
+  { key: "yday", kind: "tab", owner: "tabs/ov-tool-page.js", means: "Overview › Your tools: the day shown for a tool asked one day at a time (Microsoft Clarity), YYYY-MM-DD; the newest kept when absent", example: "2026-12-20" },
   { key: "pubto", kind: "tab", owner: "tabs/tr-pages.js", means: "Traffic > Pages: published to" },
   { key: "chgfrom", kind: "tab", owner: "tabs/tr-pages.js", means: "Traffic > Pages: changed since (the website's date, else the sitemap's lastmod)" },
   { key: "psort", kind: "tab", owner: "tabs/tr-pages.js", means: "Traffic > Pages: the landing pages' order: visits (most visits, when absent), rising, falling (both need Compare), changed (recently changed) or work (needs work)" },
@@ -127,7 +129,7 @@ export const ROUTE_KEYS = [
   { key: "setup", kind: "overlay", owner: "tabs/setup-dialogs.js, tabs/sitesadmin.js", means: "a Set up dialog (finish: Finish set-up, Who will do it?, for every open line; finish-<act>: for one line; finish-tools: Leads & tools' Connect a tool, the lead hook and your own tools; logs, assets, rsc, countries, script, lead, mail, privacy, search, journeys; tool-<id>: connect one of your own tools (tool-ga4); pack: the set-up in one zip; all: one line for your AI agent for every open line); on Settings › Sites, the Add a site wizard (new, or a site's name); a site's name on any tab is its wizard too (Set up with your AI agent)", example: "rsc" },
   { key: "tool", kind: "overlay", owner: "tabs/set-leads.js", means: "Settings › Leads & tools: one tool's details (its id: site, calendly, stripe...; your-<id>: one of your own tools, your-ga4), or webhooks (Send each lead out), search (Search Console and Bing), checks (every check)", example: "calendly" },
   // SKALD-55: Overview's From your tools: one tool's figures in full (every table it gave).
-  { key: "ytool", kind: "overlay", owner: "tabs/ov-tools-drawer.js", means: "Overview › From your tools: one of your own tools' figures in a drawer, by its id (ga4, vercel, calendly, resend): its totals against the days before, and every table it gave", example: "ga4" },
+  { key: "ytool", kind: "overlay", owner: "routes.js", means: "old (SKALD-55's drawer): opens Overview › Your tools for that tool (yt), on any tab", example: "ga4" },
   // SKALD-56: Traffic › Agent files, one file's drawer, by its path.
   { key: "afile", kind: "overlay", owner: "tabs/agent-files-drawer.js", means: "Traffic › Agent files: one file made for machines in a drawer, by its path (a Markdown copy, an OKF file, llms.txt, an agent card): its requests over the period, its answers, who fetched it", example: "/okf/index.md" },
   // 2.43: recorded journeys (tabs/recorded.js); never an address, an email or an ID the site made.

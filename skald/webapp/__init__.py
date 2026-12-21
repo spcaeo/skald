@@ -334,6 +334,18 @@ def _stale(path: Path, minutes: int = 60) -> bool:
         return False
 
 
+def installed(out) -> bool:
+    """True when `out`'s _app holds this code's files (its VERSION names this version).
+    A page made outside the app shells (the All sites page, site_picker.py) names
+    `?v=` addresses only then: right after an upgrade, until the first live run installs
+    the app, the files there are the old ones, and a browser would keep the old text at
+    the new address for a year (SKALD-112)."""
+    try:
+        return (Path(out) / SHARED / VERSION_FILE).read_text(encoding="utf-8").strip() == _version()
+    except (OSError, TypeError):
+        return False
+
+
 def install(out: Path, sites: list[str]) -> list[Path]:
     """Copy the app into `out` and write each site's shell. Paths written."""
     out = Path(out)

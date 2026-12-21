@@ -235,14 +235,16 @@ export default function quality(m, s) {
         { key: "day", label: "Day", cls: "q-day", fmt: (v) => long(v) },
         { key: "grade", label: "Grade", type: "badge", sort: (x) => ["red", "amber", "green", "none"].indexOf(grade(x)[0]), fmt: (_, x) => h("span", { class: `q-tag q-${grade(x)[0]}` }, GRADE[grade(x)[0]]), csv: (x) => grade(x)[0] },
         // Why next to its grade: on screen at any width, never past the right edge.
-        { key: "why", label: "Why", cls: "q-why", sort: (x) => grade(x)[1].join("; "), fmt: (_, x) => grade(x)[1].join("; "), csv: (x) => grade(x)[1].join("; ") },
+        // SKALD-113: a period of good days only leaves Why empty: it takes no width then.
+        { key: "why", label: "Why", cls: days.some((d) => grade(d)[1].length) ? "q-why" : "q-why q-none", sort: (x) => grade(x)[1].join("; "), fmt: (_, x) => grade(x)[1].join("; "), csv: (x) => grade(x)[1].join("; ") },
         { key: "lines", label: "Lines", num: true },
         { key: "unparsed", label: "Unreadable", num: true, fmt: (v, x) => (v == null ? "-" : `${n(v)} (${fmtPct(share(x))})`) },
         { key: "duplicates", label: "Duplicates", num: true },
         // Lines repeating an earlier line's request id, dropped before counting (null: collected before this was recorded).
         { key: "duplicates_removed", label: "Duplicates removed", num: true, fmt: (v) => (v == null ? h("span", { class: "muted", title: "Not recorded on this day" }, "not recorded") : n(v)), csv: (x) => x.duplicates_removed ?? "" },
         // Browser-like requests whose visit never rendered a page, moved to bots (null: collected before this rule).
-        { key: "not_rendered", label: "Browser-like requests moved to bots", num: true, sort: (x) => x.not_rendered?.requests ?? null,
+        // Headers of at most two lines (SKALD-113): the short name on screen, the whole in its tooltip and the CSV.
+        { key: "not_rendered", label: "Moved to bots", csvLabel: "Browser-like requests moved to bots", title: "Browser-like requests moved to bots: their visit never showed a page", num: true, sort: (x) => x.not_rendered?.requests ?? null,
           fmt: (v) => (v == null ? h("span", { class: "muted", title: "Not recorded on this day" }, "not recorded") : h("span", { title: movedNote(v) }, `${n(v.requests)} (${n(v.readers)} visits)`)),
           csv: (x) => x.not_rendered?.requests ?? "" },
         // 2.35: requests shaped like pages that the site's not-a-page list kept out of the page views (Settings > Data > What counts), by entry.
@@ -253,7 +255,7 @@ export default function quality(m, s) {
         { key: "gaps", label: "Silent stretches", num: true, sort: (x) => x.gaps?.length ?? null, fmt: (v) => (v == null ? "-" : v.length ? h("span", { class: "gaps", title: v.map((g) => `${g.from}-${g.to}`).join(", ") }, v.length > 2 ? `${n(v.length)}: ${v[0].from}-${v[0].to} and ${n(v.length - 1)} more` : v.map((g) => `${g.from}-${g.to}`).join(", ")) : "0"), csv: (x) => (x.gaps || []).map((g) => `${g.from}-${g.to}`).join(" ") },
         { key: "audit", label: "Audit", fmt: (v) => (v ? AUDIT[v.state] || v.state : "-"), csv: (x) => x.audit?.state || "" },
         // SKALD-34: only for a site that sends to the log endpoint (some day recorded).
-        ...(days.some((d) => d.intake_refused != null) ? [{ key: "intake_refused", label: "Refused at the log endpoint", num: true, sort: (x) => (x.intake_refused == null ? null : intakeTotal(x.intake_refused)),
+        ...(days.some((d) => d.intake_refused != null) ? [{ key: "intake_refused", label: "Refused at the log endpoint", cls: "q-wide", num: true, sort: (x) => (x.intake_refused == null ? null : intakeTotal(x.intake_refused)),
           fmt: (v) => (v == null ? h("span", { class: "muted", title: "Not recorded on this day" }, "not recorded") : h("span", { title: intakeWhy(v) || "None" }, intakeWords(v))),
           csv: (x) => (x.intake_refused == null ? "" : intakeTotal(x.intake_refused)) }] : []),
       ], { caption: "Data quality by day", rows: days.slice().reverse().map((d) => ({ ...d, __k: d.day })), file: `data-quality-${r.first}-to-${r.last}.csv`, sortKey: "day", dir: -1, limit: 10,

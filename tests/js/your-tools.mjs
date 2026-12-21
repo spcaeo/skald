@@ -74,6 +74,7 @@ assert.ok(line.querySelector(".ua-copy"), "a copy icon on a figure");
 
 // withheld: its words, no figure
 figures = { ok: true, site: SITE, tools: [{ ...GA, state: "withheld", pill: "bad", words: "Withheld", withheld: "Withheld: Skald's recheck did not match.", headline: [] }] };
+T.forgetFigures();          // the page keeps the last answer (SKALD-114)
 card = T.toolsCard();
 await tick(40);
 assert.equal(card.querySelectorAll(".yt-fig").length, 0);
@@ -81,6 +82,7 @@ assert.ok(card.textContent.includes("Withheld: Skald's recheck did not match."))
 
 // none connected: one quiet line with Connect (2.43, js/ui/connect.js, need tools)
 figures = { ok: true, site: SITE, tools: [], connected: 0 };
+T.forgetFigures();          // the page keeps the last answer (SKALD-114)
 card = T.toolsCard({ site: SITE, x: {} });
 await tick(40);
 const none = card.querySelector('.ui-conn-line[data-need="tools"]');
@@ -127,6 +129,13 @@ prop.dispatchEvent(new Event("input"));
 button(dialog(), "Next").click();
 await tick(60);
 assert.deepEqual(posted.find(([p]) => p === "integrations/yourtools/key"), ["integrations/yourtools/key", { site: SITE, tool: "ga4", key: '{"type": "service_account"}', options: { property: "123456789" } }]);
+// SKALD-114: the POST forgot Overview's kept answer (drawn at once until now): the card asks again
+{
+  const c = T.toolsCard({ site: SITE, x: {} });
+  assert.equal(c.children.length, 0, "nothing kept after a change in Leads & tools");
+  await tick(40);
+  assert.ok(T.toolsCard({ site: SITE, x: {} }).children.length > 0, "kept again once asked");
+}
 // 2.44: "Key saved.", and whether the tool answered yet follows by itself (sites/arrived tool:ga4).
 assert.ok(dialog().textContent.includes("Key saved."));
 assert.ok(posted.some(([p, b]) => p === "sites/arrived" && b.what === "tool:ga4"));

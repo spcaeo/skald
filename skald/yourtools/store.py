@@ -11,7 +11,8 @@ so nothing a tool says can reach the log's tables or counts.
            where in the answer each was read (`src`, `name_src`, `dim_src`: JSON
            pointers), for recount.py to read again by its own code.
 
-`latest(db, site, tool)` gives each report's newest answer with its figures.
+`latest(db, site, tool)` gives each report's newest answer with its figures; `on_day` one
+period's, `periods` the periods kept (SKALD-111).
 """
 from __future__ import annotations
 
@@ -99,16 +100,34 @@ def latest(db, site: str, tool: str) -> list[dict]:
         " SELECT b.id FROM answers b WHERE b.site = a.site AND b.tool = a.tool"
         " AND b.report = a.report ORDER BY COALESCE(b.end, '') DESC, b.fetched_at DESC,"
         " b.id DESC LIMIT 1) ORDER BY report", (site, tool)).fetchall()
-    out = []
-    for r in rows:
-        figs = db.execute("SELECT name, label, dim, value, src, name_src, dim_src, rank "
-                          "FROM figures WHERE answer_id = ? ORDER BY rank IS NOT NULL, rank, "
-                          "rowid", (r["id"],)).fetchall()
-        out.append({"id": r["id"], "report": r["report"], "period": r["period"],
-                    "start": r["start"], "end": r["end"], "fetched_at": r["fetched_at"],
-                    "flags": json.loads(r["flags"] or "{}"), "note": r["note"],
-                    "sha256": r["sha256"], "figures": [dict(f) for f in figs]})
-    return out
+    return [_answer(db, r) for r in rows]
+
+
+def _figures(db, answer_id: int) -> list[dict]:
+    return [dict(f) for f in db.execute(
+        "SELECT name, label, dim, value, src, name_src, dim_src, rank FROM figures WHERE "
+        "answer_id = ? ORDER BY rank IS NOT NULL, rank, rowid", (answer_id,))]
+
+
+def _answer(db, r) -> dict:
+    return {"id": r["id"], "report": r["report"], "period": r["period"], "start": r["start"],
+            "end": r["end"], "fetched_at": r["fetched_at"],
+            "flags": json.loads(r["flags"] or "{}"), "note": r["note"], "sha256": r["sha256"],
+            "figures": _figures(db, r["id"])}
+
+
+def periods(db, site: str, tool: str) -> list[str]:
+    """The periods (a day-by-day tool's UTC days) any answer is kept for, oldest first
+    (SKALD-111: the tool page's day picker)."""
+    return [r[0] for r in db.execute("SELECT DISTINCT period FROM answers WHERE site = ? AND "
+                                     "tool = ? ORDER BY period", (site, tool))]
+
+
+def on_day(db, site: str, tool: str, period: str) -> list[dict]:
+    """Each report's answer kept for one period, as latest() gives them (SKALD-111)."""
+    rows = db.execute("SELECT * FROM answers WHERE site = ? AND tool = ? AND period = ? "
+                      "ORDER BY report", (site, tool, period)).fetchall()
+    return [_answer(db, r) for r in rows]
 
 
 def body(db, answer_id: int) -> dict | None:

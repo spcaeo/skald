@@ -1,6 +1,6 @@
 // SKALD-109: the UI/UX sweep's fixes that live in JS, run in node (no network):
-//  - a tool's "all its figures" drawer: a long report draws its first 50 rows, then
-//    "Show all (N)" / "Show fewer"; the row's name is a th.yt-dim (wrapped by the CSS)
+//  - (a tool's "all its figures" drawer and its "Show all (N)": replaced by the tool's own page
+//    in pages of 50 rows, SKALD-111, tests/js/tool-page.mjs)
 //  - the page drawer's Clarity days: an address on another host (a developer's localhost)
 //    keeps its host, the site's own address shows short
 //  - Events: the days left out, each reason said once, runs of days as "16–26 Nov"
@@ -19,7 +19,6 @@ Element.prototype.close = function close() { this.open = false; };
 globalThis.matchMedia = () => ({ matches: true, addEventListener() {}, addListener() {} });
 
 const APP = "../../skald/webapp/js";
-const D = await import(`${APP}/tabs/ov-tools-drawer.js`);
 const PC = await import(`${APP}/tabs/page-clarity.js`);
 const EV = await import(`${APP}/tabs/events.js`);
 const PD = await import(`${APP}/period-dates.js`);
@@ -27,42 +26,6 @@ const SK = await import(`${APP}/ui/skeleton.js`);
 
 const all = (el, sel) => [...el.querySelectorAll(sel)];
 const text = (el) => el.textContent.replace(/\s+/g, " ").trim();
-
-// ---- the tool drawer: 120 rows → the first 50, then all, then back
-{
-  const fig = (name, label, value, dim = null, rank = null) => ({ name, label, value, dim, rank });
-  const rows = Array.from({ length: 120 }, (_, i) => [`https://${SITE}/page-${i}/?cta=${"x".repeat(200)}`, 120 - i]);
-  const t = { id: "clarity", name: "Microsoft Clarity", counted_from: "Counted from: Microsoft Clarity", pill: "good", words: "Answering", ago: "1 h ago",
-    period: { start: "2026-12-13", end: "2026-12-14" },
-    reports: { pages: { title: "Pages", flags: [], figures: [fig("views", "Views", 7000), ...rows.map(([dim, v], i) => fig("views", "Views", v, dim, i))] } } };
-  const body = document.createElement("div");
-  body.append(...D.toolFigures(t));
-  const sec = body.querySelector('[data-report="pages"]');
-  assert.equal(D.SHOWN, 50);
-  assert.equal(all(sec, "tbody tr").length, 50, "the first 50 rows");
-  assert.equal(all(sec, 'tbody th.yt-dim[scope="row"]').length, 50, "the row's name is a th.yt-dim");
-  const btn = sec.querySelector("button.yt-more");
-  assert.ok(btn, "a Show all button");
-  assert.equal(text(btn), "Show all (120)");
-  assert.equal(btn.getAttribute("aria-expanded"), "false");
-  assert.equal(btn.getAttribute("aria-label"), "Show all 120 pages", "each report's button names its table");
-  assert.match(text(sec.querySelector(".note")), /^The top 120 rows, in the order Microsoft Clarity gave them \(the first 50 until you show all\); the total is the one Microsoft Clarity gave/);
-  btn.dispatchEvent(new Event("click"));
-  assert.equal(all(sec, "tbody tr").length, 120, "all rows");
-  assert.equal(text(btn), "Show fewer");
-  assert.equal(btn.getAttribute("aria-expanded"), "true");
-  assert.equal(btn.getAttribute("aria-label"), "Show fewer pages");
-  assert.equal(text(sec.querySelector("tbody tr th")), rows[0][0], "the tool's own order");
-  btn.dispatchEvent(new Event("click"));
-  assert.equal(all(sec, "tbody tr").length, 50, "back to 50");
-  assert.ok(sec.querySelector("tfoot"), "the tool's own total stays");
-  // A short report: no button.
-  const t2 = { ...t, reports: { pages: { title: "Pages", flags: [], figures: [fig("views", "Views", 3, "/a", 0)] } } };
-  const b2 = document.createElement("div");
-  b2.append(...D.toolFigures(t2));
-  assert.equal(b2.querySelector("button.yt-more"), null);
-  assert.doesNotMatch(text(b2.querySelector(".note")), /until you show all/);
-}
 
 // ---- the page drawer's Clarity days: another host keeps its host
 {

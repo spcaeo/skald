@@ -137,7 +137,7 @@ What was tried beyond looking around:
 - **Login and form hammering**: 20 or more POSTs to a login or form path (sign in, password, sign-up, contact...) from one address within 5 minutes.
 - **Bursts**: 300 or more requests from one address within 60 seconds. Search engines, AI crawlers and your own traffic are left out.
 
-Each one shows the address (owners and admins), when, how many, and what the server answered. A hammering episode answered with 401 or 403 means your login said no; answered with 200 or 302, check whether a sign-in worked. The thresholds can be changed in the config's `security:` section.
+Each one shows the address (owners and admins), when, how many, and what the server answered. An address is named once, with how many user agents it used when it changed its user agent between requests ("203.0.113.7 (153 user agents)"); a row of more than five addresses shows the first five and "and N more", all of them on hover and in the CSV. Without access to addresses, a row says how many suspects it has ("153 suspects"). A hammering episode answered with 401 or 403 means your login said no; answered with 200 or 302, check whether a sign-in worked. The thresholds can be changed in the config's `security:` section.
 
 ### Log signs worth a look
 

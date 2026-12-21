@@ -28,7 +28,8 @@ const HELP_TEXT = "A scanner is an address and user agent that asked for at leas
 export const label = (r) => `${r.ip ? r.ip : r.removed ? "(removed)" : `Not shown (${short(r.days[0])} #${r.refs[0].split("#")[1]})`}${r.cdn ? ` (${r.cdn} edge)` : ""}`;
 // SKALD-22: one address on several rows (one per user agent): show the agent that splits them.
 const shared = (rows) => { const seen = new Map(); for (const r of rows) if (r.ip) seen.set(r.ip, (seen.get(r.ip) || 0) + 1); return [...seen.values()].some((k) => k > 1); };
-const agentShort = (ua) => (ua ? String(ua).slice(0, 60) + (String(ua).length > 60 ? "…" : "") : "-");
+// One line cut with "…" (app.css .cell-cut), the whole user agent on hover and in the search (SKALD-113).
+const agentShort = (ua) => (ua ? h("span", { class: "cell-cut", title: String(ua) }, String(ua)) : "-");
 
 export function flags(r) {
   const out = [];
@@ -75,11 +76,12 @@ export function rowsTable(rows, f, s) {
     { key: "last", label: "Last seen", type: "date", fmt: (v) => at(v), hide: true },
     { key: "requests", label: "Requests", num: true },
     { key: "probes", label: "Probes", num: true },
-    { key: "categories", label: "Looked for", fmt: (v) => topOf(v), sort: (r) => topOf(r.categories), csv: (r) => topOf(r.categories, 9) },
-    { key: "status", label: "Answered", fmt: (v) => answered(v), sort: (r) => r.status?.["2xx"] || 0 },
-    { key: "flags", label: "Signs", fmt: (v, r) => flags(r).join(", ") || "-", sort: (r) => flags(r).length },
+    { key: "categories", label: "Looked for", cls: "words", fmt: (v) => topOf(v), sort: (r) => topOf(r.categories), csv: (r) => topOf(r.categories, 9) },
+    { key: "status", label: "Answered", cls: "words", fmt: (v) => answered(v), sort: (r) => r.status?.["2xx"] || 0 },
+    { key: "flags", label: "Signs", cls: "words", fmt: (v, r) => flags(r).join(", ") || "-", sort: (r) => flags(r).length },
   ], { caption: "Scanners", ns: "sxs", file: "scanners.csv", rows, sortKey: "probes", dir: -1, limit: 20, onRow: (r) => detail(r, f),
-    placeholder: "Search addresses, countries, what they looked for",
+    // Short enough for the box (SKALD-113: "Search addresses, countries, what th…" was cut).
+    placeholder: "Search address, country, probe",
     empty: s.sxc ? "No scanner looked for that in this period." : "No scanner in this period." });
 }
 
