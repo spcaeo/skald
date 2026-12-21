@@ -18,6 +18,12 @@ answers by its own code. Per answer:
            off, when that one has rows (search/page_panel.py's rule)
   links    Clarity's own pages for the project (dashboard, heatmaps, recordings) when
            the connection names the project's ID: the heatmap itself stays in Clarity
+  left_out SKALD-111: only the site's own rows are the page's (tool_page.py OTHER HOSTS:
+           a path, or an address on one of the site's hosts). Clarity answers for the
+           whole project, so the site's developers' localhost, LAN and preview copies of
+           the same path come too: they are left out of `days`, and counted here
+           ({rows, hosts}: the other addresses with this path over the days shown), never
+           dropped silently. Each day says its own `left_out` count
 
 {"connected": false} when Clarity was never connected for the site; {"withheld": ...}
 while the recheck of its answers does not match (nothing is shown).
@@ -29,6 +35,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from . import conn, store
 from .tool_clarity import project_link
+from .tool_page import host_of, is_own, own_hosts
 
 TOOL = "clarity"
 REPORT = "pages"
@@ -67,7 +74,8 @@ def _rows(db, site: str, first: date) -> list:
     ).fetchall()
 
 
-def answer(history_folder, site: str, path: str, days=DEFAULT_DAYS, now=None) -> dict:
+def answer(history_folder, site: str, path: str, days=DEFAULT_DAYS, now=None,
+           config: dict | None = None) -> dict:
     path = str(path or "").split("?", 1)[0].split("#", 1)[0]
     if not path.startswith("/") or len(path) > 2000:
         return {"ok": False, "error": "path is a page's path, starting with /"}
@@ -88,28 +96,38 @@ def answer(history_folder, site: str, path: str, days=DEFAULT_DAYS, now=None) ->
                            "match (skald tools audit). Nothing from Clarity is shown until it "
                            "does.")
         return out
-    out.update(read(history_folder, site, path, days, now))
+    out.update(read(history_folder, site, path, days, now, own_hosts(config, site)))
     return out
 
 
-def read(history_folder, site: str, path: str, days: int, now=None) -> dict:
-    """{address, first, last, days}: the page's rows of the kept answers (the audit's
-    comparison: no gate)."""
+def read(history_folder, site: str, path: str, days: int, now=None,
+         hosts: set[str] | None = None) -> dict:
+    """{address, first, last, days, left_out}: the page's rows of the kept answers, the
+    site's own only (`hosts`: tool_page.own_hosts; None: the site's name alone), and
+    how many other addresses had the same path (the audit's comparison: no gate)."""
+    hosts = own_hosts(None, site) if hosts is None else hosts
     out: dict = {}
     today = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).date()
     first = today - timedelta(days=days - 1)
     db = store.reader(history_folder)
     kept: dict = {}
+    own: dict = {}                      # address -> the site's own
     if db is not None:
         try:
             for r in _rows(db, site, first):
                 figs = db.execute("SELECT name, label, dim, value, rank FROM figures WHERE "
                                   "answer_id = ? AND dim IS NOT NULL ORDER BY rank, rowid",
                                   (r["id"],)).fetchall()
+                mine, others = [], []
+                for f in figs:
+                    dim = f["dim"]
+                    if dim not in own:          # each address once, not once per figure
+                        own[dim] = is_own(dim, hosts)
+                    (mine if own[dim] else others).append(dict(f))
                 kept[r["period"]] = {"start": r["start"], "end": r["end"],
                                      "top_rows": bool(json.loads(r["flags"] or "{}")
                                                       .get("top_rows")),
-                                     "figures": [dict(f) for f in figs]}
+                                     "figures": mine, "others": others}
         finally:
             db.close()
     address = path
@@ -119,6 +137,7 @@ def read(history_folder, site: str, path: str, days: int, now=None) -> dict:
     first = max(first, min((date.fromisoformat(p) for p in kept), default=today))
     out["first"], out["last"] = first.isoformat(), today.isoformat()
     out["days"] = []
+    gone: dict = {}                     # other address -> its host
     day = today
     while day >= first:
         got = kept.get(day.isoformat())
@@ -127,8 +146,12 @@ def read(history_folder, site: str, path: str, days: int, now=None) -> dict:
             one.update(start=got["start"], end=got["end"], top_rows=got["top_rows"],
                        rows=_page_rows(got["figures"], address))
             one["not_listed"] = not one["rows"]
+            others = {f["dim"] for f in got["others"] if page_path(f["dim"]) == address}
+            one["left_out"] = len(others)
+            gone.update({d: host_of(d) or str(d) for d in others})
         out["days"].append(one)
         day -= timedelta(days=1)
+    out["left_out"] = {"rows": len(gone), "hosts": sorted(set(gone.values()))}
     return out
 
 

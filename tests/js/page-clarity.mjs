@@ -8,6 +8,8 @@
 //  - withheld: the plain line only; not connected or a failed answer: no section at all
 //  - more than 15 rows: the first 15 show and the table scrolls (its header stays on top)
 //  - the page story (?page=) shows the same block, so a page opened from any list reaches it
+//  - SKALD-111: each address has copy and open with the whole address; the same path on other
+//    addresses (localhost, previews), left out by the server, is said in one note
 //
 //   node tests/js/page-clarity.mjs
 import assert from "node:assert/strict";
@@ -70,6 +72,10 @@ assert.deepEqual(rows[0], ["2 Dec", "/pricing/", "1,150", "12"]);
 assert.deepEqual(rows[1], ["2 Dec", "/pricing/?utm_source=news", "50", "-"]);
 assert.equal(box.querySelectorAll("tbody td.yt-dim")[1].getAttribute("title"), "https://example.com/pricing/?utm_source=news", "the whole address on hover");
 assert.equal(P.local("https://example.com"), "/");
+const cell = box.querySelectorAll("tbody td.yt-dim")[1];
+assert.ok(cell.querySelector(".ua-copy") && cell.querySelector(".ua-open"), "copy and open on the address");
+assert.equal(cell.querySelector(".ua-open").getAttribute("href"), "https://example.com/pricing/?utm_source=news");
+assert.equal(box.querySelectorAll(".dd-clarity-other").length, 0, "nothing left out: no note");
 assert.deepEqual(rows[2], ["1 Dec", "Not asked that day: no figures, never 0"]);
 assert.ok(rows[3][1].includes("cut at 1,000 pages"), rows[3][1]);
 assert.equal(rows[4][1], "Not in Clarity's list that day");
@@ -107,7 +113,16 @@ box.remove();
 answer = { ...PAGE, links: { dashboard: null, heatmaps: null, recordings: null } };
 box = await draw();
 assert.equal(box.querySelectorAll(".dd-clarity-links a").length, 0);
-assert.deepEqual(box.querySelectorAll("a").map((a) => [a.getAttribute("href"), a.textContent]), [["#settings/site/leads?tool=clarity", "Settings › Leads & tools"]]);
+assert.deepEqual(box.querySelectorAll("a").filter((a) => !a.classList.contains("ua-open")).map((a) => [a.getAttribute("href"), a.textContent]), [["#settings/site/leads?tool=clarity", "Settings › Leads & tools"]]);
+box.remove();
+
+// ---- SKALD-111: rows from other addresses, left out by the server: one note naming them
+answer = { ...PAGE, left_out: { rows: 2, hosts: ["192.0.2.67:3012", "localhost:3012"] } };
+box = P.pageClarity({ site: SITE }, "/pricing");
+document.body.append(box);
+await tick(40);
+assert.equal(box.querySelector(".dd-clarity-other").textContent,
+  "2 rows from other addresses (192.0.2.67:3012, localhost:3012) left out: Clarity recorded them on addresses other than example.com.");
 box.remove();
 
 // ---- nothing answered yet

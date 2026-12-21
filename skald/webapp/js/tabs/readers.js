@@ -15,7 +15,7 @@ import { pageStory, published } from "./pagestory.js";
 import { link, drillRow } from "../drill.js";
 import { sourcesPanel } from "./likelyai.js";
 import { leadsBy, leadTable, viewNote } from "./leadfigs.js";
-import { code3, countryName } from "../countries.js";
+import { code3, countryName, city } from "../countries.js";
 
 // Which touch each tab's Leads column is attributed by (the column hint and the note say it).
 const TOUCH = {
@@ -54,22 +54,9 @@ export function countryWords(code, { flag: withMark = true, text } = {}) {
     h("span", { class: "nm", "aria-hidden": "true" }, short), h("span", { class: "vh" }, name));
 }
 
-/* A city, as stored (logs.city_db): "Toronto, Ontario, CA" - the city, its region,
-   the country code last. cityCode -> "CA", cityPlace -> "Toronto, Ontario",
-   city -> "Toronto, Ontario, CAN" (the alpha-3 code, like every country); "Not recorded" for none. */
-export const cityCode = (label) => /, ([A-Z]{2})$/.exec(label || "")?.[1] || "";
-export const cityPlace = (label) => String(label || "").replace(/, [A-Z]{2}$/, "");
-export function city(label) {
-  if (!label || label === "Unknown") return "Not recorded";
-  if (label === "(all others)") return label;
-  const cc = cityCode(label);
-  return cc ? `${cityPlace(label)}, ${country(cc)}` : cityPlace(label);
-}
-// The city in full, for a tooltip: "Toronto, Ontario, Canada".
-export const cityName = (label) => {
-  const cc = cityCode(label);
-  return cc ? `${cityPlace(label)}, ${countryName(cc)}` : city(label);
-};
+/* A city, as stored (logs.city_db): its helpers live in ../countries.js (rt-map.js, drawn on
+   the All sites page too, reads them without this module's imports). */
+export { cityCode, cityPlace, city, cityName } from "../countries.js";
 // A visit's place in words: its city when one is recorded, else its country.
 export const placeOf = (j) => (j?.city ? city(j.city) : country(j?.country));
 

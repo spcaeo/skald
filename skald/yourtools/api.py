@@ -8,16 +8,23 @@ is locked reads but cannot change):
   GET  integrations/yourtools/figures  any member of the site: each connected tool's
                                        state, freshness and figures (Overview's
                                        "From your tools" card). No key, no error text.
+                                       Each table without its rows (light(), SKALD-114).
                                        Under integrations/ so the nginx location that
                                        reaches the helper needs no change
   GET  integrations/yourtools/page?tool=clarity&path=&days=
                                        any member: one page's figures from a tool that
                                        gives them per page (Microsoft Clarity's days,
                                        clarity_page.py), for Traffic > Pages' drawer
+  GET  integrations/yourtools/tool?tool=&day=
+                                       any member: one tool's own page (SKALD-111,
+                                       tool_page.py): the card's view of it, and for
+                                       Clarity the days kept, the day shown and the day
+                                       before's totals; rows from other addresses named
   GET  integrations/yourtools[?site=]  admins: every tool Skald knows, its state, where
                                        its key lives and its robot's address (never
                                        the key), its options, what Skald suggests,
-                                       its figures (Settings > Leads & tools)
+                                       its figures, tables without rows (Settings >
+                                       Leads & tools)
   POST integrations/yourtools/key      {site, tool, key, options, replace}: the "Me"
                                        road: a pasted key, checked by the tool's
                                        adapter and kept 0600 (keys.py); the tool on.
@@ -33,6 +40,11 @@ is locked reads but cannot change):
                                        10: 429 in plain words; sync.budget)
 
 `view(config, folder, site, admin)` is the answer's core, for MCP's your_tools too.
+
+SKALD-114: the two screens' answers (figures, the admins' list) carry each table without its
+rows (light()): Clarity's pages alone were 3.3 MB of a 3.5 MB answer, sent unpacked (nginx
+packs no helper answer, BREACH), while the card shows a few figures. Every row stays where it
+is read: the tool's own page (tool_page.py), the mails, alerts and MCP (view() itself).
 """
 from __future__ import annotations
 
@@ -50,10 +62,12 @@ from .base import BadKey
 from .names import COUNTED_FROM, TOOL_FLAGS, TOOL_REPORTS, TOOL_UNITS
 
 PATH = re.compile(base.PAGE + r"(?P<act>integrations/yourtools"
-                              r"(?:/(?:figures|page|key|set|pause|remove|sync))?)$")
-GETS = {"integrations/yourtools/figures", "integrations/yourtools/page", "integrations/yourtools"}
+                              r"(?:/(?:figures|page|tool|key|set|pause|remove|sync))?)$")
+GETS = {"integrations/yourtools/figures", "integrations/yourtools/page",
+        "integrations/yourtools/tool", "integrations/yourtools"}
 MEMBERS = "integrations/yourtools/figures"
 PAGE = "integrations/yourtools/page"
+TOOL_PAGE = "integrations/yourtools/tool"
 PAGE_TOOLS = ("clarity",)               # the tools with a page's own figures (SKALD-71)
 SYNC_MINUTES = 10
 MOST = 16 * 1024
@@ -108,9 +122,12 @@ def handle(h, write: bool, config, live_dir, allowed: set[str], same_origin,
             return answer(h, 403, {"ok": False, "error": "You are not a member here."})
         c = base.Ctx(h, db, session, m.group("site"), role, org, config, live_dir, config_path)
         if act == MEMBERS:
-            return c.ok(**view(base._site_config(c, c.site), c.folder, c.site, admin=False))
+            got = view(base._site_config(c, c.site), c.folder, c.site, admin=False)
+            return c.ok(**{**got, "tools": [light(t) for t in got["tools"]]})
         if act == PAGE:
             return page(c, h.path)
+        if act == TOOL_PAGE:
+            return tool_page(c, h.path)
         if not (role in base.ADMIN or c.install_admin):
             return c.no(403, "Tools are for admins.", role=role)
         form = {}
@@ -155,8 +172,11 @@ def shown(value, unit: str | None = None) -> str:
 
 
 def tool_view(config: dict, folder, site: str, tool: str, part: dict, db, admin: bool,
-              now=None) -> dict:
-    """One tool's state, freshness and figures."""
+              now=None, answers: list[dict] | None = None, gate: bool = True) -> dict:
+    """One tool's state, freshness and figures: its newest answers, or `answers` (one
+    day's, tool_page.py). A report of addresses names its rows from other addresses
+    (tool_page.mark_other, SKALD-111). `gate` False: the figures even while the tool is
+    withheld, for the audit that decides it (audit_clarity_pages.py), never for a screen."""
     adapter = get(tool)
     key = keys.state(config, folder, site, tool, part.get("options"))
     st = conn.status(part, bool(key.get("set")), now)
@@ -173,13 +193,13 @@ def tool_view(config: dict, folder, site: str, tool: str, part: dict, db, admin:
             out["calls"] = {"most": adapter.daily_calls, "per_sync": adapter.calls_per_sync,
                             "used": int(part.get("calls_used") or 0)
                             if part.get("calls_day") == today.isoformat() else 0}
-    if st["state"] == "withheld":
+    if st["state"] == "withheld" and gate:
         out["withheld"] = ("Withheld: Skald's recheck of the stored answer did not match "
                            "(skald tools audit). Nothing from this tool is shown until it does.")
         return out
     if db is None:
         return out
-    got = store.latest(db, site, tool)
+    got = store.latest(db, site, tool) if answers is None else answers
     totals = []
     for r in got:
         figs = [_figure(f) for f in r["figures"]]
@@ -189,6 +209,8 @@ def tool_view(config: dict, folder, site: str, tool: str, part: dict, db, admin:
                                        "flags": _flags(r["flags"]), "figures": figs}
         if r["report"] == "totals":
             totals = r["figures"]
+    from .tool_page import mark_other, own_hosts
+    mark_other(tool, out["reports"], own_hosts(config, site))
     from .base import Figure
     picked = adapter.headline([Figure(name=f["name"], value=f["value"], label=f["label"],
                                       dim=f["dim"]) for f in totals])
@@ -239,6 +261,21 @@ def view(config: dict, folder, site: str, admin: bool, now=None) -> dict:
             "connected": sum(1 for t in tools if t["state"] != "off")}
 
 
+# What a table keeps in the screens' answers (SKALD-114): its words and days, what the tool
+# said about it, how many figures it has, and the count of rows on other addresses (SKALD-111).
+LIGHT_KEEPS = ("title", "start", "end", "note", "fetched_at", "flags", "other")
+
+
+def light(t: dict) -> dict:
+    """One tool's view (tool_view) with each table's rows left out: `rows` says how many
+    figures it holds, so a screen can still offer "All figures" (ov-tools.js hasMore).
+    The headline, the changes (`before`) and the days are kept as they are."""
+    reports = {name: {**{k: r[k] for k in LIGHT_KEEPS if k in r},
+                      "rows": len(r.get("figures") or [])}
+               for name, r in (t.get("reports") or {}).items()}
+    return {**t, "reports": reports}
+
+
 def states(config: dict, folder, site: str, now=None) -> list[dict]:
     """[{tool, name, state, words, error}] for every tool Skald knows: the set-up
     lines' answer (GET integrations' `yourtools`, setup_items.tool_line). `error`: the
@@ -261,6 +298,7 @@ def overview(c, form):
         return None
     conf = base._site_config(c, site)
     got = view(conf, c.folder, site, admin=True)
+    got["tools"] = [light(t) for t in got["tools"]]
     from ..accounts import site_setup
     found = (site_setup.get(c.db, site) or {}).get("found")
     for t in got["tools"]:
@@ -282,12 +320,29 @@ def page(c, raw_path: str):
         return c.no(400, f"Per-page figures come from: {', '.join(PAGE_TOOLS)}.")
     from . import clarity_page
     got = clarity_page.answer(c.folder, c.site, q.get("path", ""),
-                              q.get("days", clarity_page.DEFAULT_DAYS))
+                              q.get("days", clarity_page.DEFAULT_DAYS),
+                              config=base._site_config(c, c.site))
     if not got.get("ok"):
         return c.no(400, got.get("error") or "Not a page.")
     got.pop("ok", None)
     return c.ok(tool=tool, name=get(tool).name, counted_from=f"{COUNTED_FROM}: {get(tool).name}",
                 **got)
+
+
+def tool_page(c, raw_path: str):
+    """One tool's own page (SKALD-111, tool_page.py)."""
+    from urllib.parse import parse_qsl
+    from . import tool_page as page_of
+    q = dict(parse_qsl(raw_path.split("?", 1)[1] if "?" in raw_path else "")[:10])
+    tool = q.get("tool") or None
+    if tool is not None and get(tool) is None:
+        return c.no(400, f"Name one of the tools: {', '.join(adapters())}.")
+    day = q.get("day") or None
+    if day is not None and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+        return c.no(400, "day is a UTC day, YYYY-MM-DD.")
+    got = page_of.answer(base._site_config(c, c.site), c.folder, c.site, tool, day)
+    got.pop("ok", None)
+    return c.ok(**got)
 
 
 # ---------------------------------------------------------------- changing

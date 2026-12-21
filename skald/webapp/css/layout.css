@@ -43,6 +43,9 @@
 .scroll:has(th.q-why) td { white-space: nowrap; }
 .scroll:has(th.q-why) td:is(.q-why, :has(.gaps)) { white-space: normal; }
 .scroll:has(th.q-why) :is(th, td).q-why { min-width: 26ch; max-width: none; }
+.scroll:has(th.q-why) :is(th, td).q-why.q-none { min-width: 0; }
+/* The help names this header in full: wide enough for two lines ("Refused at the / log endpoint"). */
+.scroll:has(th.q-why) th.q-wide { min-width: 15ch; }
 
 /* The top bar on a phone: the title with the filter, search, alerts and More; the period group
    on a row of its own (it scrolls sideways when it does not fit); Compare under it. */

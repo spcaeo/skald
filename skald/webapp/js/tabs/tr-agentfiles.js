@@ -107,7 +107,8 @@ function whoSection(r, got) {
   const kinds = KINDS.filter((k) => got.kinds[k]?.requests);
   const cols = [
     { key: "name", label: "Name", fmt: (v, x) => (x.folded ? h("span", { class: "muted" }, `${OTHER} (${WHO_WORDS[x.who]})`) : x.who === "people" ? v : link("bot", v)), csv: (x) => x.name },
-    { key: "who", label: "Who", fmt: (v) => h("span", { title: WHO_SAYS[v] }, WHO_WORDS[v] || v), csv: (x) => WHO_WORDS[x.who] || x.who },
+    // A short label on one line (SKALD-113: "Other bots and tools" took 4 lines in 73 px).
+    { key: "who", label: "Who", cls: "one-line", fmt: (v) => h("span", { title: WHO_SAYS[v] }, WHO_WORDS[v] || v), csv: (x) => WHO_WORDS[x.who] || x.who },
     ...kinds.map((k) => ({ key: `k_${k}`, label: KIND_WORDS[k], num: true, sort: (x) => x.kinds[k] || 0, fmt: (_, x) => (x.kinds[k] ? n(x.kinds[k]) : h("span", { class: "muted" }, "-")), csv: (x) => x.kinds[k] || 0 })),
     { key: "requests", label: "Requests", num: true },
     { key: "share", label: "Share", num: true, sort: (x) => x.requests, fmt: (_, x) => pct1(x.requests, got.shown), csv: (x) => (got.shown ? (x.requests / got.shown).toFixed(4) : "") },

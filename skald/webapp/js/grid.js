@@ -24,6 +24,9 @@
 //   });
 //   card.append(g);   // g.update(rows), g.filtered(), g.destroy(), g.api (upstream's)
 //
+// opts.pageSize (SKALD-111): the rows a page shows when the address names none (one of 10,
+// 25, 50, 100, 200; the grid's own default is 25). The address keeps a size only when it is
+// not this one, so a link stays clean; choosing 25 again is kept as 25.
 // opts.tools: more buttons of the caller's own, at the right end of the toolbar row.
 // opts.columnFilters: false leaves out the Filter button and the column filters (the tab's
 // own options row filters the rows instead).
@@ -70,9 +73,32 @@ const everyRow = () => printing || !!document.body?.classList.contains("reportin
 
 const textOf = (node) => (node instanceof Node ? node.textContent : node == null ? "" : String(node));
 
+/* The hash's query as the grid reads it, with a default page size of the caller's own
+   (opts.pageSize): read as if the address named it; written back only when it is another.
+   The vendor grid writes no size for its own default (25), so a 25 chosen is written here,
+   except after the grid's Reset (resetting(), called as the Reset button is pressed), which
+   goes back to the caller's size. */
+export function sizedParams(ns, size) {
+  if (!PAGE_SIZES.includes(size) || size === 25) return HASH;
+  const key = `${ns}_size`, own = String(size);
+  let reset = false;
+  return {
+    read() { const p = HASH.read(); if (!p.has(key)) p.set(key, own); return p; },
+    write(p, o) {
+      const out = new URLSearchParams(p);
+      if (out.get(key) === own) out.delete(key);
+      else if (!out.has(key) && !reset) out.set(key, "25");
+      reset = false;
+      return HASH.write(out, o);
+    },
+    resetting() { reset = true; },
+  };
+}
+
 export function grid(opts) {
   const { ns, caption, file, filters = [], segments = [], rowId, sortKey, onFiltered, onRow } = opts;
   if (!/^[a-z][a-z0-9]*$/.test(ns || "")) throw new Error(`grid: namespace "${ns}" must be lower-case letters and digits`);
+  const params = sizedParams(ns, opts.pageSize);
   // A drillable column draws its value as a link to the value's detail, as in table.js.
   const cols = opts.columns.map((c) => (c.drill && !c.fmt ? { ...c, fmt: (v) => (v == null || v === "" ? "" : link(c.drill, v)), csv: c.csv || ((r) => r[c.key]) } : c))
     .map((c) => (c.drill === "country" && !c.country ? { ...c, country: (r) => (c.key === "label" ? r.k : r[c.key]) } : c));  // CSV: name and code (table.js)
@@ -174,9 +200,9 @@ export function grid(opts) {
   };
   // A link from before the rows shrank may ask for a page past the last: show the last.
   {
-    const { query } = readGridParams(ns, HASH.read(), config);
+    const { query } = readGridParams(ns, params.read(), config);
     const pages = Math.max(1, Math.ceil(filterAll(query).length / query.pageSize));
-    if (query.page > pages) HASH.write(writeGridParams(ns, { ...query, page: pages }, HASH.read()));
+    if (query.page > pages) params.write(writeGridParams(ns, { ...query, page: pages }, params.read()));
   }
 
   let onPage = [];  // the rows on screen (not labels.js shown)
@@ -200,6 +226,9 @@ export function grid(opts) {
   }, caption) : null;
   // One toolbar row: the grid's search and filters on the left, these on the right (patch 8).
   wrap.append(host);
+  // The grid's Reset (its only button reading "Reset") goes back to the caller's page size:
+  // heard before the vendor's own handler writes the address (sizedParams).
+  if (params.resetting) host.addEventListener("click", (e) => { const b = e.target.closest?.("button.dg-btn"); if (b && b.textContent.trim() === "Reset") params.resetting(); }, true);
 
   // The filter row under the headers: built once for the columns shown, then moved into each
   // header the grid draws; the cell being typed in keeps its focus and caret.
@@ -237,7 +266,7 @@ export function grid(opts) {
   const segCounts = segments.map((s) => ({ id: s.id, label: s.label, count: s.test ? rows.filter(s.test).length : rows.length }));
   const api = createDataGrid(host, {
     namespace: ns,
-    params: HASH,
+    params,
     columns: drawn,
     shownSort,
     nextSort: cycle,

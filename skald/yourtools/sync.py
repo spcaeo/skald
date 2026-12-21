@@ -136,7 +136,7 @@ def run_tool(job: Job, tool: str) -> int:
                 store.keep_only(db, job.site, tool, kept)
     finally:
         db.close()
-    audit = recheck(job.folder, job.site, tool, job.now).get(tool) or \
+    audit = recheck(job.folder, job.site, tool, job.now, job.config).get(tool) or \
         {"ok": True, "problems": [], "answers": 0, "figures": 0, "checked": ""}
     ended = conn.now_text()
     conn.update(job.folder, job.site, tool, ok=True, last_try=ended, last_ok=ended,
@@ -150,15 +150,17 @@ def run_tool(job: Job, tool: str) -> int:
     return 0 if audit.get("ok") else 1
 
 
-def recheck(folder, site: str, tool: str | None = None, now: datetime | None = None) -> dict:
+def recheck(folder, site: str, tool: str | None = None, now: datetime | None = None,
+            config: dict | None = None) -> dict:
     """recount.check, and for Clarity (SKALD-71) the page drawer's days read again from
     the stored answers (audit_clarity_pages.py): one result per tool, a problem in
     either withholds the tool. `now`: the sync's own clock, so the pages window ends
-    on the day the sync asked for, not on the machine's date (None: now)."""
+    on the day the sync asked for, not on the machine's date (None: now). `config`: the
+    site's, for its own hosts (SKALD-111: rows from other addresses kept apart)."""
     got = recount.check(folder, site, tool)
     if "clarity" in got:
         from ..audit_clarity_pages import check as pages
-        found, n = pages(folder, site, now)
+        found, n = pages(folder, site, now, config)
         part = got["clarity"]
         part["problems"] = (part["problems"] + found)[:recount.MOST_SHOWN]
         part["ok"] = part["ok"] and not found
@@ -359,7 +361,7 @@ def cmd(ctx) -> int:
     if a.action == "status":
         return _status(ctx)
     if a.action == "audit":
-        got = recheck(folder, ctx.site, a.tool)
+        got = recheck(folder, ctx.site, a.tool, config=ctx.config)
         for tool, part in got.items():
             n, f = part["answers"], part["figures"]
             ctx.out(f"{tool} {ctx.site}: {n} answer{'' if n == 1 else 's'}, "

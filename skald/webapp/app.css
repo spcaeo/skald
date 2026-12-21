@@ -308,9 +308,28 @@ td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
 /* A yes/no or a small tag ("New", "On", "Blocked"): centred under its header (js/table.js alignOf). */
 td.c, th.c { text-align: center; }
 th.n button { flex-direction: row-reverse; }
-td.path { font-family: var(--mono); font-size: 12.5px; word-break: break-all; }
+/* A page or an address (SKALD-113): never narrower than 28 characters (a little under half a
+   phone's width). A table with too many columns for the window scrolls sideways with its first
+   column held (css/layout.css), instead of squeezing the path to one letter a line. A path
+   wraps after "/", "?", "&" or "=" (table.js breakPaths puts a <wbr> there), and only a
+   segment longer than its column is broken inside. */
+td.path { font-family: var(--mono); font-size: 12.5px; word-break: normal; overflow-wrap: anywhere; min-width: min(28ch, 44vw); }
 /* An email, a host name: broken between words where it can, never one letter a line on a phone. */
-td.path.nm { word-break: normal; overflow-wrap: anywhere; min-width: 15ch; }
+td.path.nm { min-width: 15ch; }
+/* What the row is (a name, an address, a day: the first column when it holds words): never
+   squeezed below 14 characters. */
+td.row-name { min-width: min(14ch, 40vw); }
+/* A short label ("Other bots and tools", a status word) stays on one line. */
+:is(td, th).one-line { white-space: nowrap; }
+/* Long words of little weight (a user agent): one line, cut with "…", the whole on hover (title). */
+.cell-cut { display: block; max-width: 26ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A cell of a few words that wraps (what a scanner looked for, its signs): at least 16 characters a line. */
+td.words { min-width: min(16ch, 40vw); }
+/* A long figure's header may take two lines, so a table of many figures fits the window. */
+th.hd-2 { white-space: normal; }   /* its least width: table.js twoLines */
+/* Every header of that row on the last line, as the figures under them. */
+thead tr:has(> th.hd-2) > th { vertical-align: bottom; }
+th.hd-2 button { align-items: flex-end; }   /* the arrow beside the last line, on the side every header has it */
 td.muted { color: var(--ink-3); }
 /* Every cell sits at the top of its row, a row with a select or buttons in it too (owner, 2026-10-18). */
 tbody tr:hover td { background: color-mix(in srgb, var(--surface) 94%, var(--ink)); }

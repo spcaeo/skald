@@ -272,7 +272,8 @@ export default function events(m, s) {
       { caption: "Events by button or form and page", rows: which, file: `events-which-${r.first}-to-${r.last}.csv`, sortKey: "v", limit: 12 })));
   // By page and by source: one column per kind of event that happened.
   const seen = acts.filter((e) => totals[e]);
-  const cols = (first, key) => [first, ...seen.map((e) => ({ key: e, label: SHORT[e] || eventLabel(f, e), num: true })), { key: "total", label: "All", num: true }];
+  // A figure's header may take two lines (SKALD-113: nine one-line headers left the Page column 63 px wide).
+  const cols = (first, key) => [first, ...seen.map((e) => ({ key: e, label: SHORT[e] || eventLabel(f, e), num: true, head2: true })), { key: "total", label: "All", num: true }];
   const flagged = new Set((got.days || []).flatMap((d) => (d.anomalies || []).filter((a) => a.kind === "path").map((a) => a.path)));
   out.push(h("section", { class: "s" }, h("h2", null, "By page"),
     table(cols({ key: "k", label: "Page", path: true, fmt: (v) => h("span", null, h("button", { type: "button", class: "linkish ev-pg", title: "This page's story", onclick: () => S.set({ tab: "traffic/pages", page: v }) }, v),

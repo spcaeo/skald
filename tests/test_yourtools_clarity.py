@@ -380,8 +380,8 @@ class Page(Base):
             problems, _ = audit_clarity_pages.check(self.folder, SITE, now)
         self.assertTrue(any("says not asked" in p for p in problems), problems)
 
-        def no_fallback(folder, site, path, days, now=None):
-            return real(folder, site, path.rstrip("/") + "x", days, now)
+        def no_fallback(folder, site, path, days, now=None, hosts=None):
+            return real(folder, site, path.rstrip("/") + "x", days, now, hosts)
         with mock.patch.object(clarity_page, "read", no_fallback):
             problems, _ = audit_clarity_pages.check(self.folder, SITE, now)
         self.assertTrue(any("its rows are under" in p for p in problems), problems)
@@ -426,8 +426,10 @@ class Route(Server):
     def test_members_read_a_pages_days_never_a_key(self):
         sync.connect(self.config, self.live, A, "clarity", {"project": "abcd1234ef"}, "cli",
                      key=TOKEN)
+        # The site's own rows are on its own host (SKALD-111: other hosts are left out).
+        mine = json.loads(json.dumps(FIXTURE).replace("https://example.com", f"https://{A}"))
         job = sync.Job(self.config, A, self.live, datetime.now(timezone.utc), lambda *a: None,
-                       lambda *a: None, opener=FakeClarity(), sleep=lambda s: None,
+                       lambda *a: None, opener=FakeClarity(answers=mine), sleep=lambda s: None,
                        send=lambda *a: None)
         self.assertEqual(sync.run(job), 0)
         viewer, _ = self.session("viewer@example.com")
@@ -438,7 +440,7 @@ class Route(Server):
                          ("Microsoft Clarity", "Counted from: Microsoft Clarity"))
         today = got.json["days"][0]
         self.assertTrue(today["asked"])
-        self.assertEqual(today["rows"][0]["address"], "https://example.com/pricing/")
+        self.assertEqual(today["rows"][0]["address"], f"https://{A}/pricing/")
         self.assertTrue(got.json["links"]["heatmaps"].endswith("/abcd1234ef/heatmaps"))
         self.assertNotIn("IzNA", json.dumps(got.json))
         self.assertEqual(self.call("GET", f"{base}?tool=ga4&path=%2F", cookie=viewer).status, 400)

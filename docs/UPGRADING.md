@@ -254,6 +254,10 @@ The script tag gives Microsoft Clarity the visitor ID only with `data-clarity="t
 answers `tokens` (this site's only), `org_tokens` and `elsewhere`: a script that listed every
 token from `tokens` reads all three. The overview's routes are under `orgs/allsites/`.
 
+**2.66.0:** no schema change, no recount, nothing to set, no host nginx change.
+`GET integrations/yourtools/figures` and the admins' `GET integrations/yourtools` give each
+table without its rows (`rows` is its count); the rows are in `GET integrations/yourtools/tool`.
+
 ## Docker
 
 An image is never changed in place: `upgrade` in a container says to pull the

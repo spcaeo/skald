@@ -8,11 +8,15 @@
 // the stored answers' figures, rechecked by recount.py and audit_clarity_pages.py). Every
 // figure is Clarity's, labelled so, never added to Skald's. A day not asked has no figures
 // (never 0). More than ROWS rows: the first ROWS show and the table scrolls, its header on top. Not connected (or no accounts, or the demo): the section is not drawn at all.
+// SKALD-111: each address has copy and open (urlactions.js); only the site's own rows are
+// the page's (the server leaves out the same path on localhost, a LAN address or a preview
+// build, and says how many: one note).
 
 import { h, short } from "../ui.js";
 import { call } from "./ipmanager.js";
 import { DEMO } from "../demo.js";
 import { said } from "./ov-tools.js";
+import { withUrl } from "../urlactions.js";
 
 export const PAGE_PATH = "integrations/yourtools/page";
 const DAYS = 14;
@@ -69,7 +73,7 @@ export function dayRows(days, cols, multi, own = "") {
     }
     for (const r of d.rows) {
       const by = Object.fromEntries(r.figures.map((f) => [f.name, f.value]));
-      rows.push(h("tr", null, head(), multi ? h("td", { class: "yt-dim", title: r.address }, shown(r.address, own)) : null,
+      rows.push(h("tr", null, head(), multi ? h("td", { class: "yt-dim", title: r.address }, withUrl(shown(r.address, own), r.address)) : null,
         ...cols.map((c) => h("td", { class: "num" }, c.name in by ? said(by[c.name]) : "-"))));
     }
   }
@@ -86,6 +90,13 @@ function links(got) {
   return h("div", { class: "dd-clarity-links" },
     h("p", null, a(l.heatmaps, "Open heatmaps in Clarity"), " ", a(l.recordings, "Recordings"), " ", a(l.dashboard, "Clarity dashboard")),
     h("p", { class: "note" }, `Clarity has no link to one page's heatmap: on its heatmaps page, pick ${got.address || got.path}.`));
+}
+
+/* SKALD-111: the same path on other addresses, left out: one note, or null. */
+export function leftOut(got, site) {
+  const o = got.left_out;
+  if (!o || !o.rows) return null;
+  return h("p", { class: "note dd-clarity-other" }, `${o.rows} row${o.rows === 1 ? "" : "s"} from other addresses (${(o.hosts || []).join(", ")}) left out: Clarity recorded ${o.rows === 1 ? "it" : "them"} on addresses other than ${site || "this site"}.`);
 }
 
 /* The section, drawn when its answer comes; null in the demo or without a path. */
@@ -111,6 +122,7 @@ export function pageClarity(m, path) {
     box.replaceChildren(...[...head,
       got.on ? null : h("p", { class: "note" }, "Clarity is paused for this site: these are the days kept before."),
       got.address && got.address !== got.path ? h("p", { class: "note" }, `Clarity lists this page as ${got.address}.`) : null,
+      leftOut(got, m.site),
       ...body, links(got)].filter(Boolean));
     if (long) fitRows(box2);
   }).catch(() => box.remove());

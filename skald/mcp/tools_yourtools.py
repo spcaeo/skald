@@ -1,7 +1,8 @@
 """The MCP tool for the figures from the user's own tools: your_tools.
 
-It reads what the dashboard's "From your tools" card reads (yourtools/api.view,
-for members: no key, no robot address, no error text), for any token that may
+It reads the members' view behind the dashboard's "From your tools" card
+(yourtools/api.view: no key, no robot address, no error text; with every table's
+rows, which the card's own answer leaves out, SKALD-114), for any token that may
 read the site. Every figure is labelled with the tool it came from: these are
 the tool's own counts, never Skald's, and never added to Skald's figures. A
 figure the tool did not give is null, never 0; a tool whose recheck failed

@@ -42,12 +42,46 @@ export const KINDS = { traversal: "Path traversal (../, /etc/passwd)", log4shell
 const mins = (s) => (s % 60 ? `${s} seconds` : `${s / 60} minute${s === 60 ? "" : "s"}`);
 export const rulesWords = (rules) => `Login and form hammering: ${rules.login_posts} or more POSTs to a login or form path (login, sign-in, password, sign-up, contact...) from one address within ${mins(rules.login_seconds)}. A burst: ${rules.burst_requests} or more requests from one address within ${mins(rules.burst_seconds)}, people and bots only (search and AI crawlers are left out). Set in the config's security: section.`;
 
-/* Who a row is: its addresses when the helper gave them, else the row numbers of the day. */
-export function whoOf(row, map) {
+/* Who a row is: its addresses when the helper gave them, else the row numbers of the day.
+   A row lists one suspect per address and user agent (security.py), so an address that sent
+   each POST with another user agent came back once per POST (SKALD-113: one address 153
+   times). Each address is said once, in the row's order, with how many user agents it used
+   when more than one. [[address, user agents], ...] */
+export function addressesOf(row, map) {
   const list = Array.isArray(row.who) ? row.who : row.who == null ? [] : [row.who];
-  if (!list.length) return "Not listed";
-  return list.map((q) => { const x = map.get(`${row.day}|${q}`); return x?.ip || `#${q}`; }).join(", ");
+  const seen = new Map();
+  for (const q of list) {
+    const k = map.get(`${row.day}|${q}`)?.ip || `#${q}`;
+    seen.set(k, (seen.get(k) || 0) + 1);
+  }
+  return [...seen];
 }
+const agents = ([k, c]) => (c > 1 ? `${k} (${n(c)} user agents)` : k);
+// How many addresses a cell names before "and N more" (all of them in its tooltip and the CSV).
+export const SHOWN_ADDRESSES = 5;
+
+// Without the addresses (a member who may not see them, or the helper did not answer) a
+// row's suspects are row numbers: one address may be many of them, so they are counted, not listed.
+const unknown = (got) => got.length > 1 && got.every(([k]) => k.startsWith("#"));
+
+/* The words: every address (the sort, the search and the CSV). */
+export function whoOf(row, map) {
+  const got = addressesOf(row, map);
+  if (unknown(got)) return `${n(got.length)} suspects`;
+  return got.length ? got.map(agents).join(", ") : "Not listed";
+}
+
+/* The cell: the first few addresses, then "and N more", the whole list on hover. */
+export function whoCell(row, map) {
+  const got = addressesOf(row, map);
+  if (got.length <= SHOWN_ADDRESSES || unknown(got)) return whoOf(row, map);
+  const all = whoOf(row, map);
+  return h("span", { title: all }, `${got.slice(0, SHOWN_ADDRESSES).map(agents).join(", ")} and ${n(got.length - SHOWN_ADDRESSES)} more`,
+    h("span", { class: "vh" }, `: ${got.slice(SHOWN_ADDRESSES).map(agents).join(", ")}`));
+}
+// The address column of the three tables: copy takes the addresses alone, without the counts.
+const whoColumn = (map) => ({ key: "who", label: "Address", copy: true, fmt: (v, row) => whoCell(row, map), sort: (row) => whoOf(row, map),
+  csv: (row) => whoOf(row, map), copyValue: (row) => addressesOf(row, map).map(([k]) => k).filter((k) => !k.startsWith("#")).join(", ") });
 
 function part(title, rows, cols, opts) {
   return [h("h2", { class: "sec-h2" }, title), table(cols, { limit: 12, ...opts, rows })];
@@ -80,7 +114,7 @@ export default function attacks(m, s) {
             blist(ranked(t.injection.kinds), { color: "var(--bad)", total: t.injection.requests, label: (k) => KINDS[k] || k, empty: "No injection attempt." }));
           if (t.injection.rows.length) out.push(table([
             { key: "first", label: "When", type: "date", fmt: (v) => at(v) },
-            { key: "who", label: "Address", copy: true, fmt: (v, row) => whoOf(row, map), sort: (row) => whoOf(row, map) },
+            whoColumn(map),
             { key: "kind", label: "Kind", fmt: (v) => KINDS[v] || v },
             { key: "requests", label: "Requests", num: true },
             { key: "status", label: "Answered", fmt: (v) => answered(v), sort: (row) => row.status?.["2xx"] || 0 },
@@ -90,7 +124,7 @@ export default function attacks(m, s) {
           out.push(...part("Login and form hammering", t.login.rows, [
             { key: "start", label: "From", type: "date", fmt: (v) => at(v) },
             { key: "end", label: "To", type: "date", fmt: (v) => at(v) },
-            { key: "who", label: "Address", copy: true, fmt: (v, row) => whoOf(row, map), sort: (row) => whoOf(row, map) },
+            whoColumn(map),
             { key: "posts", label: "POSTs", num: true },
             { key: "path", label: "Path", path: true },
             { key: "status", label: "Answered", fmt: (v) => answered(v), sort: (row) => row.status?.["2xx"] || 0 },
@@ -100,7 +134,7 @@ export default function attacks(m, s) {
           out.push(...part("Bursts", t.bursts.rows, [
             { key: "start", label: "From", type: "date", fmt: (v) => at(v) },
             { key: "end", label: "To", type: "date", fmt: (v) => at(v) },
-            { key: "who", label: "Address", copy: true, fmt: (v, row) => whoOf(row, map), sort: (row) => whoOf(row, map) },
+            whoColumn(map),
             { key: "requests", label: "Requests", num: true },
             { key: "path", label: "Most asked", path: true },
             { key: "status", label: "Answered", fmt: (v) => answered(v), sort: (row) => row.status?.["2xx"] || 0 },

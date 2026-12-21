@@ -65,7 +65,8 @@ export function changeLine(c, v, p, fmt, { held = false } = {}) {
   else if (held || p == null) w = { text: "before: not recorded", dir: "none" };
   else w = changeWords(v, p);
   const known = c.ok && p != null && !held;
-  return h("span", { class: `t-c t-cmp ${w.dir}` }, w.text, known ? h("span", { class: "was" }, ` · before: ${fmt(p)}`) : null);
+  // The change words stay on one line ("≈ about the same", SKALD-113); " · before: N" may wrap under them.
+  return h("span", { class: `t-c t-cmp ${w.dir}` }, h("span", { class: "t-w" }, w.text), known ? h("span", { class: "was" }, ` · before: ${fmt(p)}`) : null);
 }
 
 /* The five tiles. r: the range; t: its totals; c: compareOf. */

@@ -41,6 +41,7 @@ No LLM call, ever. The end-user guide is [help/your-tools.md](help/your-tools.md
 | `recount.py` | the second road: shares only `names.py` with the rest |
 | `api.py` | the dashboard's routes, under `<page>/integrations/yourtools` |
 | `tool_<id>.py` | one tool each: `tool_ga4.py` (Google Analytics 4), `tool_vercel.py` (Vercel Web Analytics), `tool_calendly.py` (Calendly history), `tool_resend.py` (Resend), `tool_clarity.py` (Microsoft Clarity, SKALD-71; with `clarity_page.py`, a page's Clarity days for the page drawer) |
+| `tool_page.py` | SKALD-111: one tool's own page (Overview › Your tools): per-day answers for Clarity, the site's own hosts and the rows from other addresses |
 
 `kit/agent_tools.py` is the agent's route and step text; `mcp/tools_yourtools.py` the MCP tool.
 
@@ -75,13 +76,21 @@ Dashboard (sessions, `yourtools/api.py`; the nginx helper's `integrations/...` l
 
 | Route | Who | What |
 |---|---|---|
-| `GET <page>/integrations/yourtools/figures` | any member | the tools that are on, their state and figures (no key, no "who", no error) |
-| `GET <page>/integrations/yourtools` | owner, admin, install admin | every tool Skald knows: state, where its key lives and "who", options, what key it needs and which permission, suggestions |
+| `GET <page>/integrations/yourtools/figures` | any member | the tools that are on, their state and headline figures; each table without its rows, with `rows`, its count of figures (Clarity's Pages: about 37 per page; `other.rows` counts addresses) (`api.light`, SKALD-114); no key, no "who", no error |
+| `GET <page>/integrations/yourtools` | owner, admin, install admin | every tool Skald knows: state, where its key lives and "who", options, what key it needs and which permission, suggestions; tables without rows, as above |
 | `POST .../yourtools/key` `{site, tool, key, options, replace}` | admins | keep a pasted key (never replaces one unless `replace: true`) and switch it on; audit `tools.key` |
 | `POST .../yourtools/set` `{site, tool, options}` | admins | change its options, switch it on; audit `tools.set` |
 | `POST .../yourtools/pause` | admins | stop asking; the key and figures stay; audit `tools.pause` |
 | `POST .../yourtools/remove` | admins | remove its key (not one in the environment) and pause; the figures stay; audit `tools.remove` |
 | `POST .../yourtools/sync` | admins | ask now, at most once in 10 minutes (429); audit `tools.sync` |
+
+The two screen answers leave out each table's rows (SKALD-114). Clarity's Pages alone made the
+card's answer 3.5 MB on one site, and nginx compresses no helper answer (BREACH). The card shows
+only the headline. The rows are read by the tool's own page (`integrations/yourtools/tool`) and
+by `api.view()` (mails, alerts, MCP), which are unchanged. The page also keeps the card's last
+answer for each site address (`ov-tools.js`). A period click draws it at once, and it is asked
+again quietly once it is older than `KEEP_MS` (60 s). A POST from Settings › Leads & tools
+forgets it.
 
 The agent's route: `POST /traffic-kit/<code>/toolkey?tool=<id>[&<option>=<value>][&replace=1][&key=search]`,
 the key on stdin, only for a line with the `connect-tools` job made by an install admin (checked
@@ -158,12 +167,13 @@ the agent (409), and the pages say so.
   problem.
 - **On the screen** (SKALD-55). Overview's **From your tools** (a period, and Today, where it
   says these are the tool's own days): the headline, each with its change against
-  `previous` (a share's in points), and **All figures from Google Analytics**: a drawer
-  (`ytool=ga4`, `ov-tools-drawer.js`) with the totals beside the 28 days before, then
+  `previous` (a share's in points), and **All figures from Google Analytics**: the tool's own
+  page (below, SKALD-111; a drawer until then) with the totals beside the 28 days before, then
   channels, sources, landing pages, devices, countries and events, GA4's rows in its order,
   each row's share of GA4's own total, and what GA4 said about each answer. The figures API
-  (`integrations/yourtools/figures`) gives each report's `title`, each figure's `unit` and
-  `rank`, and `before` / `before_period` from `previous`.
+  (`integrations/yourtools/figures`) gives each report's `title` and its count of figures
+  (`rows`), each headline figure's `unit`, and `before` / `before_period` from `previous`; the
+  rows themselves, with their `unit` and `rank`, come in the tool page's answer (SKALD-114).
 - **Refusals.** 403: add the robot as a Viewer, or turn on the Data API; 400/404: no such
   property (use the digits); 429: quota; a token refused: the key was deleted or the refresh
   token revoked. Never a token or secret in the words.
@@ -250,6 +260,46 @@ nothing else):
   needs none of them; labels and the headline may change once seen.
 - Consent: Clarity enforces consent signals in the EEA, the UK and Switzerland, so its counts
   there are of visitors who allowed it. The drawer's notes say so.
+- **Rows from other addresses (SKALD-111, `tool_page.py`).** Clarity answers for the whole
+  project, by whatever address the browser was on: `localhost`, a LAN address, preview builds,
+  a tag preview or another part of the site on a host of its own (an app) send rows too. A row is
+  the site's own when its address is a path or its host, without the port, is the site's name
+  or one of `site.hosts`, with or without `www.` (`tool_page.own_hosts`, `is_own`; anything
+  that is not an address, such as `Electron`, is another address). A page's panel shows only
+  the site's own rows and counts the rest (`left_out`); the Pages report names them
+  (`other_dims`) with their count, their sessions summed (`Traffic.totalSessionCount`; none
+  given is None, never 0) and their hosts (`other`). Nothing is taken off Clarity's totals,
+  Devices or Channels: Clarity gives no split by host. `audit_clarity_pages.py` checks the hosts,
+  the left-out counts and the split by its own parsing.
+
+## A tool's own page (SKALD-111)
+
+Overview › **Your tools** (`#overview/tools?yt=<tool>[&yday=<day>]`, `tabs/ov-tool-page.js`,
+`ov-tool-reports.js`, `css/tools-page.css`) replaced the "All figures" drawer of SKALD-55, whose
+table headers scrolled out of view. `#overview/tools/<tool>` and the drawer's old `?ytool=<tool>`
+open it (`routes.js`). It is an Overview tab shown in the strip only while open (`strip: false`),
+with no period bar (`ranged: false`): the tool's own days apply.
+
+- **Its answer:** `GET integrations/yourtools/tool?tool=<id>[&day=YYYY-MM-DD]` (any member, as the
+  card; `tool_page.answer`): the card's view of the tool (`api.tool_view`), its `own_hosts`, and
+  for a tool asked one day at a time that keeps each day (Clarity: `daily_calls`, not
+  `latest_only`) the `days` kept from the first to the newest (asked or not, newest first, at
+  most 60), the `day` shown (the one asked for when kept, else the newest) and `before` /
+  `before_period` from the day before when it is kept (the tiles' change; none when that day
+  was not asked). Clarity's `links` (dashboard, heatmaps, recordings). A tool never switched on:
+  `connected: false`. Store: `store.periods`, `store.on_day`.
+- **The page:** the head (name, Counted from, never added, pill, last answer, links, a switch
+  between the connected tools), Clarity's day picker, six tiles (the headline plus, for
+  Clarity, scroll depth and dead and rage clicks' share of sessions when given; Clarity's
+  changes grey), the line on other addresses, a contents bar under the top bar (its height
+  measured: two rows on a narrow window), Totals (against the days before for GA4; one card per
+  kind for Clarity), then each report in `ORDER` as the standard grid (`grid.js`, `pageSize:
+  50`): rows in the tool's order until sorted, the site's own addresses as paths with copy and
+  open, each row's share of the tool's first total, the tool's own total under it, "Show:" chips
+  on a report with more than 8 figures (Main figures, each kind, All; they set the grid's own
+  `<ns>_hide`), and the other addresses folded into their own grid.
+- **Nothing new is counted:** every figure is a stored answer's, already rechecked; a share is
+  the only thing worked out, as before. No new audit road beyond the split above.
 
 ## Calendly history (`tool_calendly.py`)
 

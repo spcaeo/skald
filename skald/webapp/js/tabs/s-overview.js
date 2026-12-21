@@ -20,9 +20,12 @@
 //            a "Loading" line meanwhile (s)
 //   later    the big files its panels wait for on their own (lazy.js later), so the tab is
 //            drawn without them (s)
+//   strip    false: not in the section's tab strip unless it is the tab open (Your tools,
+//            reached from its card's "All figures" link)
 
 import summary from "./ov-summary.js";
 import insights from "./insights.js";
+import tools from "./ov-tool-page.js";
 
 
 // Summary in Live mode (range=today) is the approved Live layout (2.13,
@@ -37,6 +40,9 @@ export default [
   // Real time was its own tab until #43: it is part of Summary now (Right now on top, the map
   // and the lists under today's tiles). #overview/realtime opens Summary for today (routes.js).
   ["insights", "Insights", insights, { file: "insights", filters: ["path", "country", "source", "campaign", "referrer"], keep: ["since", "todo", "pchg", "tdchk", "tdhist", "tdbots", "show"], ranged: false, period: "Each insight's own two periods" }],
+  // SKALD-111: one of your own tools' figures on a page of its own (in place of the drawer):
+  // opened from From your tools' "All figures"; the tool's own days, so no period bar.
+  ["tools", "Your tools", tools, { keep: ["yt", "yday"], ranged: false, period: "Each tool's own days", helper: true, strip: false }],
   // #live and #compare are the global modes now (js/modes.js, routes.js): Summary with
   // range=today, or any tab with cmp set. No Live or Compare tab of their own.
 ];

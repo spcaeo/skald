@@ -16,13 +16,14 @@
 // An answer is kept a minute per tab (and period): a filter draws again from it; only a
 // new period, a Revoke or a minute later asks the server again.
 
-import { h } from "../ui.js";
+import { h, reduced } from "../ui.js";
 import { code3, countryName } from "../countries.js";
 import { purposeOf } from "./conn-words.js";
 import * as D from "./allsites-data.js";
+import { worldMap, drawable } from "./rt-map.js";
 
 export const PARTS = [["countries", "Countries"], ["tokens", "Tokens & assistants"], ["setup", "Set-up"]];
-const TOP = 15;                      // countries shown before "Show all"
+const PER = 20;                      // By country: countries a page (SKALD-112)
 const RANGES = [["today", "Today"], ["7d", "7 days"], ["30d", "30 days"], ["90d", "90 days"]];
 const fmt = (n) => (n == null ? "-" : Number(n).toLocaleString("en-US"));
 const day = (v) => { const t = Date.parse(v || ""); return Number.isFinite(t) ? new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "never"; };
@@ -172,24 +173,8 @@ function countries(got, ctx) {
   out.push(note("Visitors, not people: one person who visited two of your sites counts on each. Each site's figures are its own Traffic › Places figures on its verified days, so every row and column adds up.",
     held.length ? ` ${held.length} site${held.length === 1 ? " has" : "s have"} days not verified in this period: those days are left out and named in the last column.` : ""));
   if (!t.countries.length) { out.push(note("No verified day of this period recorded countries on these sites.")); return out; }
-  // By site first, then By country (owner review, 16 Dec).
-  const byCountry = [h("h2", { class: "ovw-h" }, "By country"),
-    h("div", { class: "ovw-wrap" }, h("table", { class: "ovw-t" },
-      h("thead", null, h("tr", null, h("th", { scope: "col" }, "Country"), h("th", { scope: "col", class: "ovw-num" }, "Visitors"), h("th", { scope: "col", class: "ovw-num" }, "Share"), h("th", { scope: "col" }, "Most of it from"))),
-      h("tbody", null, ...t.countries.map((c, i) => h("tr", { hidden: i >= TOP ? true : null, "data-more": i >= TOP ? "1" : null },
-        h("th", { scope: "row", title: countryName(c.code) }, h("b", null, code3(c.code)), " ", h("small", null, countryName(c.code))),
-        h("td", { class: "ovw-num" }, fmt(c.n)), h("td", { class: "ovw-num" }, t.total ? `${(100 * c.n / t.total).toFixed(1)}%` : "-"),
-        h("td", null, c.sites.slice(0, 3).map((s) => (c.n ? `${s.site} ${Math.round(100 * s.n / c.n)}%` : s.site)).join(", "), c.sites.length > 3 ? h("small", null, ` +${c.sites.length - 3} sites`) : "")))),
-      h("tfoot", null, h("tr", null, h("th", { scope: "row" }, "All countries"), h("td", { class: "ovw-num" }, fmt(t.total)), h("td", { class: "ovw-num" }, "100%"), h("td", null, `${sites.filter((s) => s.n != null).length} sites`)))))];
-  if (t.countries.length > TOP) {
-    const table = byCountry[byCountry.length - 1];
-    const more = h("button", { type: "button", class: "ovw-btn ovw-more" }, `Show all ${t.countries.length} countries`);
-    more.addEventListener("click", () => {
-      table.querySelectorAll("tr[data-more]").forEach((r) => { r.hidden = false; });
-      more.remove();
-    });
-    byCountry.push(more);
-  }
+  // The map, then By site, then By country (owner review, 16 Dec; SKALD-112, 21 Dec).
+  const byCountry = countryList(t);
   const cell = (s, code) => h("td", { class: "ovw-num" }, s.countries ? fmt(s.countries[code] || 0) : "-");
   const others = (s) => (s.countries ? Object.entries(s.countries).filter(([k]) => !top.includes(k) && !D.unknownCountry(k)).reduce((a, [, v]) => a + (Number(v) || 0), 0) : null);
   const unknown = (s) => (s.countries ? Object.entries(s.countries).filter(([k]) => D.unknownCountry(k)).reduce((a, [, v]) => a + (Number(v) || 0), 0) : null);
@@ -205,8 +190,114 @@ function countries(got, ctx) {
         ...top.map((c) => h("td", { class: "ovw-num" }, fmt(t.countries.find((x) => x.code === c).n))),
         h("td", { class: "ovw-num" }, fmt(sum((k) => !top.includes(k) && !D.unknownCountry(k)))),
         h("td", { class: "ovw-num" }, fmt(sum(D.unknownCountry))),
-        h("td", { class: "ovw-num" }, h("b", null, fmt(t.total))), h("td", null, ""))))), ...byCountry);
+        h("td", { class: "ovw-num" }, h("b", null, fmt(t.total))), h("td", null, ""))))), ...byCountry.el);
+  out.splice(2, 0, ...countryMap(t, got.range, byCountry.open));
   return out;
+}
+
+// SKALD-112: the world map, Real time's (rt-map.js) without the "active now" bubbles, shaded
+// by the very figures of By country. Visitors with no country, the files' folded "(all
+// others)" and places too small for the shapes are not drawn: the line under it says how
+// many. A click (Enter or Space) opens the country's row in By country.
+const RANGE_WORDS = { today: "today", "7d": "the last 7 days", "30d": "the last 30 days", "90d": "the last 90 days" };
+export function mapFigures(t) {
+  const can = drawable(), on = {}, off = [];
+  for (const c of t.countries) {
+    if (!c.n) continue;
+    if (!D.unknownCountry(c.code) && can.has(c.code)) on[c.code] = { visits: c.n };
+    else off.push(c);
+  }
+  return { on, off, offTotal: off.reduce((a, c) => a + c.n, 0) };
+}
+function countryMap(t, range, open) {
+  const f = mapFigures(t);
+  const share = (n) => (t.total ? `${(100 * n / t.total).toFixed(1)}%` : "-");
+  const map = worldMap({ live: false, unit: "visitors", onPick: (cc) => open(cc, true),
+    label: `World map of your sites' visitors by country, ${RANGE_WORDS[range] || range}. The By country table below holds the same figures.`,
+    more: (cc, row) => [{ value: share(row.visits || 0), label: "of all visitors" }] });
+  map.update(f.on);
+  const none = f.off.filter((c) => D.unknownCountry(c.code)).reduce((a, c) => a + c.n, 0);
+  const off = [...(none ? [`${fmt(none)} with no country in the log`] : []),
+    ...f.off.filter((c) => !D.unknownCountry(c.code)).map((c) => (c.code === "(all others)" ? `${fmt(c.n)} folded into "(all others)" by a site's own files` : `${code3(c.code)} ${fmt(c.n)}`))];
+  return [h("h2", { class: "ovw-h" }, "World map"),
+    h("div", { class: "ovw-map" }, map.el,
+      note(f.offTotal ? `Not on the map: ${fmt(f.offTotal)} visitors (${share(f.offTotal)}): ${off.slice(0, 6).join(", ")}${off.length > 6 ? `, and ${off.length - 6} more` : ""}. By country holds them.`
+        : "Every visitor of the period is on the map. Click a country for its split by site."))];
+}
+
+// By country: 20 a page, a search by code or name (owner's review, 21 Dec). Search and page live in
+// the page only, not the address. A row opens its split by site; open(cc) does it from the map:
+// the search is cleared, the page that holds the country shown, the row opened and scrolled to.
+export const countryHit = (c, q) => {
+  const k = String(q || "").trim().toLowerCase();
+  return !k || [c.code, code3(c.code), countryName(c.code)].some((w) => String(w).toLowerCase().includes(k));
+};
+function countryList(t) {
+  let q = "", page = 0, opened = null;
+  const body = h("tbody"), pager = h("nav", { class: "ovw-pager", "aria-label": "By country pages" });
+  const count = h("span", { class: "ovw-count", role: "status" });
+  const search = h("input", { type: "search", id: "ovw-cq", class: "ovw-search", placeholder: "Code or name, e.g. IND or India", autocomplete: "off" });
+  const none = note("");
+  const pct = (n) => (t.total ? `${(100 * n / t.total).toFixed(1)}%` : "-");
+  const row = (c) => {
+    const isOpen = opened === c.code;
+    const name = h("button", { type: "button", class: "ovw-cbtn", "aria-expanded": String(isOpen), title: countryName(c.code),
+      onclick: () => { opened = isOpen ? null : c.code; draw(); keep(`tr[data-cc="${c.code}"] button`); } }, h("b", null, code3(c.code)), " ", h("small", null, countryName(c.code)));
+    const rows = [h("tr", { "data-cc": c.code, class: isOpen ? "ovw-open" : null },
+      h("th", { scope: "row" }, name),
+      h("td", { class: "ovw-num" }, fmt(c.n)), h("td", { class: "ovw-num" }, pct(c.n)),
+      h("td", null, c.sites.slice(0, 3).map((s) => (c.n ? `${s.site} ${Math.round(100 * s.n / c.n)}%` : s.site)).join(", "), c.sites.length > 3 ? h("small", null, ` +${c.sites.length - 3} sites`) : ""))];
+    if (isOpen) rows.push(h("tr", { class: "ovw-open ovw-split" }, h("td", { colspan: "4" },
+      h("span", { class: "ovw-pl" }, "Split by site: "), c.sites.map((s) => `${s.site} ${fmt(s.n)}`).join(" · "))));
+    return rows;
+  };
+  // A button pressed is drawn again: focus goes to its new copy, not back to the page's top.
+  const keep = (sel) => (body.querySelector(sel) || pager.querySelector(sel))?.focus?.();
+  const turn = (p, key) => {
+    page = p; opened = null; draw();
+    const again = pager.querySelector(`[data-pg="${key}"]`);
+    (again && !again.hasAttribute("disabled") ? again : pager.querySelector('[aria-current="page"]'))?.focus?.();
+  };
+  function draw() {
+    const hits = t.countries.filter((c) => countryHit(c, q));
+    const pages = Math.max(1, Math.ceil(hits.length / PER));
+    page = Math.min(Math.max(0, page), pages - 1);
+    body.replaceChildren(...hits.slice(page * PER, page * PER + PER).flatMap(row));
+    count.textContent = q ? `${hits.length} of ${t.countries.length} countries match` : `${t.countries.length} countr${t.countries.length === 1 ? "y" : "ies"}`;
+    none.hidden = !(q && !hits.length);
+    none.textContent = `No country matches "${q.trim()}". Clear the search to see all ${t.countries.length}.`;
+    const go = (p) => h("button", { type: "button", class: "ovw-btn ovw-pg", "data-pg": String(p), "aria-label": `Page ${p + 1}`, "aria-current": p === page ? "page" : null,
+      onclick: () => turn(p, String(p)) }, String(p + 1));
+    const nums = [...new Set([0, page - 1, page, page + 1, pages - 1])].filter((p) => p >= 0 && p < pages).sort((a, b) => a - b);
+    const btns = [];
+    nums.forEach((p, i) => { if (i && p - nums[i - 1] > 1) btns.push(h("span", { class: "ovw-dim", "aria-hidden": "true" }, "…")); btns.push(go(p)); });
+    pager.hidden = hits.length <= PER;
+    pager.replaceChildren(
+      h("button", { type: "button", class: "ovw-btn", "data-pg": "prev", disabled: page === 0 ? true : null, onclick: () => turn(page - 1, "prev") }, "‹ Previous"),
+      ...btns,
+      h("button", { type: "button", class: "ovw-btn", "data-pg": "next", disabled: page >= pages - 1 ? true : null, onclick: () => turn(page + 1, "next") }, "Next ›"),
+      h("span", { class: "ovw-dim" }, `Showing ${fmt(page * PER + 1)}–${fmt(Math.min(hits.length, page * PER + PER))} of ${fmt(hits.length)}`));
+  }
+  search.addEventListener("input", () => { q = search.value; page = 0; opened = null; draw(); });
+  draw();
+  const el = [
+    h("div", { class: "ovw-chead" }, h("h2", { class: "ovw-h" }, "By country ", count),
+      h("div", { class: "ovw-pills" }, h("label", { class: "ovw-pl", for: "ovw-cq" }, "Search countries"), search)),
+    h("div", { class: "ovw-wrap" }, h("table", { class: "ovw-t" },
+      h("thead", null, h("tr", null, h("th", { scope: "col" }, "Country"), h("th", { scope: "col", class: "ovw-num" }, "Visitors"), h("th", { scope: "col", class: "ovw-num" }, "Share"), h("th", { scope: "col" }, "Most of it from"))),
+      body,
+      h("tfoot", null, h("tr", null, h("th", { scope: "row" }, "All countries"), h("td", { class: "ovw-num" }, fmt(t.total)), h("td", { class: "ovw-num" }, "100%"), h("td", null, `${t.sites.filter((s) => s.n != null).length} sites`))))),
+    none, pager];
+  // From the map: clear the search, show the country's page, open its row and bring it into view.
+  const open = (cc, scroll) => {
+    const i = t.countries.findIndex((c) => c.code === cc);
+    if (i < 0) return;
+    q = ""; search.value = ""; page = Math.floor(i / PER); opened = cc;
+    draw();
+    const tr = body.querySelector(`tr[data-cc="${cc}"]`);
+    if (scroll && tr) { tr.scrollIntoView?.({ block: "center", behavior: reduced() ? "auto" : "smooth" }); tr.querySelector("button")?.focus({ preventScroll: true }); }
+  };
+  return { el, open };
 }
 
 const DRAW = { tokens, setup, countries };

@@ -102,6 +102,12 @@ function fromCompare(p) {
    open, the parameters the redirect sets, and whether the address changed. */
 export function resolve(asked, first = {}, params = null) {
   const key = String(asked || "").replace(/^\/+|\/+$/g, "");
+  // SKALD-111: a tool's figures are a page now (Overview › Your tools): the drawer's old
+  // ?ytool=<tool>, on any tab, and #overview/tools/<tool> open it.
+  const ytool = params?.get?.("ytool");
+  if (ytool) return { tab: "overview/tools", patch: { yt: ytool, ytool: "" }, moved: true };
+  const sub = /^overview\/tools\/([a-z0-9_-]{1,30})$/.exec(key);
+  if (sub) return { tab: "overview/tools", patch: { yt: sub[1] }, moved: true };
   if (key === "compare" && params) return fromCompare(params);
   // The old Connections page (#settings/api): the page of the dialog it named (2.40).
   if (CONNECTIONS.has(key)) { const [tab, patch] = connectionsHome(params); return { tab, patch: { ...(patch || {}) }, moved: true }; }

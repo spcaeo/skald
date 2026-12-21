@@ -76,6 +76,40 @@ export function download(name, text, type = "text/csv;charset=utf-8") {
   toast(`Downloaded ${name}`);
 }
 
+/* A path's cell may wrap after each "/", "?", "&" or "=" (a <wbr> there), never in the middle
+   of a word unless the word alone is wider than the column (SKALD-113: Events › By page broke
+   "/cleaning-business-software/…" one letter a line). Not before the first character. The
+   words a reader sees, copies or searches stay the same: a <wbr> has no text. */
+const BREAK = /(?<=[^/?&=][/?&=]+)(?=[^/?&=])/;
+export function breakPaths(node) {
+  for (const k of [...(node.childNodes || [])]) {
+    if (k.nodeType === 8) continue;
+    if (typeof k.tagName === "string") { breakPaths(k); continue; }
+    const t = k.data;
+    if (typeof t !== "string" || t.length < 12) continue;
+    const parts = t.split(BREAK);
+    if (parts.length < 2) continue;
+    parts.forEach((part, i) => {
+      if (i) k.parentNode.insertBefore(document.createElement("wbr"), k);
+      k.parentNode.insertBefore(document.createTextNode(part), k);
+    });
+    k.parentNode.removeChild(k);
+  }
+  return node;
+}
+
+/* head2: true - a figure's long header (over 6 characters) may take two lines, never more (SKALD-113): its
+   narrowest two-line width in characters (the longer line of the best split at a space).
+   The header gets that, and 2 more for the sort arrow, as its least width. */
+export function twoLines(label) {
+  const words = String(label).split(" ");
+  let best = words.join(" ").length;
+  for (let i = 1; i < words.length; i++) best = Math.min(best, Math.max(words.slice(0, i).join(" ").length, words.slice(i).join(" ").length));
+  return best;
+}
+// A header of up to 6 characters ("Read ¾") keeps one line.
+const wraps = (c) => !!c.head2 && String(c.label).length > 6 && String(c.label).includes(" ");
+
 /* How a column lines up, the same in every table and grid (js/grid.js): every cell sits at
    the top of its row (app.css); words left; numbers right (counts, shares, durations,
    money, times and dates written as numbers); a yes/no or a small tag ("New", "Blocked")
@@ -91,7 +125,7 @@ export function alignOf(c) {
 }
 const ALIGN_CLS = { right: "n", center: "c" };
 
-/* columns: [{key, label, num?, type?, path?, url?, href?(row), cls?, title? (a hint on the header), fmt?(v,row), csv?(row), sort?(row), drill?: dimension,
+/* columns: [{key, label, num?, type?, path?, url?, head2? (the header may take two lines: twoLines), href?(row), cls?, title? (a hint on the header), fmt?(v,row), csv?(row), sort?(row), drill?: dimension,
              filter?: "text"|"num"|"enum"|false (the column filter; tablestate.js filterKind decides when not given),
              hide?: true - a secondary column, left out until "Columns" shows it (only with the tools; never the first)}]
    A column of site paths (path: true, or drilled by page or landing page) or of URLs (url: true)
@@ -208,7 +242,9 @@ export function table(columns, opts) {
     const groups = opts.groups && !hidden.length ? h("tr", { class: "grp-row" }, opts.groups.map(([l, span]) => h("th", { scope: l ? "colgroup" : null, colspan: span, class: l ? "colgrp" : null }, l || ""))) : null;
     const row = h("tr", null, cols.map((c) => {
       const sorted = s && c.key === s.key;
-      const th = h("th", { scope: "col", title: c.title || null, class: [ALIGN_CLS[alignOf(c)], c.cls].filter(Boolean).join(" ") || null, "aria-sort": sorted ? (s.dir > 0 ? "ascending" : "descending") : "none" },
+      const two = wraps(c);
+      const th = h("th", { scope: "col", title: c.title || null, class: [ALIGN_CLS[alignOf(c)], two ? "hd-2" : null, c.cls].filter(Boolean).join(" ") || null, "aria-sort": sorted ? (s.dir > 0 ? "ascending" : "descending") : "none",
+        style: two ? { minWidth: `${twoLines(c.label) + 2}ch` } : null },
         h("button", { type: "button", "aria-label": `${c.label}: sort ${sortWords(c, sort, def)}`, onclick: () => { sort = nextSort(sort, c, def); save(); render(true); } },
           c.label, h("span", { class: "dir", "aria-hidden": "true" }, sorted ? (s.dir > 0 ? "▲" : "▼") : "↕")));
       return th;
@@ -248,7 +284,10 @@ export function table(columns, opts) {
           const shown = text instanceof Node ? text : String(text);
           // A page or a URL: copy and open in a new tab at the cell's end (urlactions.js).
           const cellEl = isUrlColumn(c) ? withUrl(shown, c.href ? c.href(r) : v) : copyCell(c, r, shown);
-          tr.append(h("td", { class: [ALIGN_CLS[alignOf(c)] || (c.path ? "path" : null), c.cls].filter(Boolean).join(" ") || null }, cellEl));
+          const align = ALIGN_CLS[alignOf(c)];
+          // The first column, when it holds words, names the row: never squeezed (app.css, SKALD-113).
+          const td = h("td", { class: [align || (c.path ? "path" : null), !align && !c.path && c === cols[0] ? "row-name" : null, c.cls].filter(Boolean).join(" ") || null }, cellEl);
+          tr.append(c.path ? breakPaths(td) : td);
         }
         // A row about a value opens it, the whole row (drill.js drillRow); onRow wins.
         if (!onRow && opts.rowDrill !== false) drillRow(tr);

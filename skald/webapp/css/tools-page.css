@@ -1,0 +1,92 @@
+/* Overview › Your tools (SKALD-111, js/tabs/ov-tool-page.js): one tool's figures on a page of
+   its own. Built from app.css's tokens only. --ytp-top is the top bar's height, set by the
+   page (two rows on a narrow window), so what stays in view sits under it. */
+
+.ytp { --ytp-top: 51px; --ytp-toc: 44px; }   /* the contents bar's links scroll by script (ov-tool-page.js) */
+.ytp-head { margin: 0 0 var(--sp-4); }
+.ytp-title { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--sp-3); }
+.ytp-kicker { margin: 0; font-size: var(--t-xs); color: var(--ink-3); }
+.ytp-name { display: flex; align-items: center; gap: 6px; }
+.ytp-name h2 { margin: 2px 0 0; font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
+.ytp-sub { margin: var(--sp-2) 0 0; max-width: var(--read); color: var(--ink-2); font-size: var(--t-s); }
+.ytp-meta { margin: var(--sp-2) 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: var(--t-s); color: var(--ink-2); }
+.ytp-links { color: var(--ink-3); }
+.ytp-ext { color: var(--ink-2); }
+
+/* The switch between the connected tools. */
+.ytp-switch { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--rule); border-radius: var(--r-pill); padding: 2px; background: var(--surface); }
+.ytp-sw { color: var(--ink-2); font-size: var(--t-s); padding: 5px 12px; border-radius: var(--r-pill); text-decoration: none; }
+.ytp-sw:hover { color: var(--ink); }
+.ytp-sw[aria-current="page"] { background: var(--sel); color: var(--sel-ink); font-weight: 600; }
+
+/* The day picker (Clarity). */
+.ytp-day { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 var(--sp-4); }
+.ytp-dl { font-size: var(--t-s); font-weight: 600; color: var(--ink-2); margin-right: 2px; }
+.btn.ytp-step { min-width: var(--ctl-h); height: var(--ctl-h); padding: 0; justify-content: center; }
+.ytp-sel { height: var(--ctl-h); border: 1px solid var(--rule); border-radius: var(--r-s); background: var(--surface); color: var(--ink); padding: 0 8px; font: inherit; font-size: var(--t-s); }
+.ytp-dn { color: var(--ink-3); margin-left: 6px; }
+
+/* The tiles. */
+.ytp-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--sp-3); margin: 0 0 var(--sp-4); }
+.ytp-tile { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r); padding: var(--sp-3) var(--sp-4); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ytp-tile small { color: var(--ink-3); font-size: var(--t-xs); }
+.ytp-tile b { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ytp-chg { font-size: var(--t-xs); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.ytp-chg.up { color: var(--td-up, var(--good)); }
+.ytp-chg.down { color: var(--td-down, var(--bad)); }
+.ytp-grey .ytp-chg.up, .ytp-grey .ytp-chg.down { color: var(--ink-3); }
+.ytp-note { max-width: none; margin: 0 0 var(--sp-4); font-size: var(--t-s); }
+
+/* The contents bar: under the top bar while the page scrolls. */
+.ytp-toc { position: sticky; top: var(--ytp-top); z-index: 15; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none;
+  margin: 0 calc(-1 * var(--sp-2)) var(--sp-4); padding: 6px var(--sp-2); background: var(--page); border-bottom: 1px solid var(--rule); }
+.ytp-toc-a { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: var(--r-pill); color: var(--ink-2); text-decoration: none; font-size: var(--t-s); }
+.ytp-toc-a:hover { background: var(--sunk); }
+.ytp-toc-a[aria-current="true"] { background: var(--sel); color: var(--sel-ink); font-weight: 600; }
+.ytp-toc-n { font-size: var(--t-xs); opacity: .75; font-variant-numeric: tabular-nums; }
+
+.ytp-h-n { font-weight: 400; color: var(--ink-3); font-size: var(--t-s); }
+.ytp-presets { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 var(--sp-2); }
+.ytp-pl { font-size: var(--t-s); color: var(--ink-3); }
+.ytp-chip { border: 1px solid var(--rule); background: var(--surface); color: var(--ink-2); border-radius: var(--r-pill); padding: 3px 10px; font: inherit; font-size: var(--t-xs); cursor: pointer; }
+.ytp-chip[aria-pressed="true"] { background: var(--sel); border-color: var(--sel); color: var(--sel-ink); }
+
+/* Each table's box scrolls inside itself, both ways, at most a window high, so its header row
+   (top) and its first column (left) stay in view: the drawer's headers scrolled away. */
+.ytp-grid .dg-scroll, .ytp-short { max-height: max(320px, calc(100vh - var(--ytp-top) - var(--ytp-toc) - 150px)); overflow: auto; }
+.ytp-short { max-height: 480px; }
+.ytp-grid .dg-table thead th { position: sticky; top: 0; z-index: 2; }
+.ytp-grid .dg-table th:first-child, .ytp-grid .dg-table td:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface);
+  min-width: min(300px, 45vw); max-width: 440px; white-space: normal; overflow-wrap: anywhere; box-shadow: 1px 0 0 var(--rule); }
+.ytp-grid .dg-table thead th:first-child { z-index: 3; background: var(--dg-muted, var(--sunk)); }
+.ytp-grid .dg-table tbody tr:hover td:first-child { background: var(--sunk); }
+.ytp-tbl thead th { position: sticky; top: 0; z-index: 2; background: var(--sunk); }
+.ytp-tbl tbody th { position: static; background: none; }
+
+/* Clarity's totals: one small card per kind. */
+.ytp-kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: var(--sp-3); }
+.ytp-kind { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r); padding: var(--sp-3) var(--sp-4); min-width: 0; }
+.ytp-kind h3 { margin: 0 0 6px; font-size: var(--t-s); font-weight: 650; }
+.ytp-kind dl { margin: 0; display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; font-size: var(--t-s); }
+.ytp-kind dt { color: var(--ink-2); overflow-wrap: anywhere; }
+.ytp-kind dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+
+/* The tool's own total under a grid. */
+.ytp-total { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: baseline; margin: var(--sp-2) 0 0; padding: var(--sp-2) var(--sp-3);
+  border: 1px dashed var(--rule); border-radius: var(--r-s); font-size: var(--t-s); font-variant-numeric: tabular-nums; }
+.ytp-total small, .ytp-more { color: var(--ink-3); }
+
+/* Rows from other addresses, folded under the report. */
+.ytp-other { margin: var(--sp-3) 0 0; border: 1px solid var(--rule); border-radius: var(--r); padding: var(--sp-2) var(--sp-3); background: var(--surface); }
+.ytp-other summary { cursor: pointer; font-size: var(--t-s); }
+.ytp-other small { color: var(--ink-3); }
+
+@media (max-width: 760px) {
+  .ytp-grid .dg-table th:first-child, .ytp-grid .dg-table td:first-child { min-width: 150px; max-width: 200px; }
+  .ytp-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ytp-dn { flex-basis: 100%; margin: 0; }
+}
+@media print {
+  .ytp-toc { position: static; }
+  .ytp-grid .dg-scroll, .ytp-short { max-height: none; overflow: visible; }
+}

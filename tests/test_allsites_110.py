@@ -270,9 +270,31 @@ if __name__ == "__main__":
 
 
 class Picker(Case):
+    def setUp(self):
+        super().setUp()
+        # The live run has installed this code's app (webapp.installed): versioned addresses.
+        from skald import webapp
+        (self.out / webapp.SHARED).mkdir(parents=True, exist_ok=True)
+        (self.out / webapp.SHARED / webapp.VERSION_FILE).write_text(webapp._version() + "\n")
+
     def picker(self, email):
         got = self.login(email)
         return self.call("GET", "/traffic/", cookie=got.cookie).raw.decode()
+
+    def test_before_the_app_is_installed_the_addresses_carry_no_version(self):
+        """SKALD-112: right after an upgrade the files in _app are still the old ones until
+        the first live run. A versioned address then would be cached a year with the old
+        text (nginx: ?v= is immutable), so the page names plain ones (no-cache) until then."""
+        from skald import webapp
+        marker = self.out / webapp.SHARED / webapp.VERSION_FILE
+        marker.write_text("0ld0ld0ld0ld\n")
+        page = self.picker("owner@example.com")
+        self.assertIn('src="_app/js/allsites-page.js?v="', page)
+        self.assertIn('href="_app/css/allsites.css?v="', page)
+        self.assertNotRegex(page, r"_app/[\w/.-]+\?v=\w")
+        marker.write_text(webapp._version() + "\n")
+        page = self.picker("owner@example.com")
+        self.assertIn(f'src="_app/js/allsites-page.js?v={webapp.versions()["js/allsites-page.js"]}"', page)
 
     def test_all_sites_has_the_tabs_and_reads_through_a_listed_site(self):
         page = self.picker("owner@example.com")
@@ -283,6 +305,19 @@ class Picker(Case):
         self.assertIn('data-tokens="1"', page)
         self.assertIn('src="_app/js/allsites-page.js?v=', page)
         self.assertRegex(page, r'data-page="alpha(-two)?\.example/"')
+
+    def test_the_countries_map_has_its_rules_on_the_page(self):
+        """SKALD-112: the world map is Real time's (rt-map.js): the page loads its rules
+        (realtime.css) and has the tooltip and the colours app.css gives the dashboard."""
+        page = self.picker("owner@example.com")
+        self.assertRegex(page, r'<link rel="stylesheet" href="_app/css/realtime\.css\?v=\w+"><link rel="stylesheet" href="_app/css/allsites\.css')
+        self.assertIn(".tip{position:fixed;", page)
+        for var in ("--g-people:#2a78d6", "--g-people:#3987e5", "--ease:", "--focus:#17212b"):
+            self.assertIn(var, page)
+        css = (Path(__file__).resolve().parents[1] / "skald/webapp/css/realtime.css").read_text()
+        self.assertIn(':root[data-theme="dark"] {', css)       # the map follows the page's theme button
+        js = (Path(__file__).resolve().parents[1] / "skald/webapp/js/tabs/rt-map.js").read_text()
+        self.assertNotIn('from "./readers.js"', js)              # no dashboard module graph on this page
 
     def test_the_page_follows_the_dashboards_theme_and_signs_out(self):
         got = self.login("owner@example.com")
