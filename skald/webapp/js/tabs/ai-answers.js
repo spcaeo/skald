@@ -25,6 +25,7 @@ import { withUrl } from "../urlactions.js";
 import { connectCard, mayConnect } from "../ui/connect.js";
 import { fold } from "../ui/fold.js";
 import { pill } from "../ui/pill.js";
+import { waitBox } from "../ui/loader.js";
 
 const LEDE = "What ChatGPT, Perplexity, Gemini and Claude say when asked the questions your buyers ask. Skald asks each one through its API on a schedule, as if from the place and language of a profile, and reads every answer.";
 const SAMPLE = [h("b", null, "A sample of API answers, not what every user sees. "),
@@ -45,7 +46,7 @@ export async function openAnswer(id, provName = (x) => x) {
   const box = h("dialog", { class: "aa-dlg", "aria-label": "Full answer" });
   const close = h("button", { type: "button", class: "btn", onclick: () => box.close() }, "Close");
   box.addEventListener("close", () => { box.remove(); routeClosed("ans", String(id)); });
-  box.append(h("p", { class: "empty" }, "Loading the answer..."), close);
+  box.append(waitBox("Loading the answer…"), close);
   document.body.append(box);
   box.showModal();
   routeOpened("ans", String(id), { close: () => box.close(), isOpen: () => box.isConnected });
@@ -96,7 +97,7 @@ function aside(m, x, prof, redraw) {
     return box;
   }
   if (!api) {
-    box.append(h("p", { class: "empty" }, "Loading the settings..."));
+    box.append(waitBox("Loading the settings…"));
     waiting = true;
     loadSettings(redraw);
     return box;

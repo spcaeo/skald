@@ -27,8 +27,12 @@ const keyOf = (tab) => Object.keys(GO).find((x) => GO[x] === tab);
 // What this release added, shown once in the rail until opened. Newest first;
 // a third value names the Help guide (docs/help) the line links to.
 const NEW = {
-  id: "2026-12-21-2.66.0",
+  id: "2026-12-22-2.67.0",
   items: [
+    ["Fixes judged on the last 7 days", "Overview › Insights checks a fix on its last 7 whole days, so an address that works again leaves \"Fixes that failed\"; each one still failing shows its last day.", "what-to-fix"],
+    ["An outage is one line", "when the whole site was down for some minutes, Insights shows the time and how many errors, not every address it hit.", "what-to-fix"],
+    ["Lost pages, many at once", "on Site › Not found, tick addresses and Mark fixed together, or Ignore the ones that will never be pages; Ignored has Put back.", "what-to-fix"],
+    ["One loading mark", "a ring around Skald's quill shows while something loads, in place of the loading texts."],
     ["Your tools, a page each", "Overview › Your tools shows one tool's figures on its own page: Clarity day by day, each report in pages of 50 with a search, headers that stay in view, and rows from other addresses kept apart.", "your-tools"],
     ["Your tools card comes at once", "Overview's \"From your tools\" card is drawn with the rest of the page, and a period click no longer fetches it again.", "your-tools"],
     ["A world map of your sites", "All sites › Countries opens on a world map shaded by visitors; By country shows 20 countries a page, with a search by code or name.", "organisations"],

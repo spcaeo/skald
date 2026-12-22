@@ -12,6 +12,7 @@ import { emptyState } from "./sa-options.js";
 import { merge, networkOf } from "../sec-data.js";
 import { secTab, loadAddresses, spanOf, flagOf, at, addressWords, missingNote } from "./sec-common.js";
 import { label } from "./sec-scanners.js";
+import { waitBox } from "../ui/loader.js";
 
 export function kindWords(k) {
   if (!k) return "-";
@@ -41,7 +42,7 @@ export default function fake(m, s) {
         h("div", { class: "card" }, h("h2", null, "Pages they took"),
           blist(ranked(t.fake.pages).filter(([x]) => x !== "(all others)"), { color: "var(--g-bots)", label: (x) => x, empty: "No page view." }),
           h("p", { class: "note" }, "Each day's top 10 pages, summed."))));
-      const holder = h("div", null, h("p", { class: "empty" }, "Loading…"));
+      const holder = h("div", null, waitBox("Loading…"));
       parts.push(holder, h("p", { class: "note" }, "Named crawlers and assistants, checked against their owners' address lists: ", h("a", { href: "#ai/crawlers" }, "AI & bots > Crawlers"), "."), missingNote(p, t));
       const [first, last] = spanOf(m, r);
       loadAddresses(first, last).then((ans) => {

@@ -13,6 +13,7 @@ import * as S from "../state.js";
 import { line, blockList } from "../mdview.js";
 import INDEX from "../help-index.js";
 import { help as helpPop } from "../ui/help.js";
+import { waitBox } from "../ui/loader.js";
 
 let DATA = null;
 let lastPart = null;        // a new guide opens at its top
@@ -166,7 +167,7 @@ export default function help(m, s) {
   root = h("div", { class: "help" });
   if (DATA) root.append(...page(s).flat(Infinity).filter(Boolean));
   else {
-    root.append(h("p", { class: "boot" }, "Loading…"));
+    root.append(waitBox("Loading…", { className: "page" }));
     const mine = root;
     import("../help-data.js").then((mod) => { DATA = mod.default; if (mine.isConnected) mine.replaceChildren(...page(S.read()).flat(Infinity).filter(Boolean)); })
       .catch((e) => mine.replaceChildren(h("p", { class: "state bad" }, `Help could not be loaded: ${e.message || e}`)));

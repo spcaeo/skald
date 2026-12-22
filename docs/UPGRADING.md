@@ -258,6 +258,10 @@ token from `tokens` reads all three. The overview's routes are under `orgs/allsi
 `GET integrations/yourtools/figures` and the admins' `GET integrations/yourtools` give each
 table without its rows (`rows` is its count); the rows are in `GET integrations/yourtools/tool`.
 
+**2.67.0:** no schema version change, nothing to set, no host nginx change. The marks table in
+`accounts.sqlite` is rebuilt once, every row kept, at the first mark after the upgrade. Optional:
+`collect --day` for the days whose raw logs are kept, so earlier outages become one line too.
+
 ## Docker
 
 An image is never changed in place: `upgrade` in a container says to pull the

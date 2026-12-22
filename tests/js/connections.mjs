@@ -342,7 +342,7 @@ assert.ok(d.textContent.includes("Step 1 of 2: Your site"), d.textContent.slice(
 const addr = d.querySelector('input[name="site-address"]');
 addr.value = "https://WWW.Example.org/x";
 addr.dispatchEvent(new Ev("input"));
-assert.ok(d.querySelector(".sw-found").textContent.includes("Looking at www.example.org..."));
+assert.ok(d.querySelector(".sw-found").textContent.includes("Looking at www.example.org…"));
 await tick(detect.DETECT_WAIT_MS + 100);             // the check waits for the typing to stop
 assert.match(d.querySelector(".sw-found").textContent, /^foundRuns on nginx.* · suggested: one command on the server$/);
 assert.match(d.querySelector(".sw-zone").textContent, /^Time zone: \S+ Change$/, "one line, Change to type another");

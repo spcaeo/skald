@@ -28,6 +28,7 @@ import { isViewer, sessions } from "../access.js";
 import { detail, statusTone, GROUP_NAME, ipCopy, FLAG_WORDS, norm } from "./reqdetail.js";
 import { grid } from "../grid.js";
 import { codeOf } from "../routekeys.js";
+import { waitBox } from "../ui/loader.js";
 
 const POLL = 30;     // seconds between checks
 const CRAWLERS = ["bots", "answer_engines", "search_engines", "excluded"];
@@ -193,7 +194,7 @@ export default function requests(m, s, { changed } = {}) {
 
   function fill() {
     if (st.state === "loading" || st.state === "idle") {
-      holder.replaceChildren(h("p", { class: "muted si-rq-wait" }, "Loading today's requests…"));
+      holder.replaceChildren(waitBox("Loading today's requests…", { className: "si-rq-wait" }));
       count.textContent = ""; dl.disabled = true;
       return;
     }

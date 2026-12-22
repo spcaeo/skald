@@ -242,7 +242,7 @@ class Todos(unittest.TestCase):
         self.assertEqual((got["server-errors"]["tag"], got["server-errors"]["tone"]), ("Broken", "bad"))
         self.assertEqual(got["lost-pages"]["figures"], {"paths": 2, "people": 9, "search": 6, "ai": 0})
         self.assertIn("2 old page addresses answered 'not found' from 22 Oct to 24 Oct", got["lost-pages"]["proof"])
-        self.assertEqual(got["server-errors"]["figures"], {"errors": 6, "paths": 1, "people": 3})
+        self.assertEqual(got["server-errors"]["figures"], {"errors": 6, "paths": 1, "people": 3, "outages": 0, "outage_errors": 0})
         self.assertEqual(got["ai-markdown"]["figures"], {"pages": 1, "asks": 6})
         self.assertEqual(got["sitemap"]["figures"], {"paths": 1, "asked": 3, "search": 3})
         leave = [t for t in body["todos"] if t["kind"] == "leave"]
@@ -264,7 +264,7 @@ class Todos(unittest.TestCase):
             self.assertEqual(body["withheld"], [])
             self.assertEqual([t["kind"] for t in body["todos"]], ["leave", "errors"])
             err = body["todos"][1]
-            self.assertEqual(err["figures"], {"errors": 12, "paths": 1, "people": 0})
+            self.assertEqual(err["figures"], {"errors": 12, "paths": 1, "people": 0, "outages": 0, "outage_errors": 0})
             self.assertEqual((err["tag"], err["tone"]), ("Bots only", "warn"))
         finally:
             f.close()
@@ -293,7 +293,8 @@ class Todos(unittest.TestCase):
         self.f.day(day, [], {"/": served(views=4)})
         got = {t["id"]: t for t in self.build(NOW + timedelta(days=1))["todos"]}
         r = got["server-errors"]["recheck"]
-        self.assertEqual((r["verdict"], r["figures"], r["days"]), ("fixed", {"errors": 0}, 1))
+        # SKALD-115: a server-errors re-check also says how many of its errors people got.
+        self.assertEqual((r["verdict"], r["figures"], r["days"]), ("fixed", {"errors": 0, "people": 0}, 1))
         self.assertEqual(r["words"], "Fixed: 0 server errors since 24 Oct.")
 
     def test_a_done_lost_pages_todo_counts_the_same_addresses_again(self):

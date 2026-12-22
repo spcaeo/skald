@@ -18,6 +18,7 @@ import { mark } from "../icons.js";
 import { call } from "./ipmanager.js";
 import { mayFind } from "./person.js";
 import { ipCopy, statusTone } from "./reqdetail.js";
+import { waitBox } from "../ui/loader.js";
 
 export const WHO_NAME = { people: "People", search_engines: "Search engines", ai_asked: "AI, for a live question",
   ai_training: "AI, to train or index", bots: "Bots", ours: "Our own traffic" };
@@ -38,7 +39,7 @@ export function whoButton(path, span) {
 }
 
 export function openWho(path, { first, last }) {
-  const body = h("div", { class: "nf-who" }, h("p", { class: "empty" }, "Loading who asked…"));
+  const body = h("div", { class: "nf-who" }, waitBox("Loading who asked…"));
   openDrawer({ title: `Who asked for ${path}`, subtitle: `Each 404 and 410 answer for this address, ${short(first)} to ${short(last)}. Scanner probes are left out.`,
     body, key: "nf-who", scope: "page" });
   const url = `people/notfound?first=${first}&last=${last}&path=${encodeURIComponent(path)}`;

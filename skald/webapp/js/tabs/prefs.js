@@ -33,6 +33,7 @@ import { isViewer } from "../access.js";
 import { editPart, openEdit } from "./set-edit.js";
 import { partCard } from "./set-parts.js";
 import { help, primary, rowsCard, statusRow } from "./set-ui.js";
+import { waitBox } from "../ui/loader.js";
 
 const SOURCE = { site: "set for this site", org: "set for the organisation", install: "set for the whole install", config: "set by your Skald admin", default: "the default",
   upgrade: "kept off by the upgrade to 2.4.0; turn it on once your privacy notice says so" };
@@ -297,7 +298,7 @@ let repaint = () => {};
 // The page frame: loads GET settings, draws `build(settings, redraw, answer)`.
 function page(title, lede, build) {
   if (!sessions()) return [head1(title, lede), h("div", { class: "state" }, h("div", null, BASIC))];
-  const box = h("div", { class: "set-cards" }, h("p", { class: "empty" }, "Loading the settings..."));
+  const box = h("div", { class: "set-cards" }, waitBox("Loading the settings…"));
   let last = null;
   const draw = (r) => {
     if (!r.ok) { box.replaceChildren(h("div", { class: "state" }, h("div", null, why(r, "The settings could not be loaded.")))); return; }

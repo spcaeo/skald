@@ -36,6 +36,7 @@ import { rowFor, titleOf } from "./page-dates.js";
 import { headline, spanWords, picksHere } from "./drillhead.js";
 import { pickWords } from "./tabs/tr-narrowed.js";
 import { nothing } from "./tabs/common.js";
+import { waitBox } from "./ui/loader.js";
 
 const STATUS_CLASS = (code) => (code >= 500 ? "5xx" : code === 404 ? "404" : code >= 400 ? "4xx" : code >= 300 ? "3xx" : "2xx");
 const landing = (j) => j.landing || j.trail?.[0]?.path || j.trail?.[0]?.[0] || "";
@@ -185,7 +186,7 @@ export function sharedRule(items, bot = "") {
 
 function requestPart(m, s, chain, holder, picks = []) {
   if (chain.some(([d]) => d === "city")) { holder.replaceChildren(h("p", { class: "empty" }, "The request log carries no city; the visits above do.")); return; }
-  holder.replaceChildren(h("p", { class: "empty" }, "Loading the recent requests…"));
+  holder.replaceChildren(waitBox("Loading the recent requests…"));
   if (Array.isArray(m.files) && !m.files.includes("requests")) { holder.replaceChildren(h("p", { class: "empty" }, "The recent request log is not written beside this page yet.")); return; }
   getJSON(`${base(s.view)}requests.json`, true).then((f) => {     // fresh: rewritten by every count (#53)
     const rows = (f?.rows || []).filter((r) => [...chain, ...picks].every(([d, v]) => requestHas(r, d, v)));
@@ -226,7 +227,7 @@ const CUBE_NAMES = { country: "Countries", landing: "Where they landed", source:
 function cubePart(m, s, chain, r, holder, picks = [], figure = null) {
   if (![...chain, ...picks].every(([d]) => CUBE.includes(d))) return false;
   if (Array.isArray(m.files) && !m.files.includes("cube")) return false;
-  holder.replaceChildren(h("p", { class: "empty" }, "Loading the period's visits…"));
+  holder.replaceChildren(waitBox("Loading the period's visits…"));
   getJSON(`${base(s.view)}cube.json`, true).then((f) => {         // fresh: today's part changes (#53)
     if (!f || !Array.isArray(f.dims)) { holder.replaceChildren(h("p", { class: "empty" }, "The period's crossed figures are not written beside this page yet.")); return; }
     const at = Object.fromEntries(f.dims.map((d, i) => [d, i]));
@@ -403,7 +404,7 @@ export function drillView(m, s) {
   const vs = h("section", { class: "s", id: "dd-visits" }, h("h3", null, "The visits behind it"));
   const has = {};
   if (!applies) vs.append(h("p", { class: "empty" }, "Visits are anonymous: they carry no address, status or bot name. The requests below show those."));
-  else if (!visitsHere) vs.append(h("p", { class: "muted", role: "status", "aria-busy": "true" }, "Loading the visits of this period…"));
+  else if (!visitsHere) vs.append(waitBox("Loading the visits of this period…"));
   else {
     // The period's visits only (2.13): Today is today's; a longer period reaches back as far
     // as visits are kept, and says so when the period is longer than that.

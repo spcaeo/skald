@@ -13,6 +13,7 @@ import { isViewer, sessions, VIEWER } from "../access.js";
 import { head1, field, when, why, showFirst } from "./forms.js";
 import { copyIf } from "../urlactions.js";
 import { primary, statusRow } from "./set-ui.js";
+import { waitBox } from "../ui/loader.js";
 
 const csvFor = (action) => `settings/audit?format=csv${action ? `&action=${encodeURIComponent(action)}` : ""}`;
 
@@ -35,7 +36,7 @@ export default function auditlog(m, s = {}) {
     a.click();
     a.remove();
   }, { iconName: "out" });
-  const list = h("div", null, h("p", { class: "empty" }, "Loading the log..."));
+  const list = h("div", null, waitBox("Loading the log…"));
   let actions = null;
 
   // The action shown is in the address (aact=), so a link opens the same list.

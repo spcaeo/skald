@@ -56,12 +56,14 @@ function lost(t, status) {
   const k = (t.recheck?.still_total ?? still.length) - bots.size;
   const top = still[0]?.[0];
   const target = top ? (t.rows || []).find((r) => r.path === top)?.target : null;
-  const most = k > 1 ? " first: it is asked for most since your fix" : "";
+  // SKALD-115: the re-check's own last days when it has them.
+  const when = t.recheck?.since_days > t.recheck?.days ? `in the last ${t.recheck.days} days` : "since your fix";
+  const most = k > 1 ? ` first: it is asked for most ${when}` : "";
   return {
     title: k === 1 ? "An old page still answers \"Page not found\"" : "Old pages still answer \"Page not found\"",
     why: "Visitors and crawlers who follow the old links still land nowhere.",
     act: !top ? "Redirect the ones still asked for to the closest live page." : target ? `Redirect ${top} to ${target}${most}.`
-      : `Redirect ${top} to a live page, or answer 410 gone${k > 1 ? " (it is asked for most since your fix)" : ""}.`,
+      : `Redirect ${top} to a live page, or answer 410 gone${k > 1 ? ` (it is asked for most ${when})` : ""}.`,
   };
 }
 
@@ -96,10 +98,28 @@ function sitemap(t, status) {
 }
 
 function errors(t, status) {
-  const why = t.figures?.people ? "People who ask for them get an error page." : "Only bots met them so far; people could be next.";
-  if (status === "open") return { title: "Your server fails to answer some pages", why, act: "Send the list to your developer or host." };
-  if (status === "failed") return { title: "Server errors came back after your fix", why, act: "Send the addresses still failing to your developer or host." };
-  return null;
+  if (status === "open") {
+    const why = t.figures?.people ? "People who ask for them get an error page." : "Only bots met them so far; people could be next.";
+    // SKALD-116: every error was in a short outage: the site went down, no page is broken on its own.
+    if (t.figures?.outages && t.figures.outage_errors === t.figures.errors) {
+      return { title: "Your site went down for some minutes", why, act: "Ask your host why the whole site stopped answering." };
+    }
+    return { title: "Your server fails to answer some pages", why, act: "Send the list to your developer or host." };
+  }
+  if (status !== "failed") return null;
+  // SKALD-115: the re-check's own last days and who got the errors there, never the to-do's.
+  const r = t.recheck || {};
+  const when = r.since_days > r.days ? `in the last ${r.days} days` : "since your fix";
+  // A file written before SKALD-115 has no people for the re-check: not known, never "no person".
+  const people = r.figures && "people" in r.figures ? r.figures.people : null;
+  const why = people == null ? `Your log still finds server errors ${when}.`
+    : people ? `People got some of them ${when}.` : `Only bots got them ${when}; no person did.`;
+  const named = r.still_total ?? (r.still || []).length;
+  return { title: "Server errors came back after your fix", why,
+    act: named ? "Send these addresses to your developer or host."
+      : (r.outages || []).length && (r.outages || []).reduce((k, o) => k + o.errors, 0) === r.figures?.errors
+        ? "Ask your host why the whole site stopped answering for some minutes."
+        : "Ask your developer or host: the errors are spread over many addresses." };
 }
 
 /* #40: a search sync that worked, then failed for a day. Not from the log: the day it

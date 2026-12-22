@@ -23,6 +23,7 @@ import { input } from "./forms.js";
 import { withCopy } from "../urlactions.js";
 import { ME } from "../access.js";
 import { orgFrom, pplFrom, pplValue, addBody } from "./setup-live-words.js";
+import { waitBox } from "../ui/loader.js";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -81,7 +82,7 @@ export function whoPart(o, keep, redraw) {
 
   function parts() {
     const opts = o.opts || {};
-    if (opts.loading) return [h("p", { class: "empty" }, "Loading your organisations...")];
+    if (opts.loading) return [waitBox("Loading your organisations…")];
     const here = opts.org?.name || ME.org || "this organisation";
     const others = opts.orgs || [];
     const pick = h("select", { "aria-label": "Which of your organisations" }, h("option", { value: "" }, "Choose one"),

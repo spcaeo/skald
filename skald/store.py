@@ -253,6 +253,10 @@ KINDS = (
     "other_host",       # hosts excluded by site.hosts
 )
 
+# SKALD-116: the 5xx by minute (outages.py) are read only by the server-errors to-do: never
+# summed into a period, so its reads leave them out.
+MINUTE_KINDS = "('server_error_minute', 'server_error_minute_hits')"
+
 # Schema 7. Each adds up to the figure it breaks down (verify._breakdowns),
 # so a list longer than the history keeps is folded into "(all others)"
 # rather than cut. Per group: "status_<group>", "post_page_<group>", and
@@ -522,6 +526,8 @@ class History:
             add("server_error_page", totals.server_errors)
             if totals.ours_errors_left_out:
                 rows.append(("server_error_ours", "left_out", totals.ours_errors_left_out))
+            from .outages import count_rows as minute_rows   # SKALD-116: 5xx by minute
+            rows += minute_rows(totals)
             for g, stats in totals.groups.items():
                 add(f"status_{g.value}", stats.statuses)
                 add(f"post_page_{g.value}", stats.post_pages)
@@ -675,7 +681,7 @@ class History:
             (site, *days)).fetchall()
         count_rows = self.db.execute(
             f"SELECT kind, name, SUM(n) FROM counts WHERE site = ? "
-            f"AND day IN ({marks}) GROUP BY kind, name", (site, *days)).fetchall()
+            f"AND day IN ({marks}) AND kind NOT IN {MINUTE_KINDS} GROUP BY kind, name", (site, *days)).fetchall()
         blobs = sx.read(self.db, site, date.fromisoformat(days[0]),
                         date.fromisoformat(days[-1]), ("returning",))
         city_days = self.db.execute(
@@ -712,7 +718,7 @@ class History:
                               0 if readers is None else 1, 1))
         for d, kind, name, n in self.db.execute(
                 f"SELECT day, kind, name, n FROM counts WHERE site = ? AND day IN ({marks}) "
-                f"ORDER BY day, kind, name", (site, *wanted)):
+                f"AND kind NOT IN {MINUTE_KINDS} ORDER BY day, kind, name", (site, *wanted)):
             counts[d].append((kind, name, n))
         blobs = sx.read(self.db, site, date.fromisoformat(wanted[0]),
                         date.fromisoformat(wanted[-1]), ("returning",))

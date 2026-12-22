@@ -805,6 +805,9 @@ def compare(figures: dict, history: History, site: str, day: date,
     same("server errors (5xx) by path, summed",
          sum(counts.get("server_error_page", Counter()).values()),
          figures["server_errors"])
+    if counts.get("server_error_minute"):                         # SKALD-116
+        same("server errors (5xx) by minute, summed",
+             sum(counts["server_error_minute"].values()), figures["server_errors"])
     same("our own 5xx left out of the server errors",            # 2.45.5
          counts.get("server_error_ours", Counter()).get("left_out", 0),
          figures["statuses"].get("ours", Counter()).get("5xx", 0))

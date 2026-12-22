@@ -36,6 +36,7 @@ import { expired, timeLeft, CANCELLED_WORDS, SAFE_TITLE } from "./agent-words.js
 import { MARKS, loadMarks, markItem, makeTodoLine, lineStatus, cancelTodoLine, todoRows, sendable, sendTodo, checkOf } from "./todo-marks.js";
 // 2.44: Check again, in the drawer too (js/tabs/todo-check.js).
 import { checkButton, checkLine, checkNote, LIVE } from "./todo-check.js";
+import { waitBox, waitWords } from "../ui/loader.js";
 
 export const AGENT_KINDS = ["lost", "errors", "markdown", "sitemap", "leave"];
 export const isAgentTodo = (t) => (t.agent ?? AGENT_KINDS.includes(t.kind));
@@ -169,7 +170,7 @@ function agentPart(list, st, value, pressed) {
     h("div", { class: "acts" }, cancel));
   const ask = async () => {
     make.disabled = again.disabled = true;
-    said.textContent = "Making the line…";
+    said.replaceChildren(...waitWords("Making the line…"));
     const r = await makeTodoLine(list.map((t) => t.id));
     make.disabled = again.disabled = false;
     said.textContent = "";
@@ -237,7 +238,7 @@ function mePart(list) {
 }
 
 function meOne(t) {
-  const box = h("section", { class: "fx-me", "aria-label": t.title }, h("h4", null, t.title), h("p", { class: "empty" }, "Reading every row…"));
+  const box = h("section", { class: "fx-me", "aria-label": t.title }, h("h4", null, t.title), waitBox("Reading every row…"));
   (async () => {
     const r = await todoRows(t.id);
     const full = r.ok && r.todo ? r.todo : t;
@@ -322,7 +323,7 @@ function somePart(list) {
     send.disabled = true;
     const sent = [];
     for (const t of list) {
-      said.textContent = `Sending ${t.title}…`;
+      said.replaceChildren(...waitWords(`Sending ${t.title}…`));
       const r = await sendTodo(t.id, pick.value);
       if (!r.ok) { said.replaceChildren(withCopy(r.error || "Not sent.", r.error || "Not sent.")); said.classList.add("bad"); send.disabled = false; return; }
       sent.push(r);

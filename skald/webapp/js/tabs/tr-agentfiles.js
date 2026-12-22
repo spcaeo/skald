@@ -29,6 +29,7 @@ import { link } from "../drill.js";
 import { head, fileName } from "./common.js";
 import { KINDS, WHO, KIND_WORDS, WHO_WORDS, WHO_SAYS, WHO_COLOR, OTHER, sumRange, aiOf } from "./agent-files-sum.js";
 import { sectionKinds, sectionId, kindSection, looksOf } from "./agent-files-kind.js";
+import { waitBox } from "../ui/loader.js";
 
 const LEDE = "Files a site publishes for AI agents and tools rather than for people: a Markdown copy of each page, an OKF bundle, llms.txt, agent cards, and robots.txt and sitemaps beside them. Who fetched each, from every group: AI assistants and crawlers, search engines, other bots and tools, and people. Only the address decides, so a request that got a 404 still counts: someone asked for it.";
 
@@ -138,7 +139,7 @@ function howSection() {
 export default function agentFiles(m, s) {
   const r = rangeOf(m, s);
   const out = [...head("Agent files", r, LEDE)];
-  const holder = h("div", { class: "af" }, h("p", { class: "empty" }, "Loading agent files…"));
+  const holder = h("div", { class: "af" }, waitBox("Loading agent files…"));
   out.push(holder);
   loadFile(m, s).then((f) => {
     const no = why(f);

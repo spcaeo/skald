@@ -29,6 +29,7 @@ import { detectCard, recommendFor, suggestionsFor, saveFound } from "./conn-dete
 import { packToggle, keepKey } from "./setup-pack.js";
 import { withUrl } from "../urlactions.js";
 import { arrivedBox } from "../ui/live.js";
+import { waitLine, waitWords } from "../ui/loader.js";
 
 export const POLL_MS = 5000;
 export const POLL_FOR_MS = 120000;
@@ -104,7 +105,7 @@ export function tokenPanel(st, { onMade = null } = {}) {
   const make = async () => {
     another.disabled = true;
     said.className = "msg";
-    said.textContent = "Making the sending token...";
+    said.replaceChildren(...waitWords("Making the sending token…"));
     const name = `Sending logs: ${st.site}, ${today()}`;
     if (!MAKING.has(`t:${st.site}`)) {
       MAKING.set(`t:${st.site}`, call("tokens/create", { name, sites: [st.site], scopes: ["ingest"] }).then((r) => {
@@ -176,13 +177,13 @@ export function runPanel(st, w, { onMade = null } = {}) {
     if (onMade) onMade(r);
     if (slot.isConnected !== false) w.redraw();       // drawn again with the command and its token
   };
-  again.addEventListener("click", () => { LINKS.delete(st.site); slot.replaceChildren(h("p", { class: "empty" }, "Making a new command...")); ask(); });
+  again.addEventListener("click", () => { LINKS.delete(st.site); slot.replaceChildren(waitLine("Making a new command…")); ask(); });
   const fresh = freshFor(st.site);
   if (fresh) { st.token = fresh.token; st.tokenId = fresh.id; }
   const out = [h("p", null, `One command installs a small program on the web server of ${st.site}. It works with or without Docker, finds the access log by itself, and never changes nginx, Apache or the website.`), slot];
   if (!got) {
     again.hidden = true;
-    slot.replaceChildren(h("p", { class: "empty" }, "Making the command..."));
+    slot.replaceChildren(waitLine("Making the command…"));
     ask();
     return [...out, h("div", { class: "acts" }, again), byHandFold(st), shareFor(st)];
   }

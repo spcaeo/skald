@@ -37,6 +37,7 @@ import { watchPanel } from "./agent-watch.js";
 import { jobsWords, timeLeft, expired } from "./agent-words.js";
 import * as W from "./agent-many-words.js";
 import { whoState, whoPart, whoBody, whoCheck } from "./site-wizard-org.js";
+import { waitBox, waitLine } from "../ui/loader.js";
 
 const TOKENS = new Map();          // site -> the MCP + set-up token made in this page (shown once)
 const POLL_MS = 10000;
@@ -55,7 +56,7 @@ export async function openLinesKey(value) {
 export function openLines(want = { view: "all", site: "" }) {
   const route = { key: W.KEY, value: W.linesValue(want) };
   const st = { ...want, rows: null, data: null, timer: 0 };
-  const list = h("div", { class: "am-list" }, h("p", { class: "empty" }, "Loading your sites..."));
+  const list = h("div", { class: "am-list" }, waitBox("Loading your sites…"));
   const said = h("p", { class: "msg", role: "status", "aria-live": "polite" });
   const addSlot = h("div");
   const many = h("button", { type: "button", class: "btn primary" }, "Make a line for each site");
@@ -215,7 +216,7 @@ export function openLines(want = { view: "all", site: "" }) {
       const done = [];
       let shared = same ? whoBody(who) : null;
       for (const name of names) {
-        out.replaceChildren(h("p", { class: "empty" }, `Adding ${name}...`));
+        out.replaceChildren(waitLine(`Adding ${name}…`));
         const choice = shared || (each.get(name) && each.get(name) !== "same" ? { org: each.get(name) } : {});
         const r = await call("sites/add", { host: name, token: false, ...choice });
         // The first site made the organisation and carries the people; the rest join it.

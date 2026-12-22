@@ -14,6 +14,7 @@ import { merge, blockList, nginx, cloudflare, plain, mostlyCdn } from "../sec-da
 import { CDN_GUIDE } from "./common.js";
 import { primary } from "../ui/primary.js";
 import { secTab, mayAddresses, loadAddresses, spanOf, flagOf, addressWords, missingNote } from "./sec-common.js";
+import { waitBox } from "../ui/loader.js";
 
 const REVIEW = "Review before you block. A shared address (an office, a mobile network, a VPN) or a CDN can carry real visitors too, and a scanner moves on to a new address within days. Blocking at the web server or at Cloudflare stops the requests; it does not fix a file that answered when it should not (Is anything exposed?).";
 
@@ -29,7 +30,7 @@ export default function block(m, s) {
       const cdnNote = mostlyCdn(t) ? h("div", { class: "sec-review", role: "note" }, h("span", null, h("strong", null, "Most scanners came through a CDN. "),
         "The log has the CDN's address (Cloudflare's), not theirs, so they cannot be blocked by address, and blocking the CDN would shut out real visitors. Only the scanners that came directly are listed. Have the site's server log the visitor's real address; then the rest can be listed too. ",
         h("a", { href: CDN_GUIDE }, "How"))) : null;
-      const holder = h("div", null, h("p", { class: "empty" }, "Loading the addresses…"));
+      const holder = h("div", null, waitBox("Loading the addresses…"));
       const [first, last] = spanOf(m, r);
       loadAddresses(first, last).then((ans) => {
         if (!ans?.ok) return holder.replaceChildren(emptyState(ans?.error || "The addresses could not be loaded.", null, { bad: true }));

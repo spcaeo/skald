@@ -30,6 +30,7 @@ import { answerBox } from "../tabs/conn-ui.js";
 import { pill } from "./pill.js";
 import { fold } from "./fold.js";
 import { POLL, delay, REDRAW_GAP, VIEWER_EVERY, kindOf, pillOf, stepLines } from "../live-words.js";
+import { waitBox, waitWords } from "./loader.js";
 
 const TICK = '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3 3 7-7"/></svg>';
 const DOT = '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="3.2"/></svg>';
@@ -113,7 +114,7 @@ export function testButton({ ask, label = "Test", onAnswer = null, cls = "" } = 
   async function press() {
     btn.disabled = true;
     btn.setAttribute("aria-busy", "true");
-    out.replaceChildren(h("p", { class: "empty" }, "Checking..."));
+    out.replaceChildren(waitBox("Checking…"));
     const r = await Promise.resolve(ask()).catch(() => null);
     btn.disabled = false;
     btn.removeAttribute("aria-busy");
@@ -141,7 +142,7 @@ export function arrivedBox(site, what, { label = "Test", onDone = null, onAnswer
   const live = ask.live || (() => arrivedOf(site, what));
   const press = ask.press || (() => arrivedOf(site, what, true));
   const mark = h("span", { class: "lv-pill" });
-  const words = h("span", { class: "lv-words" }, intro || "Checking whether it has arrived...");
+  const words = h("span", { class: "lv-words" }, ...waitWords(intro || "Checking whether it has arrived…"));
   const at = h("small", { class: "lv-when" });
   const line = h("p", { class: "lv-line", role: "status", "aria-live": "polite" }, mark, " ", words, " ", at);
   const then = next ? h("p", { class: "lv-next" }) : null;

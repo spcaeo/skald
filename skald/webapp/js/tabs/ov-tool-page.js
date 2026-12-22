@@ -28,6 +28,7 @@ import { help } from "../ui/help.js";
 import { connectCard } from "../ui/connect.js";
 import { said, change, toolHref } from "./ov-tools.js";
 import { ORDER, totalsSection, reportSection, otherLine, kindOf, dayWords } from "./ov-tool-reports.js";
+import { waitBox } from "../ui/loader.js";
 
 export const TOOL_PATH = "integrations/yourtools/tool";
 const ID = /^[a-z0-9_-]{1,30}$/;
@@ -178,7 +179,7 @@ export function toolPage(t, tools, site) {
    connected with an answer), whose id then goes in the address. One request: the answer also
    lists the connected tools, for the switch. */
 export default function toolsTab(m, s) {
-  const root = h("div", { class: "ytp", "aria-busy": "true" }, h("p", { class: "muted", role: "status" }, "Loading your tools' figures…"));
+  const root = h("div", { class: "ytp", "aria-busy": "true" }, waitBox("Loading your tools' figures…"));
   followBar(root);
   const asked = ID.test(s.yt || "") ? s.yt : "";
   const day = asked && /^\d{4}-\d\d-\d\d$/.test(s.yday || "") ? `&day=${s.yday}` : "";

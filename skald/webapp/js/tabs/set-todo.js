@@ -17,6 +17,7 @@ import { DEMO } from "../demo.js";
 import { checkItems, keptItems, mayManage, openFinish, finishButton, row, doneFold, watchList, refreshChecklists } from "./checklist.js";
 import { ic, pill } from "./set-ui.js";
 import { todoItems, openLines, leftWords } from "../settings-todo.js";
+import { waitBox } from "../ui/loader.js";
 
 const I = (d) => `<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const SEARCH = I('<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/>');
@@ -49,7 +50,7 @@ const card = (cls, title, ...kids) => h("section", { class: `todo-card ${cls}` }
 
 export function todoPage(m) {
   const manage = DEMO.on ? !!DEMO.api?.setup?.settings : mayManage();
-  const box = h("div", { class: "todo" }, h("p", { class: "empty" }, "Looking at what needs you..."));
+  const box = h("div", { class: "todo" }, waitBox("Looking at what needs you…"));
   let items = [];
 
   const site = (rows) => {

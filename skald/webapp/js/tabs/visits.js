@@ -13,6 +13,7 @@ import { table } from "../table.js";
 import { panel, fileName } from "./common.js";
 import { folded } from "./visitlist.js";
 import { openVisitor, touchLine } from "./visitor.js";
+import { waitBox } from "../ui/loader.js";
 
 const MIN_RATE = 10;   // no rate over fewer visits than this: too few to mean anything
 const FEW = "too few to say";
@@ -129,16 +130,16 @@ function engagementBody(e, s, r) {
 /* The two sections, filled when visits.json arrives. onRows(e): the summed rows, for
    a caller that says more from them (the engagement card's AI assistant line). */
 export function engagementTables(s, r, onRows) {
-  const a = h("section", { class: "s" }, h("h2", null, "Engagement by source and device"), h("p", { class: "sub" }, "Loading..."));
+  const a = h("section", { class: "s" }, h("h2", null, "Engagement by source and device"), waitBox("Loading…"));
   const b = h("section", { class: "s" }, h("h2", null, "New and returning by source"));
   getJSON(`${base(s.view)}visits.json`).then((file) => {
-    if (!file) { a.lastChild.textContent = "Not written yet for this page."; b.remove(); return; }
+    if (!file) { a.lastChild.replaceWith(h("p", { class: "sub" }, "Not written yet for this page.")); b.remove(); return; }
     const e = engagementOf(file, r);
     const [x, y] = engagementBody(e, s, r);
     a.replaceChildren(...x.childNodes);
     b.replaceChildren(...y.childNodes);
     if (onRows) onRows(e);
-  }, () => { a.lastChild.textContent = "visits.json could not be read."; b.remove(); });
+  }, () => { a.lastChild.replaceWith(h("p", { class: "sub" }, "visits.json could not be read.")); b.remove(); });
   return [a, b];
 }
 

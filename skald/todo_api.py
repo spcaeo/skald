@@ -150,9 +150,12 @@ def handle(h, write: bool, config, live_dir, allowed, same_origin, config_path=N
             return answer(h, 200, body)
         if role not in MARKERS:
             return answer(h, 403, {"ok": False, "error": "Only an owner or an admin can do this."})
-        form = _form(h)
+        # SKALD-116: a list of addresses marked fixed at once may be longer than one item.
+        form = _form(h, MANY_BYTES if act == "settings/todos" else 4096)
         if form is None:
             return None
+        if act == "settings/todos" and "items" in form:
+            return _mark_many(h, db, cfg, site, org, session, form)
         if act == "settings/todo-agent":
             return _agent(h, db, config, config_path, live_dir, allowed, folder, site, org, session, form)
         if act == "settings/todo-check":
@@ -385,12 +388,33 @@ def send_one(cfg: dict, site: str, todo: dict, to: str, sender: str, send=None) 
     return None
 
 
-def _form(h) -> dict | None:
+MANY_MOST = 200                     # addresses one "Mark fixed" may carry (SKALD-116)
+MANY_BYTES = 96 * 1024              # their JSON: MANY_MOST paths of up to 300 characters (todo_marks)
+
+
+def _mark_many(h, db, cfg, site, org, session, form) -> None:
+    """SKALD-116: Site > Not found's Lost pages marks the addresses chosen, in one go:
+    {"items": ["path:/old/", ...], "state": "fixed" | "ignored" | "open" (put back)}. All or
+    none: every item is checked before any is written. Each mark is the one item's mark,
+    with its own audit row."""
+    items, state = form.get("items"), str(form.get("state") or "")
+    if (state not in ("fixed", "ignored", "open") or not isinstance(items, list) or not items or len(items) > MANY_MOST
+            or not all(isinstance(i, str) and i.startswith("path:") and todo_marks.valid_item(i) for i in items)):
+        return answer(h, 400, {"ok": False, "error": f"Up to {MANY_MOST} site addresses, marked fixed, ignored or put back."})
+    from .accounts import auditlog
+    day = _today(cfg)
+    for item in dict.fromkeys(items):
+        todo_marks.mark(db, site, item, state, day, session["user_id"])
+        auditlog.record(db, org["id"], session["email"], "todo.marked", item[:120], f"{site} {state}")
+    return answer(h, 200, {"ok": True, "marked": len(dict.fromkeys(items)), "marks": todo_marks.current(db, site)})
+
+
+def _form(h, most: int = 4096) -> dict | None:
     try:
         length = int(h.headers.get("Content-Length") or 0)
     except ValueError:
         length = -1
-    if length < 0 or length > 4096:
+    if length < 0 or length > most:
         answer(h, 400, {"ok": False, "error": "body too large"})
         return None
     try:

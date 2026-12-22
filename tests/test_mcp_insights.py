@@ -284,6 +284,16 @@ class LostPages(Base):
         self.assertEqual(s["rows"][0]["page"], "/guide")
         self.assertIn("Redirect 301 /guide.md /guide", text)
 
+    def test_ignored_part(self):
+        # SKALD-116: addresses that will never be pages: apart, and said as left out of the totals.
+        row = {"path": "/basket", "people": 7, "search": 1, "ai": 0, "ignored": "2026-10-24"}
+        self.write("lost_pages", {**LOST, "marks": True, "ignored": [row]})
+        text, s = self.run_tool("lost_pages", part="ignored")
+        self.assertIn("- /basket: ignored 2026-10-24; asked by people 7, search engines 1, AI 0 (not in the totals).", text)
+        self.assertEqual((s["rows_total"], s["part"]), (1, "ignored"))
+        text, _ = self.run_tool("lost_pages")
+        self.assertIn("1 more addresses marked ignored are left out (part=ignored).", text)
+
     def test_fixed_part(self):
         text, s = self.run_tool("lost_pages", part="fixed")
         self.assertEqual(s["rows"][0]["verdict"], "fixed")

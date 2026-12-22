@@ -20,12 +20,13 @@ import { sampleDialog } from "./conn-sample.js";
 import { agentFirst } from "./agent-first.js";
 import { DEMO } from "../demo.js";
 import { withUrl } from "../urlactions.js";
+import { waitBox } from "../ui/loader.js";
 
 export const PAGE = () => location.pathname.replace(/[^/]*$/, "");   // this page's folder: /traffic/<site>/[<view>/]
 const SITE_PART = () => PAGE().replace(/^\/traffic\//, "");          // <site>/[<view>/]
 
 export function fileList() {
-  const files = h("div", { class: "api-files" }, h("p", { class: "empty" }, "Loading the list..."));
+  const files = h("div", { class: "api-files" }, waitBox("Loading the list…"));
   call("api/v1/").then((r) => {
     if (!r.ok || !Array.isArray(r.files)) { files.replaceChildren(h("p", { class: "empty" }, r.missing ? "The API is not switched on for this page yet." : r.error)); return; }
     files.replaceChildren(...r.files.map((name) => withUrl(h("a", { class: "api-f", href: `api/v1/${name}`, target: "_blank", rel: "noopener" }, name), `${location.origin}${PAGE()}api/v1/${name}`, { label: name, cls: "ua-after" })));

@@ -363,6 +363,13 @@ def hour(when, tz: tzinfo | None) -> str:
 
 HOURS = [f"{h:02d}" for h in range(24)]
 
+
+def minute(when, tz: tzinfo | None) -> str:
+    """'00:00' to '23:59', in the report's own time zone (SKALD-116: outages.py)."""
+    if tz is not None and when.tzinfo is not None:
+        when = when.astimezone(tz)
+    return f"{when.hour:02d}:{when.minute:02d}"
+
 SPEEDS = ["under 0.2 s", "0.2 to 0.5 s", "0.5 to 1 s", "1 to 3 s", "3 s or more",
           "not logged"]
 SLOW = ("1 to 3 s", "3 s or more")

@@ -7,7 +7,7 @@ Skald lists what to fix on your site this week, worst leak first (what people me
 Open [Overview > Insights](#overview/insights). It shows only the problems your site has now, and nothing else:
 
 - **To do this week:** the problems over their threshold, not yet fixed. Pill: **Needs fixing**.
-- **Fixes that failed:** problems you marked fixed where your log still shows the problem on the whole days since. Pill: **Failed**. This holds even when Skald's live check passed on the day you fixed it: what visitors and crawlers still meet afterwards decides.
+- **Fixes that failed:** problems you marked fixed where your log still shows the problem on the whole days since (on the last 7 whole days Skald has figures for: an address that answers fine, or that nobody asks for, for a week leaves the list; a page that loses its readers is judged on every day since). Pill: **Failed**. This holds even when Skald's live check passed on the day you fixed it: what visitors and crawlers still meet afterwards decides.
 - **N fixes being checked:** one small link (`show=checking`). It lists the fixes Skald is still checking (pill **Checking**), the ones that worked (**Passed**) and the page changes you marked on Traffic > Pages.
 - With nothing open, the page says **Nothing to fix right now.**
 
@@ -16,7 +16,7 @@ Each card has three plain lines: what is wrong, why it matters, and **Do:** what
 A problem shows only when its figure passes a threshold over the last whole days (up to 30, not today). The kinds:
 
 - **Old pages answer "Page not found":** old page addresses that answered "not found" to people, search engines or AI. Skald's own addresses on your site (`/traffic-beacon`, `/traffic-js/`, `/traffic-hooks/`, `/traffic-ingest/`) are never counted as your pages.
-- **Your server fails to answer some pages:** 5xx answers, by address. Your own traffic (the addresses and tools you marked as yours, like a deploy's test script) is never counted. When no person met an error, the card says only bots met them, and it comes after what people met.
+- **Your server fails to answer some pages:** 5xx answers, by address. Your own traffic (the addresses and tools you marked as yours, like a deploy's test script) is never counted. When no person met an error, the card says only bots met them, and it comes after what people met. A short outage, when most requests failed for some minutes so every page asked for then answered an error, is one line (**Site down**, its times in the site's time, its errors and how many addresses it hit), not every address; the list under it is the addresses that failed on their own. When every error was in an outage, the card says **Your site went down for some minutes**: ask your host why. Days counted before this change list every address.
 - **AI tools can't get the Markdown copies of your pages:** AI fetchers asked for the `.md` copy of pages you have.
 - **A sitemap crawlers ask for is missing:** a sitemap file search engines or AI crawlers asked for that is not there.
 - **Pages lose their readers:** pages many visits started on, where nearly every one left after that page and no form was sent (from the stored visits).
@@ -40,11 +40,11 @@ Each card has one main button, **Fix this**. It asks one question, **Who will do
 ## Open: the list behind a card
 
 - **Open** shows the card's list under it: the to-do's rows, or for a failed fix the addresses still failing since you marked it, most asked first. The address keeps it open (`todo=lost-pages`), so a link brings the same list back. **Close** folds it.
-- **A failed fix, opened**, says **Still not found since your fix on** its day, and for old pages lists each address with **Send it to**: the closest live page to redirect it to. Addresses only bots ask for (no person since your fix, and no page like them, such as `/wp-/` or `/_astro/`) are folded into one line: they stay "not found", which is right for them, and they never make a fix fail. **Show** lists them. Its actions are **Check again**, **Undo** and **History**.
+- **A failed fix, opened**, says **Still not found in the last 7 days** (your fix's day beside it; **since your fix** while fewer days have passed), lists each address with its **Last asked** day, and for old pages lists each address with **Send it to**: the closest live page to redirect it to. Addresses only bots ask for (no person since your fix, and no page like them, such as `/wp-/` or `/_astro/`) are folded into one line: they stay "not found", which is right for them, and they never make a fix fail. **Show** lists them. The addresses asked for after your fix but not in those 7 days are one line, not in the list. For server errors it says **Server errors in the last 7 days** (your fix's day beside it) and lists each address with its errors and its **Last error**; a short outage, when the whole site failed for some minutes, is one line above the list (**Site down 17 Dec, 04:49–04:56**, in the site's time, with its errors and addresses), and its addresses are not listed one by one; the addresses that had errors after your fix but none in those 7 days, and errors on addresses folded together ("all others"), are one line each, not in the list. The card says whether people got any of them, or only bots. Its actions are **Check again**, **Undo** and **History**.
 - **History** shows what happened before: your AI assistant's report and earlier checks. A check you just made shows its answer straight away, above the list.
 - **The copy icon by the title** copies the address of this card, with its list open. It turns into a green tick.
 - **See it in** goes to the tab that shows it, with its figures.
-- **Mark done** (also in **Fix this > Me**) moves it to the fixes being checked. From the next data update, Skald re-checks it on every whole day after the day you marked it, with the same measure. While the log still finds the problem, it is back on the page under **Fixes that failed**; when the log finds none, it **Passed**. **Undo** puts it back.
+- **Mark done** (also in **Fix this > Me**) moves it to the fixes being checked. From the next data update, Skald re-checks it on the whole days after the day you marked it, with the same measure: for a fix that names addresses, the last 7 of them decide. While the log still finds the problem, it is back on the page under **Fixes that failed**; when the log finds none, it **Passed**. **Undo** puts it back.
 - **Not now** folds it away under **Not now** at the bottom. **Put back** brings it back.
 - **Check again** asks now whether it is fixed. See below.
 
@@ -64,7 +64,7 @@ How each kind is checked:
 | Send old pages somewhere useful | Skald asks each old address | it answers 410, it redirects to a page that answers, or the page is live again. A redirect to another site counts; Skald never follows it there |
 | Give AI the Markdown copies | Skald asks each `.md` address | it answers with the copy, or redirects to the page |
 | Fix the sitemap address | Skald asks each sitemap address | it answers, or redirects to a sitemap that does |
-| Fix the server errors | Skald asks each address once | it answers without a server error. The daily re-check keeps counting the log, since an error can come and go |
+| Fix the server errors | Skald asks each address once | it answers without a server error. The daily re-check keeps counting the log, since an error can come and go: an address with no server error on the last 7 whole days counts as fixed |
 | Make a page lead somewhere | not asked | judged on the whole days of visits after you mark it done |
 
 Each check also reads your newest log lines since you marked the to-do done (at most a day back): "In the log since 14:10: none of these addresses answered 404". A fix made after the mark leaves older failures in the log, so the live answer decides.
@@ -106,7 +106,7 @@ location = /old-page/ { return 301 /new-page/; }
 Redirect 301 /old-page/ /new-page/
 ```
 
-**Download the nginx lines** (or **Download the Apache lines**) saves every suggested line for your server as one file, with loose matches marked. Check each one before you add it. Once a line is on your server, select **Mark fixed** on its row; the address moves to **After the fix** on the next data update.
+**Download the nginx lines** (or **Download the Apache lines**) saves every suggested line for your server as one file, with loose matches marked. Check each one before you add it. Once the lines are on your server, tick the box on each of their rows (the box in the header ticks the whole page) and select **Mark fixed**, before **Filter**: every address ticked is marked at once: it leaves Lost pages and its counts, and is on **After the fix**, which shows what came for it since. If people, search engines or AI still get "not found" there on a later day (the line is not on the server yet, or does not work), it comes back to Lost pages with **Marked fixed** and its day under it. **Undo** is on **After the fix**. An address that will never be a page (a typo, or an address nobody made) can be ticked and **Ignore**d instead: it leaves Lost pages, its counts (from the next data update) and the Insights to-do, and is listed on the **Ignored** tab, where **Put back** lists it again, not marked (an address marked fixed can be ignored too; put back, its fixed mark goes as well). Until the next data update the counts above still include what you just ignored or put back, and a note says how many. Its asks still count in the rest of Not found. The list comes in pages of 25 (Previous, Next, and how many rows a page shows). Ticks stay while you move between pages, so you can tick on several pages and mark them all at once; the count on **Mark fixed** is every page's, and **Clear** beside it unticks them all.
 
 ## How the figures are checked
 

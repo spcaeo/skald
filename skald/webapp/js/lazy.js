@@ -4,11 +4,12 @@
 
 import { h } from "./ui.js";
 import { has, need } from "./data.js";
+import { waitBox } from "./ui/loader.js";
 
 export function later(m, names, build, title) {
   if (has(m, names)) return build();
   const box = h("section", { class: "s lazy-wait", "aria-busy": "true", "data-lazy": names.join(" ") },
-    h("h2", null, title), h("p", { class: "muted", role: "status" }, "Loading…"));
+    h("h2", null, title), waitBox("Loading…"));
   need(m, names).then(() => {
     if (!box.isConnected) return;
     const drawn = [build()].flat(Infinity).filter(Boolean);
@@ -17,7 +18,7 @@ export function later(m, names, build, title) {
   }).catch(() => {
     if (!box.isConnected) return;
     box.removeAttribute("aria-busy");
-    box.lastChild.textContent = "Could not be loaded: reload the page to try again.";
+    box.lastChild.replaceWith(h("p", { class: "muted", role: "status" }, "Could not be loaded: reload the page to try again."));
   });
   return box;
 }

@@ -29,6 +29,7 @@ import { call } from "./ipmanager.js";
 import { statusRow, quietButton } from "./set-ui.js";
 import { connectCard, mayConnect, sourceLink } from "../ui/connect.js";
 import { arrivedBox } from "../ui/live.js";
+import { waitBox } from "../ui/loader.js";
 
 export const LABEL = "Recorded by your site";
 const GUIDE = "recorded-journeys";
@@ -77,7 +78,7 @@ function figures(f) {
 export function recordedCard(m, s, r) {
   if (!reads() || !r?.first || !r?.last) return null;
   PAGE = m;
-  const body = h("div", { class: "rj-body" }, h("p", { class: "empty" }, "Loading what your site sent..."));
+  const body = h("div", { class: "rj-body" }, waitBox("Loading what your site sent…"));
   const box = h("section", { class: "s vs-card rj-card", "aria-labelledby": "rj-h" },
     h("div", { class: "vs-card-h rj-h" }, h("h3", { id: "rj-h" }, LABEL), tag(), help(LABEL, { text: ABOUT, guide: GUIDE }), DEMO.on ? null : sourceLink("journeys")), body);
   call(`recorded?first=${encodeURIComponent(r.first)}&last=${encodeURIComponent(r.last)}`).then((got) => {
@@ -157,7 +158,7 @@ export async function openSession(ref, m) {
   PAGE = m;
   if (!reads()) return "Not available on this install.";
   const d = openDrawer({ title: "Recorded session", subtitle: LABEL, key: "recorded", scope: "page", className: "rj-dw", size: "md",
-    body: h("p", { class: "empty" }, "Loading the session..."), route: { key: "rj", value: ref } });
+    body: waitBox("Loading the session…"), route: { key: "rj", value: ref } });
   const got = await call(`recorded/session?ref=${encodeURIComponent(ref)}`);
   if (!d.el.isConnected) return d;
   if (!got.ok) { d.body.replaceChildren(h("p", { class: "note" }, got.error || "That session could not be read.")); return d; }

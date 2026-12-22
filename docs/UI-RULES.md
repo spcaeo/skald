@@ -172,10 +172,36 @@ const slot = h("div", null, skeleton("Loading your tools…", { rows: 4 }));
 // later: slot.replaceChildren(...the answer)
 ```
 
-A slow page shows its loading words and grey bars where its panels will be (`role=status`,
-`aria-busy`), not one line of text on an empty page. The bars pulse, and stay still with
+A slow page shows the loading mark (below) and grey bars where its panels will be (`role=status`,
+`aria-busy`), not one line of text on an empty page. The words are read aloud only. The bars pulse, and stay still with
 reduced motion. Used by Settings › Leads & tools, every Security tab (`sec-common.js secTab`) and Security ›
 "Who is scanning us?"'s address list.
+
+### `loader.js`: the one loading mark (SKALD-117)
+
+Nothing shows a "Loading…" line any more. The mark is a ring turning around Skald's quill (the
+logo), in the people blue; with Reduce motion it stands still. The words always stay for screen
+readers (a `.vh` span inside a `role=status` box), so a test or a reader still finds them.
+
+```js
+import { waitBox, waitLine, waitWords, waitMark, busyButton, spinF } from "../ui/loader.js";
+holder.replaceChildren(waitBox("Loading the leads…"));     // a place that waits: the mark, centred
+said.replaceChildren(...waitWords("Saving…"));             // a longer step: small mark + words, both shown
+out.replaceChildren(waitLine(`Adding ${name}…`));          // the same as a <p role=status>
+h("b", null, ...waitMark("Counting the rows listed…"));     // inside a sentence: small mark, words read aloud
+busyButton(btn, true); … busyButton(btn, false);          // a button at work: its label stays, small mark in front
+```
+
+- **A place that only waits** (a page, card, drawer, list): `waitBox`. No words on screen.
+- **A step that says what it does** ("Checking 3 of 7: …", "Saving…", "Sending…", "Building the
+  report…"): `waitLine` / `waitWords`. The words stay, with the small mark beside them.
+- **A button at work** keeps its own label ("Refresh now", "Check again"); `busyButton` puts the
+  small mark in front, disables it and sets `aria-busy`.
+- The mark is drawn by hand where loader.js does not run: `index.html` (#boot, the first screen),
+  the sign-in pages (`auth/`, `auth.css`) and the website's Check my site pages (`check.js`,
+  `check.css`). Keep the four in step.
+- The quill's outline is the colour behind it (`--f-bg`, the surface by default, the page in
+  `.ui-wait.page`, `#boot` and `.lazy-wait`). A small mark takes the words' colour.
 
 ### `css/ui.css`: the visual system
 

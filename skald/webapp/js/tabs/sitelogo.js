@@ -12,6 +12,7 @@ import { h } from "../ui.js";
 import { call } from "./ipmanager.js";
 import { status, when, why } from "./forms.js";
 import { tile, letterOf } from "../logo.js";
+import { waitBox } from "../ui/loader.js";
 
 const COLOR_NAME = { "#1d4ed8": "blue", "#0f766e": "teal", "#9a6400": "amber", "#17212b": "ink" };
 const TYPES = ".png,.svg,.ico,image/png,image/svg+xml,image/x-icon,image/vnd.microsoft.icon";
@@ -22,7 +23,7 @@ const days = (ts) => Math.max(0, Math.round((Date.parse(ts) - Date.now()) / 8640
 export default function logoCard(m) {
   const box = h("section", { class: "sheet acct-card logo-card", "aria-labelledby": "logo-h" },
     h("h2", { id: "logo-h" }, "Logo"), h("p", { class: "sub" }, "Shown on the site picker, in the menu, in the site switcher and on the browser tab."),
-    h("p", { class: "empty" }, "Loading the logo..."));
+    waitBox("Loading the logo…"));
   const load = () => call("logo/state").then((r) => draw(r));
   function draw(r) {
     const head = [...box.children].slice(0, 2);

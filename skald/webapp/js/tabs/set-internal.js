@@ -18,6 +18,7 @@ import { field, input, status } from "./forms.js";
 import { primary, rowsCard, help, fold, quietLine, pill, ic } from "./set-ui.js";
 import { editPart, openEdit } from "./set-edit.js";
 import ours from "./ours.js";
+import { waitBox } from "../ui/loader.js";
 
 const API = { list: "ours", add: "ours/add", remove: "ours/remove", add_mine: "ours/add-mine", pause: "ours/pause", resume: "ours/resume", edit: "ours/edit" };
 const ABOUT = "Requests from these addresses count as our own traffic, not as visitors: the office, home connections and test machines. Changes apply from now on; days already counted are not recounted. Pause an address while you test the site as a visitor, and turn it back on when you are done. Lines from the config file always apply and cannot be paused here.";
@@ -77,7 +78,7 @@ export function internalTab(m, s, opts = {}) {
   if (!m.x?.ours?.api) return [quietLine("Internal addresses", "Managing internal addresses here is coming with the next data update. Until then they are set in the config file."), figures];
   if (!mayRead()) return [quietLine("Internal addresses", VIEWER_WORDS), figures];
   const go = h("span", { class: "set-go" });      // filled once the list says who may add
-  const slot = h("div", null, h("p", { class: "empty" }, "Loading the address list..."));
+  const slot = h("div", null, waitBox("Loading the address list…"));
   const draw = (r) => {
     if (!r.ok) {
       slot.replaceChildren(r.missing ? quietLine("Internal addresses", "Managing internal addresses here is coming: the server part is being added. Until then they are set in the config file.")

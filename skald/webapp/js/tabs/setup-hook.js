@@ -39,6 +39,7 @@ import { arrivedBox } from "../ui/live.js";
 import { recommend } from "../connect-plan.js";
 import { KEY_WORD, keyWord, noun, wayWords, howOf, asks, lastRealWords, testWords as honestTest, calendlyCreate, calendlyFindDelete, CAL_EVENTS } from "../hook-key.js";
 import { keyStatus, howPicker, pasteForm, makeButton, wayNow } from "./hook-key-ui.js";
+import { waitBox, waitLine } from "../ui/loader.js";
 
 export const POLL_MS = 5000;
 export const POLL_FOR_MS = 120000;
@@ -148,7 +149,7 @@ export async function guideParts(url) {
   return out;
 }
 function examples(url) {
-  const box = h("div", null, h("p", { class: "empty" }, "Loading the examples..."));
+  const box = h("div", null, waitBox("Loading the examples…"));
   guideParts(url).then((parts) => box.replaceChildren(...(parts.length ? parts : [helpLink("leads-from-your-backend", "The examples are in the guide")])));
   return h("details", { class: "fold" }, h("summary", null, "The body, and examples in curl, Node, Python and PHP"), box);
 }
@@ -188,7 +189,7 @@ function secretPanel(st, w) {
   const acts = h("div", { class: "acts" });
   const make = async () => {
     st.making = t.tool;
-    acts.replaceChildren(h("p", { class: "empty" }, `Making the ${k}...`));
+    acts.replaceChildren(waitLine(`Making the ${k}…`));
     const r = await call("integrations/secret", { site: st.site, tool: t.tool });
     st.making = "";
     if (!r.ok || !r.secret) { st.failed = t.tool; acts.replaceChildren(makeButton(t, make, { fresh })); w.say(why(r, `The ${k} was not made.`)); return; }
@@ -221,7 +222,7 @@ function secretPanel(st, w) {
   else if (way === "make" || way === "remake") {
     if (way === "remake") out.push(h("p", null, `Calendly never shows a ${k} again, so the webhook is made again with Skald's ${k}: make it here, and the next step has the two requests with it filled in.`));
     // None saved and none made here: made at once, with no press (once; a failure shows the button).
-    if (!t.set && !fresh && st.failed !== t.tool) { if (st.making !== t.tool) make(); else acts.replaceChildren(h("p", { class: "empty" }, `Making the ${k}...`)); }
+    if (!t.set && !fresh && st.failed !== t.tool) { if (st.making !== t.tool) make(); else acts.replaceChildren(waitLine(`Making the ${k}…`)); }
     else acts.replaceChildren(makeButton(t, make, { fresh }));
     if (t.set && !fresh) out.push(h("p", { class: "note" }, `A ${k} is saved already. Make a new one only if you lost it, or to make the webhook again.`));
     out.push(acts);

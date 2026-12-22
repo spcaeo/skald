@@ -20,6 +20,7 @@ import { profileEditor, costWords, usd, FREQ } from "./ai-answers-edit.js";
 import { profileLabel } from "./ai-answers-parts.js";
 import { editPart, openEdit } from "./set-edit.js";
 import { primary, rowsCard, statusRow, help, strip, quietLine, pill } from "./set-ui.js";
+import { waitBox } from "../ui/loader.js";
 
 // The answer drawn last (GET ai-answers), and the page's reload, for the drawers.
 const st = { r: null, reload: () => {} };
@@ -129,7 +130,7 @@ function profileRow(p, m) {
 export default function aiAnswersSettings(m) {
   const title = head1("AI answers", "What AI assistants say about this site: the questions, brand terms and competitors, and the tracking profiles that ask them.");
   if (!sessions()) return [title, h("div", { class: "state" }, h("div", null, BASIC))];
-  const box = h("div", { class: "set-cards" }, h("p", { class: "empty" }, "Loading..."));
+  const box = h("div", { class: "set-cards" }, waitBox("Loading…"));
   const draw = (r) => {
     if (!r.ok) { box.replaceChildren(h("div", { class: "state" }, h("div", null, why(r, "AI answers could not be loaded.")))); return; }
     st.r = r;

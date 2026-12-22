@@ -27,6 +27,7 @@ import * as S from "../state.js";
 import { stepped } from "../overlays.js";
 import { ME } from "../access.js";
 import { codeOf } from "../routekeys.js";
+import { waitBox } from "./loader.js";
 
 export const WHO = ["me", "dev", "agent"];
 // The question, word for word: a set-up dialog's first step (tabs/agent-first.js) asks it too.
@@ -102,7 +103,7 @@ export function whoStep({ paths, route = null, key = KEY, fallback = "", questio
   function draw(pressed = false) {
     const mine = ++seq;
     if (!now) { body.replaceChildren(); return Promise.resolve(); }
-    body.replaceChildren(h("p", { class: "empty" }, "Loading…"));
+    body.replaceChildren(waitBox("Loading…"));
     let got;
     try { got = paths[now]({ pressed }); } catch (e) { got = Promise.reject(e); }
     return Promise.resolve(got).then((nodes) => {

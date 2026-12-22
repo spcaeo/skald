@@ -65,6 +65,7 @@ import { findBox, findNote } from "./sa-find.js";
 import { connectCard, partlyLine } from "../ui/connect.js";
 import { pageClarity } from "./page-clarity.js";
 import { noNameNote } from "./lead-noname.js";
+import { waitBox, waitMark } from "../ui/loader.js";
 
 export const VIEWS = [["list", "List"], ["board", "Board: by stage now"], ["timeline", "Timeline: leads per day"], ["map", "Map: leads by country"]];
 // A lead's stage now, in words, and the group it joins on the board and in the Stage filter.
@@ -259,9 +260,10 @@ function countLine(m, s, r, fig, list, view) {
   const words = appliedWords(list);
   // SKALD-97: a kind of no-lead row: its rows listed, never the Leads figure, and why.
   if (KINDS[s.lkind] && view !== "timeline" && view !== "map") {
-    const k = h("b", null, "Counting the rows listed…");
+    const k = h("b", null, ...waitMark("Counting the rows listed…"));
     const node = h("p", { class: "sa-figure", title: "Rows listed, never counted as leads." }, k, ` · not leads: ${KINDS[s.lkind].why}`);
     node.say = (rows) => { k.textContent = `${n(rows)} listed`; };
+    node.fail = () => { k.textContent = "Rows not counted"; };
     return { node, got: null, rowsOnly: true };
   }
   const said = words ? ` · filtered: ${words}` : "";
@@ -282,10 +284,11 @@ function countLine(m, s, r, fig, list, view) {
   }
   // The figure before the list's own filters and the breakdowns (What and Label only).
   const base = convFile(m) ? leadsOn(withFile(m, "conversions", narrowConv(convFile(m), s)), daysOf(m, r)) : null;
-  const k = h("b", null, "Counting the rows listed…");
+  const k = h("b", null, ...waitMark("Counting the rows listed…"));
   const node = h("p", { class: "sa-figure", title: "A count of the rows listed, not the Leads figure: the figure cannot be split by these filters." },
     k, said, base && base.ok ? ` · of ${leadsWord(base.leads)} in the period (the Leads figure, before these filters)` : "", fig.why ? `. ${fig.why}` : "");
   node.say = (rows) => { k.textContent = `${n(rows)} listed`; };
+  node.fail = () => { k.textContent = "Rows not counted"; };
   return { node, got: null, rowsOnly: true };
 }
 
@@ -383,10 +386,10 @@ export default function leadsTab(m, s) {
     return out;
   }
 
-  body.append(h("p", { class: "empty" }, "Loading the leads…"));
+  body.append(waitBox("Loading the leads…"));
   const first = r.kind === "today" ? m.today : r.first, last = r.kind === "today" ? m.today : r.last;
   fetchLeads(first, last, mayFind()).then((ans) => fill(body, () => {
-    if (!ans?.ok) return h("div", { class: "state bad", role: "alert" }, h("div", null, ans?.error || "The leads could not be loaded."));
+    if (!ans?.ok) { if (rowsOnly) line.fail(); return h("div", { class: "state bad", role: "alert" }, h("div", null, ans?.error || "The leads could not be loaded.")); }
     const rows = keepRows(ans.rows, s, r);
     if (rowsOnly) line.say(rows.length);
     const names = !!ans.names;

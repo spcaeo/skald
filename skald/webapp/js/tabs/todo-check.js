@@ -23,6 +23,7 @@ import { time } from "../tz.js";
 import { withUrl, withCopy } from "../urlactions.js";
 import { DEMO } from "../demo.js";
 import { MARKS, checkTodo, checkOf } from "./todo-marks.js";
+import { busyButton, waitWords } from "../ui/loader.js";
 
 export const LIVE = ["lost", "markdown", "sitemap", "errors"];
 export const CAP = 50;
@@ -35,7 +36,7 @@ export const DEMO_WORDS = "Sample answer: the demo has no server to ask.";
 // What this page knows beyond the helper's answer: a refusal per to-do, and the demo's samples.
 const SAID = new Map();
 const SAMPLES = new Map();
-export const forgetChecks = () => { SAID.clear(); SAMPLES.clear(); ALL.text = ""; ALL.running = false; };
+export const forgetChecks = () => { SAID.clear(); SAMPLES.clear(); ALL.text = ""; ALL.busy = false; ALL.running = false; };
 
 /* Owners and admins press it; the demo reads its sample. */
 export const canCheck = () => DEMO.on || (MARKS.ok && MARKS.can_mark);
@@ -64,13 +65,9 @@ export function checkButton(t, after, { words = "Check again", start = 0 } = {})
   if (!canCheck()) return null;
   const b = h("button", { type: "button", class: "btn td-chk", "aria-label": `${words}: ${t.title}` }, words);
   b.addEventListener("click", async () => {
-    b.disabled = true;
-    b.setAttribute("aria-busy", "true");
-    b.textContent = "Checking…";
+    busyButton(b, true);
     const r = await runCheck(t, start);
-    b.disabled = false;
-    b.removeAttribute("aria-busy");
-    b.textContent = words;
+    busyButton(b, false);
     after(r);
   });
   return b;
@@ -132,22 +129,22 @@ export const openAfter = (t, redraw) => () => {
 
 /* ---- Check all again -------------------------------------------------------------------- */
 
-const ALL = { running: false, text: "", el: null };
+const ALL = { running: false, text: "", busy: false, el: null };
 
 export function checkAllBar(list, redraw) {
   const live = list.filter((t) => LIVE.includes(t.kind));
   if (!canCheck() || !live.length) return null;
-  const said = h("span", { class: "td-chkall-said", role: "status", "aria-live": "polite" }, ALL.text);
+  const said = h("span", { class: "td-chkall-said", role: "status", "aria-live": "polite" }, ...(ALL.busy ? waitWords(ALL.text) : [ALL.text]));
   ALL.el = said;
   const b = h("button", { type: "button", class: "btn td-chkall", disabled: ALL.running ? true : null }, `Check all again (${live.length})`);
-  const say = (text) => { ALL.text = text; if (ALL.el) ALL.el.textContent = text; };
+  const say = (text, busy = false) => { ALL.text = text; ALL.busy = busy; if (ALL.el) ALL.el.replaceChildren(...(busy ? waitWords(text) : [text])); };
   b.addEventListener("click", async () => {
     ALL.running = true;
     b.disabled = true;
     const tally = { fixed: 0, partly: 0, not_fixed: 0, more: 0, error: 0, skipped: 0 };
     let stopped = "";
     for (const [i, t] of live.entries()) {
-      say(`Checking ${i + 1} of ${live.length}: ${t.title}…`);
+      say(`Checking ${i + 1} of ${live.length}: ${t.title}…`, true);
       const r = await runCheck(t, 0);
       if (!r.ok) {
         tally.skipped += 1;

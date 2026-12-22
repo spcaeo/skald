@@ -24,6 +24,7 @@ import { withCopy, withUrl } from "../urlactions.js";
 import { setReload, siteMenu } from "./site-actions.js";
 import { stateWords } from "./site-act-words.js";
 import { livePill, watchSites } from "./setup-live.js";
+import { waitBox } from "../ui/loader.js";
 
 const FORMAT_NAME = {
   auto: "Detect it", nginx_combined: "nginx (combined)", nginx_extended: "nginx (Skald's extended format)", apache_combined: "Apache (combined)",
@@ -88,7 +89,7 @@ export default function sitesadmin(m, s = {}) {
   if (!sessions()) {
     return [title, h("div", { class: "state" }, h("div", null, "Adding sites here comes with accounts. On this server, sites are listed in the config file."))];
   }
-  const box = h("div", { class: "acct" }, h("p", { class: "empty" }, "Loading the sites..."));
+  const box = h("div", { class: "acct" }, waitBox("Loading the sites…"));
   const msg = status();
   const slot = h("div");
   const reload = () => call("sites").then(draw);

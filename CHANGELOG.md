@@ -4,6 +4,73 @@ All notable changes to Skald. Dates are UTC. Versions follow [Semantic Versionin
 
 ## Unreleased
 
+## 2.67.0 (2026-12-22)
+
+A fix marked done is judged on its last 7 whole days, not on every day since the mark, so addresses
+that work again leave "Fixes that failed" (SKALD-115). A short site-wide outage is one line with
+its time, not every address it hit; Site › Not found › Lost pages marks many addresses fixed at
+once, can Ignore the ones that will never be pages, and has pages (SKALD-116). One loading mark
+takes the place of about 100 loading texts (SKALD-117).
+
+### Upgrade
+
+- **Back up first** (`docker exec skald skald backup`). No schema version changes. In
+  `accounts.sqlite`, the marks table (`todo_marks`) is rebuilt once, in one transaction with every
+  row kept, at the first mark made after the upgrade: it then takes the new state "ignored".
+  2.66.0 can still read the rebuilt table.
+- **Optional recount:** days counted from now on know their outages by the minute. To split the
+  days before the upgrade too, count them again while the web server's raw logs are kept
+  (usually 14 days): `collect --day` for each day. Days not counted again stay listed by address.
+- **No setting, no host nginx change.** Every marked fix is judged again at the next data update,
+  so some "failed" fixes may turn to passed.
+- **MCP:** `lost_pages` takes `part=ignored`; an ignored or fixed address leaves its totals.
+
+### Changed
+
+- **Site › Not found › Lost pages: mark many addresses fixed at once, and pages instead of "Show all" (SKALD-116).** The table had a "Fixed?" column with a Mark fixed button on every row, and "Show all 282" under it. Now each row has a checkbox (the header's ticks the page), and one **Mark fixed** before **Filter** marks every address ticked in one go (one request: settings/todos takes `items`, up to 200 site paths, all or none, each with its own audit row). An address marked fixed leaves the list and its counts (After the fix shows it), and comes back with "Marked fixed <day>" only if people, search engines or AI still get "not found" there on a later day; Undo stays on After the fix. **Ignore**, beside Mark fixed with the same ticks, is for addresses that will never be pages (a typo, a made-up address): they leave Lost pages, its counts and the Insights lost-pages to-do (and its re-check), and are listed on a new **Ignored** tab with **Put back**; their asks still count in the rest of Not found. The marks table takes the new state once rebuilt in place, every row kept; the second count reads the marks itself and checks the same split. Both read the marks up to the moment the list is built, so a mark made meanwhile never withholds it; the table is rebuilt in one transaction. The MCP tool lost_pages has part=ignored. The list is the standard grid, in pages of 25. Who: owners and admins who mark lost pages; everyone who reads the list. To do: nothing. Checked: tests (the bulk mark's rights, CSRF, all-or-none, size; Ignore on both roads, its to-do and re-check, Put back, the table rebuilt and rolled back, a mark made during a build; the page's buttons, notes and tabs), an independent code review (its findings fixed), and by hand on a local copy in Chrome (tick, Ignore, Ignored, Put back, Mark fixed, pages, Clear).
+
+- **A short site-wide outage is one line, not every address it hit (SKALD-116).** When a site was down for some minutes, every page asked for in those minutes answered a server error, and Overview › Insights' "Fix the server errors" to-do, and its "Fixes that failed" card, listed each of those addresses as if each page were broken (one site's 10-minute outage on 15 Dec put 209 addresses on the list). The day's log is now also counted by minute (history counts `server_error_minute` and `server_error_minute_hits`, days with a 5xx only), and an outage (a run of minutes where at least 10% of requests failed, with one minute of 8 or more errors that were half its requests or more, and at least 20 errors on 10 addresses in all; thresholds in `todos.LIMITS`, set on real days) shows as "Site down 15 Dec, 03:02–03:11 (site time): 341 server errors on 209 addresses". Its errors stay in the total and the verdict, but not in the address list. A scanner that gets errors on many addresses while the site answers everyone else is not an outage. The second count (`audit_todos.outages_of`) finds the same outages by its own SQL and scan. Who: every site with server errors. To do: after the deploy, count the last 14 days again from the kept raw logs (`collect --day` for each day), so they are split too; older days stay listed by address. Checked: tests, and 12 real site-days with many errors re-read read-only from the kept raw logs.
+
+- **A loading mark instead of loading words (SKALD-117).** About 100 places showed a line of text
+  while they waited, such as "Loading the figures…" (the first screen) and "Loading your tools'
+  figures…" (Overview › Your tools). They now show one mark: a ring turning around Skald's quill.
+  A place that only waits shows the mark alone; a longer step that says what it does ("Checking
+  3 of 7: …", "Saving…") keeps its words with a small mark beside them; a button at work keeps
+  its label ("Refresh now") with the small mark in front. The sign-in pages and the website's
+  Check my site pages use the same mark. Screen readers still hear the words, and with Reduce
+  motion the mark stands still. Who: everyone who uses the dashboard. To do: nothing. Checked:
+  the test suite, and by eye on a local copy in light and dark.
+
+### Fixed
+
+- **"Server errors came back after your fix" listed addresses that answer fine (SKALD-115).** On
+  Overview › Insights › Fixes that failed, a server-errors fix was judged on every whole day since
+  it was marked done (and so were old pages, Markdown copies and sitemaps, below). One server error on any of those days, weeks before, kept the address on the
+  list as "still failing", and the list only grew. On one site, a fix marked 52 days earlier listed
+  692 addresses, most of them hit by short outages on the site's own side weeks before, and mostly
+  by bots. Now the fix is judged on its last 7 whole days (`todos.LIMITS["recheck_days"]`):
+  on the same data that site lists 160 addresses (a 40-minute outage 4 days ago is still in them),
+  and the 606 with errors only before those days are one line. An address with no server error in
+  those 7 days counts as fixed. Each address still failing shows its errors and its **Last error**. The addresses with
+  errors only before those days, and the errors of addresses folded together ("all others"), are
+  one line each and never listed. The card says whether people got any of them, or only bots. The
+  re-check's figures gain `people`, and each `still` entry gains its last day (`since_days`,
+  `other`, `earlier` are new). Who: sites with a server-errors fix marked done. Nothing to do: the
+  next data update re-judges it. Checked: tests (`tests/test_todos_recheck_window_115.py`,
+  `tests/js/todos.mjs`), and the second count (`audit_todos.check_window`, its own SQL for
+  the window, the last days, the tail and the earlier addresses), run read-only on production's
+  own data for all 23 sites: it agrees on every one, nothing withheld.
+- **Old pages, Markdown copies and sitemaps: the same 7 days decide a fix (SKALD-115).** "Old
+  pages still answer "Page not found"", "AI tools still can't get some Markdown copies" and
+  "Sitemaps are still missing" were judged the same way: one ask weeks after the fix kept it
+  failed. Now their last 7 whole days decide too. Each address shows its **Last asked** day (old
+  pages: people, search engines and AI; `.md` copies: AI; sitemaps: search engines and AI), and the
+  addresses asked for only before those days are one line. A page that loses its readers is still
+  judged on every day since its fix (a share of visits, not addresses). Also fixed: the words said
+  "0 not-found answer for .mds"; now "0 not-found answers for .md". Checked: tests
+  (`tests/test_todos_recheck_window_115.py`, `tests/js/todos.mjs`) and the second count
+  (`audit_todos.check_window`, `last_asked_days`) read-only on production's own data.
+
 ## 2.66.0 (2026-12-21)
 
 Overview › Your tools: each tool's figures (Microsoft Clarity, Google Analytics) on a page of

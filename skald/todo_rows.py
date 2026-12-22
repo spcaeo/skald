@@ -43,7 +43,7 @@ AGENT_MOST = 20000                # rows a to-do hands an agent
 FOLDER = "todo-rows"
 EVENT = "todo.new"
 KEEP = ("id", "kind", "subject", "tag", "title", "proof", "todo", "check", "figures", "window",
-        "columns", "rows", "rows_total", "file", "open")
+        "columns", "rows", "rows_total", "file", "open", "outages")
 EMAIL = re.compile(r"[^\s/?#&=]+@[^\s/?#&=]+\.[A-Za-z]{2,}")
 IPV4 = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
 REMOVED = "[removed]"

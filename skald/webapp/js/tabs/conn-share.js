@@ -14,6 +14,7 @@ import { read } from "../state.js";
 import { copyIf } from "../urlactions.js";
 import { statusRow } from "./set-ui.js";
 import { arrivedBox } from "../ui/live.js";
+import { waitBox } from "../ui/loader.js";
 
 const TASK_WORDS = { send: "sending this site's visits", script: "the script tag", hook: "the lead hook", nextjs: "counting pages opened inside the site" };
 
@@ -72,7 +73,7 @@ export function shareBox(site, task, method = "") {
 // Settings > AI assistants > Tokens & links: the links made, one row each (what it is for, its
 // site, when it ends, whether it was opened and its secret shown), with Revoke on the row.
 export function sharesSection() {
-  const list = h("div", { class: "set-list" }, h("p", { class: "empty" }, "Loading the links..."));
+  const list = h("div", { class: "set-list" }, waitBox("Loading the links…"));
   const row = (s, reload) => {
     const cell = h("span", { class: "tok-act" });
     const drawCell = () => {

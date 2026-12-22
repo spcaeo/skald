@@ -29,6 +29,7 @@ import { answerBox } from "./conn-ui.js";
 import { pill } from "../ui/pill.js";
 import { fold } from "../ui/fold.js";
 import { itemsOf, pillOf, doneWords, delay, checkKind } from "./setup-live-words.js";
+import { waitBox } from "../ui/loader.js";
 
 const TICK = '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3 3 7-7"/></svg>';
 const DOT = '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="3.2"/></svg>';
@@ -131,7 +132,7 @@ export function livePanel(site, { link = "", onDone = null, onState = null, more
 
   checkBtn.addEventListener("click", async () => {
     checkBtn.disabled = true;
-    checkOut.replaceChildren(h("p", { class: "empty" }, "Checking..."));
+    checkOut.replaceChildren(waitBox("Checking…"));
     const r = await Promise.resolve(check(site, link)).catch(() => null);
     checkBtn.disabled = false;
     if (!r || !r.ok) { checkOut.replaceChildren(answerBox("bad", why(r || {}, "The check could not run."), h("p", null, "Try again in a minute."))); return; }

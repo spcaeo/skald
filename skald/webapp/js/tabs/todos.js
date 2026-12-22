@@ -35,6 +35,7 @@ import { checkButton, checkLine, checkAllBar, openAfter } from "./todo-check.js"
 import { info } from "./tiles.js";
 import { trackedList, merged as trackedChanges } from "./pagechange.js";
 import { cardWords } from "./todo-words.js";
+import { city, siteZone } from "../tz.js";
 
 export const MATCH_WORDS = { exact: "Same page", likely: "Same topic", guess: "Loose", none: "No good match" };
 const TONES = { bad: "var(--bad)", warn: "var(--warn)", info: "var(--g-search_engines)" };
@@ -73,8 +74,21 @@ function rowsNote(t) {
   return total > (t.rows || []).length ? `The list and the CSV have the first ${n(t.rows.length)} of ${n(total)} rows.` : null;
 }
 
+/* SKALD-116: each short outage (the whole site failing for some minutes) is one line; its
+   errors are not in the address list under it. Times are the site's own (outages.py). */
+export function outageLines(outs) {
+  if (!outs?.length) return null;
+  const zone = city(siteZone());
+  const plural = (k, one, many) => `${n(k)} ${k === 1 ? one : many}`;
+  return h("div", { class: "td-outages" },
+    h("ul", null, outs.map((o) => h("li", null,
+      h("strong", null, `Site down ${short(o.day)}, ${o.from}–${o.to}`), ` ${zone} time (${plural(o.minutes, "minute", "minutes")}): `,
+      `${plural(o.errors, "server error", "server errors")} on ${plural(o.paths, "address", "addresses")}.`))),
+    h("p", { class: "note" }, `${outs.length === 1 ? "These addresses" : "Their addresses"} failed because the whole site did, so they are not listed one by one.`));
+}
+
 export function list(t) {
-  return h("div", { class: "td-list" },
+  return h("div", { class: "td-list" }, t.kind === "errors" ? outageLines(t.outages) : null,
     table(columnsOf(t), { caption: t.title, rows: t.rows || [], file: t.file, ns: `td${t.kind}`, limit: 25, sortKey: null, empty: "No rows." }),
     rowsNote(t) ? h("p", { class: "note" }, rowsNote(t)) : null);
 }
@@ -203,9 +217,29 @@ function failedView(t, s, redraw, undo) {
   const cols = [{ key: "path", label: lost ? "Old address" : "Address", path: true, fmt: shown }];
   if (lost) cols.push({ key: "target", label: "Send it to", path: true, fmt: shown, csv: (x) => x.target });
   const since = r.marked_day ? short(r.marked_day) : "";
-  const head = t.kind === "errors" ? `Still failing since your fix${since ? ` on ${since}` : ""}`
-    : `Still not found since your fix${since ? ` on ${since}` : ""}`;
+  const errors = t.kind === "errors";
+  // SKALD-115: a fix that names addresses is judged on its last days: each address with its
+  // last error or ask there (a file from before has none: the column stays empty); the ones
+  // failing only before those days, and for server errors the folded tail, apart.
+  const got = new Map((r.still || []).map(([path, k, last]) => [path, { errors: k, last: last || "" }]));
+  rows.forEach((x) => Object.assign(x, got.get(x.path)));
+  if (errors) cols.push({ key: "errors", label: "Server errors", num: true });
+  if ((r.still || []).some((x) => x[2])) {
+    cols.push({ key: "last", label: errors ? "Last error" : "Last asked", fmt: (v) => (v ? short(v) : ""), csv: (x) => x.last || "" });
+  }
+  const recent = r.since_days > r.days;
+  const fix = since ? ` (your fix: ${since})` : "";
+  const head = errors ? (recent ? `Server errors in the last ${r.days} days${fix}` : `Server errors since your fix${since ? ` on ${since}` : ""}`)
+    : recent ? `Still not found in the last ${r.days} days${fix}` : `Still not found since your fix${since ? ` on ${since}` : ""}`;
   const more = (r.still_total ?? 0) - bots.size - rows.length;
+  const plural = (k, one, many) => `${n(k)} ${k === 1 ? one : many}`;
+  const earlier = !recent || !r.earlier ? null : errors
+    ? `${plural(r.earlier, "other address", "other addresses")} had server errors after your fix, but none in the last ${r.days} days.`
+    : `${plural(r.earlier, "other address was", "other addresses were")} still asked for after your fix, but not in the last ${r.days} days.`;
+  const apart = [
+    errors && r.other ? h("p", { class: "note td-other" }, `${plural(r.other, "more error", "more errors")} on addresses folded together ("all others"): not one address to send.`) : null,
+    earlier ? h("p", { class: "note td-earlier" }, earlier) : null,
+  ];
   const open = s.tdbots === t.id;
   const quiet = bots.size ? h("p", { class: "note td-bots" },
     `${n(bots.size)} ${bots.size === 1 ? "address only bots ask for stays" : "addresses only bots ask for stay"} "not found". That is right for them. `,
@@ -214,9 +248,11 @@ function failedView(t, s, redraw, undo) {
     open ? h("span", { class: "td-bots-list" }, " ", ...[...bots].map((p, i) => [i ? ", " : "", withCopy(h("code", null, p), p)])) : null) : null;
   return h("div", { class: "td-view" }, fresh(t, s, redraw),
     h("h3", { class: "td-sub" }, head),
+    errors ? outageLines(r.outages) : null,
     rows.length ? h("div", { class: "td-list" }, table(cols, { caption: head, rows, ns: `tds${t.kind}`, limit: 25,
       sortKey: null, search: false, tools: false, count: false, empty: "No rows." })) : null,
-    more > 0 ? h("p", { class: "note" }, `And ${n(more)} more, asked for less.`) : null,
+    more > 0 ? h("p", { class: "note" }, `And ${n(more)} more, ${errors ? "with fewer errors" : "asked for less"}.`) : null,
+    ...apart,
     quiet,
     h("div", { class: "td-acts td-more" }, checkButton(t, openAfter(t, redraw)), undo, historyLink(t, s)),
     history(t, s, redraw));

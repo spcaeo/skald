@@ -19,6 +19,7 @@ import { h, ICON } from "../ui.js";
 import { call } from "./ipmanager.js";
 import { sessions } from "../access.js";
 import { DEMO } from "../demo.js";
+import { waitBox } from "../ui/loader.js";
 
 export const NEXT = "Saved. It applies from the next live count, within a few minutes.";
 // The settings keys (config.yml's alerts section), never shown as words.
@@ -107,7 +108,7 @@ export function switchboard(f, CAUSE) {
         row(MAIL, mail, "Mail alerts", "to the site's confirmed recipients; off: shown here only", mail.on ? "mailed" : "not mailed"),
         rules),
       (f.rules || []).length ? null : h("p", { class: "empty" }, "No alert types are listed."),
-      !all ? h("p", { class: "note" }, DEMO.on ? IN_DEMO : sessions() ? "Loading who may change these..." : BASIC) : null,
+      !all ? (!DEMO.on && sessions() ? waitBox("Loading who may change these…") : h("p", { class: "note" }, DEMO.on ? IN_DEMO : BASIC)) : null,
       said].filter(Boolean));
   }
 

@@ -241,12 +241,13 @@ def _one(site: str, t: dict, limit: int):
       "asked first, each with the closest live page Skald found (the same page, the same "
       "topic, a loose match, or no good match) and the nginx or Apache line to copy (a 301 "
       "redirect, or 410 gone). part=markdown gives the Markdown copies (.md) AI asked for; "
-      "part=fixed the addresses marked fixed and what came for them since. Skald never "
-      "changes the web server.",
+      "part=fixed the addresses marked fixed and what came for them since; part=ignored the "
+      "addresses marked ignored (never pages: left out of the list and its totals). Skald "
+      "never changes the web server.",
       schema({"site": SITE_ARG,
-              "part": {"type": "string", "enum": ["lost", "markdown", "fixed"],
+              "part": {"type": "string", "enum": ["lost", "markdown", "fixed", "ignored"],
                        "default": "lost",
-                       "description": "lost (the default), markdown or fixed."},
+                       "description": "lost (the default), markdown, fixed or ignored."},
               "server": {"type": "string", "enum": ["nginx", "apache"], "default": "nginx",
                          "description": "Which server's line to give in the text."},
               "limit": LIMIT_ARG}))
@@ -280,6 +281,18 @@ def lost_pages(ctx, args):
                          f"{r.get('search')}, AI {r.get('ai')}; served as a page "
                          f"{r.get('served')} times).")
         return "\n".join(lines), data
+    if part == "ignored" and not data["withheld"]:
+        # SKALD-116: addresses that will never be pages, left out of the list and its totals.
+        rows = doc.get("ignored") or []
+        data.update({"rows": rows[:limit], "rows_total": len(rows)})
+        if not doc.get("marks"):
+            lines.append("Marks are not kept here (no accounts), so no address is ignored.")
+        elif not rows:
+            lines.append("No address asked for in these days is marked ignored.")
+        for r in rows[:limit]:
+            lines.append(f"- {r['path']}: ignored {r.get('ignored')}; asked by people {r.get('people')}, "
+                         f"search engines {r.get('search')}, AI {r.get('ai')} (not in the totals).")
+        return "\n".join(lines), data
     if data["withheld"]:
         lines.append("Withheld, never shown: the second count disagreed ("
                      + _why(data["withheld"]) + ").")
@@ -303,7 +316,9 @@ def lost_pages(ctx, args):
     data.update({"rows": rows[:limit], "rows_total": len(rows)})
     lines.append(f"{num(t.get('paths'))} old page addresses answered not found: people asked "
                  f"{num(t.get('people'))} times, search engines {num(t.get('search'))}, AI "
-                 f"{num(t.get('ai'))}.")
+                 f"{num(t.get('ai'))}."
+                 + (f" {num(len(doc['ignored']))} more addresses marked ignored are left out (part=ignored)."
+                    if doc.get("ignored") else ""))
     for r in rows[:limit]:
         target = (f"closest live page {r['target']} ({MATCH.get(r.get('match'), r.get('match'))})"
                   if r.get("target") else "no good match: answer 410 gone")

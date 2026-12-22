@@ -5,6 +5,7 @@
 // fold with the technical words for whoever runs the server.
 
 import { h, toast } from "../ui.js";
+import { waitBox } from "../ui/loader.js";
 
 // The doctor's text as written, a command between backticks as <code>.
 const codeSpans = (text) => String(text).split("`").map((part, i) => (i % 2 ? h("code", null, part) : part)).filter((x) => x !== "");
@@ -48,7 +49,7 @@ export function choices(st, key, list, legend, onPick = null) {
 
 // A loading line, then the answer of `load()` drawn by `draw(answer)`.
 export function loading(words, load, draw) {
-  const box = h("div", null, h("p", { class: "empty" }, words));
+  const box = h("div", null, waitBox(words.replace(/\.\.\.$/, "…")));
   load().then((r) => box.replaceChildren(...[].concat(draw(r) || [])));
   return box;
 }

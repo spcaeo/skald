@@ -15,6 +15,7 @@ import { ranked } from "../data.js";
 import { optionsRow, choice, emptyState } from "./sa-options.js";
 import { secTab, loadAddresses, spanOf, at, answered, addressWords, missingNote } from "./sec-common.js";
 import { signsOf, SIGN_FACTOR, SIGN_DAYS, SIGN_NEED, SIGN_MIN } from "../sec-data.js";
+import { waitBox } from "../ui/loader.js";
 
 const SIGN = { gateway: "Gateway errors (502, 503, 504): PHP workers or an upstream may be crashing", php: "Requests for .php paths" };
 const LENGTH_LINE = "request_length=$request_length";
@@ -103,7 +104,7 @@ export default function attacks(m, s) {
       parts.push(signsPart(f, r));
       parts.push(...optionsRow("Show", [choice("Show", show, [["", "All"], ["injection", "Injection"], ["login", "Login hammering"], ["burst", "Bursts"]], (v) => S.set({ sxa: v }))],
         { notes: [rulesWords(f.rules || {})] }));
-      const holder = h("div", { class: "sec-attacks" }, h("p", { class: "empty" }, "Loading…"));
+      const holder = h("div", { class: "sec-attacks" }, waitBox("Loading…"));
       parts.push(holder, missingNote(p, t));
       const [first, last] = spanOf(m, r);
       loadAddresses(first, last).then((ans) => {

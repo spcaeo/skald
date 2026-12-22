@@ -13,6 +13,7 @@ import { table } from "../table.js";
 import * as S from "../state.js";
 import { withUrl, withCopy } from "../urlactions.js";
 import { readiness, STATE_WORDS, needWords, needAction, needKeep, wholeSite, NEED_FILTERS } from "../ai-ready.js";
+import { waitBox } from "../ui/loader.js";
 
 export function loadReady(m, s) { return load(m, s); }
 function load(m, s) {
@@ -55,7 +56,7 @@ function lineEl(line) {
 
 /* The block in a page's story. */
 export function readyBlock(m, s, path) {
-  const sec = h("section", { class: "s ar", id: "ai-readiness" }, h("h3", null, "AI readiness"), h("p", { class: "empty" }, "Checking what AI gets from this page…"));
+  const sec = h("section", { class: "s ar", id: "ai-readiness" }, h("h3", null, "AI readiness"), waitBox("Checking what AI gets from this page…"));
   load(m, s).then((f) => {
     const head = [h("h3", null, "AI readiness")];
     if (!f) return sec.replaceChildren(...head, note("Not written beside this page yet: it comes with the next redraw."));
@@ -86,7 +87,7 @@ function who(v) {
 
 /* AI & bots › Assistants: the pages AI can't read well, worst first. */
 export function notReadWell(m, s) {
-  const sec = h("section", { class: "s ar-list" }, h("h2", null, "Pages AI can't read well"), h("p", { class: "empty" }, "Checking…"));
+  const sec = h("section", { class: "s ar-list" }, h("h2", null, "Pages AI can't read well"), waitBox("Checking…"));
   load(m, s).then((f) => {
     const head = h("h2", null, "Pages AI can't read well");
     if (!f) return sec.replaceChildren(head, note("Not written beside this page yet: it comes with the next redraw."));
@@ -128,7 +129,7 @@ export function notReadWell(m, s) {
    fixit=airead). Nothing to fix: one quiet line, and no button. The full list is under
    "Open the details". */
 export function readCard(m, s, { onFix }) {
-  const sec = h("section", { class: "ui-card ar-card", "aria-label": "Pages AI can't read well" }, h("p", { class: "empty" }, "Checking what AI gets from your pages…"));
+  const sec = h("section", { class: "ui-card ar-card", "aria-label": "Pages AI can't read well" }, waitBox("Checking what AI gets from your pages…"));
   load(m, s).then(async (f) => {
     if (!f || f.failed || f.whole_site_only) {
       const why = !f ? "What AI gets from your pages is not written yet: it comes with the next redraw." : f.failed ? `ai_ready.json could not be built on the last redraw: ${f.failed}.` : "What AI gets from your pages is counted for the whole site only: choose All pages.";

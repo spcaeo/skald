@@ -31,6 +31,7 @@ import { urlFold } from "../ui/fold.js";
 import { touchName, ago as dayAgo } from "./visitor.js";
 import { middle } from "./ov-doing.js";
 import { refreshSite } from "../refresh-hook.js";
+import { spinF } from "../ui/loader.js";
 
 export const SHOWN = 6;
 const people = (B) => (B && (B.people_state === "ok" || B.people_state === "stale") ? B.people : null);
@@ -138,7 +139,7 @@ export function rightNow(m, s, o = {}) {
   last30.addEventListener("click", toList);
   pause.addEventListener("click", () => rt.pause(!rt.isPaused()));
 
-  function label() { btn.replaceChildren(h("span", { class: `rn-ic${busy ? " spin" : ""}`, "aria-hidden": "true" }, "↻"), busy ? "Counting this site…" : "Refresh now"); }
+  function label() { btn.replaceChildren(busy ? spinF("sm") : h("span", { class: "rn-ic", "aria-hidden": "true" }, "↻"), "Refresh now"); }
   btn.addEventListener("click", async () => {
     if (busy) return;
     busy = true;

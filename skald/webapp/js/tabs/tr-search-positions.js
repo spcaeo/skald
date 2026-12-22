@@ -22,6 +22,7 @@ import { getJSON } from "../data.js";
 import { spark, moveWords, pathOf, pos, keepAll, KEPT as RK } from "./tr-search-reports.js";
 import { linesChart, bandChart } from "./tr-search-lines.js";
 import { autoPill, AUTO_LABEL, queryText } from "./tr-search-drill.js";
+import { waitBox } from "../ui/loader.js";
 
 export const KEPT = { people: subView("sepeo"), cmp: subView("secmp"), find: subView("sefind") };
 export const COMPARE = 5;
@@ -117,7 +118,7 @@ function findBlock(kind, perKey, per, block, open) {
     if (!q) { out.replaceChildren(); return; }
     const url = `api/search-find?kind=${kind}&q=${encodeURIComponent(q)}&per=${perKey}`;
     const mine = ++asked;
-    if (!ANSWERS.has(url)) out.replaceChildren(h("p", { class: "muted" }, "Searching…"));
+    if (!ANSWERS.has(url)) out.replaceChildren(waitBox("Searching…"));
     const got = ANSWERS.has(url) ? ANSWERS.get(url) : await getJSON(url).catch(() => null);
     if (got?.ok) ANSWERS.set(url, got);
     if (mine !== asked) return;              // a newer question was asked meanwhile
