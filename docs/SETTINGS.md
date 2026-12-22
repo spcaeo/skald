@@ -56,7 +56,7 @@ user (`skald accounts`); it is for settings that apply to every site of the inst
 | `conversions.marketing_labels` | Leads & tools > Marketing forms | lead labels, one per line, at most 50 (none): the forms that are marketing, not leads (SKALD-97, `conversions/not_leads.py`); their rows stay listed and are never counted as leads | admin | site | `conversions.marketing_labels` |
 | `conversions.click_ids` | Data retention > Leads | on / off (off): keep a lead's ad click ID (gclid, gbraid, wbraid, msclkid, fbclid, li_fat_id, ttclid, twclid) with it (2.45, `conversions/fill.py`); off deletes the ones kept at the next run | admin | site | `conversions.click_ids` |
 | `backup.daily` | Data retention | 1-60 (14) | install admin | install | `backup.daily` |
-| `backup.weekly` | Data retention | 0-52 (8) | install admin | install | `backup.weekly` |
+| `backup.weekly` | Data retention | 0-52 (8); 0 writes no weekly copy | install admin | install | `backup.weekly` |
 | `mail.daily` | Mail | on / off (on) | admin | site | `mail.daily` |
 | `mail.weekly` | Mail | on / off (on) | admin | site | `mail.weekly` |
 | `mail.marketing` | Mail | on / off (off): the Monday marketing mail (mail_marketing.py): last week's visitors, pages read, leads and sources from the log, then each connected tool's headline figures under "Counted from: <tool>", never added to Skald's; refused, like the weekly mail, when the week is not whole | admin | site | `mail.marketing` |

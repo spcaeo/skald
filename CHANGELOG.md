@@ -4,6 +4,14 @@ All notable changes to Skald. Dates are UTC. Versions follow [Semantic Versionin
 
 ## Unreleased
 
+### Fixed
+
+- **`skald backup` no longer exits 1 when `backup.weekly` is 0.** The weekly gzip was
+  written and then pruned in the same run, and printing the written files failed on the
+  deleted path (FileNotFoundError) after the daily copy had succeeded; the run was
+  recorded as failed. With `backup.weekly` (or `--weekly-keep`) 0, no weekly copy is
+  written. Affects: installs that keep 0 weekly copies; daily copies were fine.
+
 ## 2.67.0 (2026-12-22)
 
 A fix marked done is judged on its last 7 whole days, not on every day since the mark, so addresses
@@ -208,7 +216,6 @@ on a smaller window, and the hammering list names each address once (SKALD-113).
   (15 sites, 77 tool views: the same headline, changes, days and notes, 8.5 MB of answers
   down to 73 KB; the card on one site 4.1 MB → 4.3 KB, drawn within 25 ms of a period click);
   the tools' recheck audit still matches.
-
 ## 2.65.0 (2026-12-17)
 
 One overview of every site: All sites and Settings › Organisation › Overview show countries,
