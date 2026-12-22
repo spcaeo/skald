@@ -24,6 +24,7 @@ import { labelTag } from "./leadfigs.js";
 import { withUrl, copyIf } from "../urlactions.js";
 import { refBlock, refCell, byRef, markButton, mayMark } from "./leadref.js";
 import { money } from "./revfigs.js";
+import { waitBox } from "../ui/loader.js";
 
 export const SEARCH_HINT = "IP address, email, lead or visitor ID";
 export const mayFind = () => ["owner", "admin"].includes(ME.role);
@@ -183,7 +184,7 @@ export function searchBox() {
 
 // The Leads page's "Left out" line: spam, duplicates and test leads, and test conversions.
 export async function openLeftOut() {
-  const d = openDrawer({ title: "Left out of the figures", subtitle: "Spam, duplicates and test", key: "left-out", scope: "page", body: h("p", { class: "empty" }, "Loading…"),
+  const d = openDrawer({ title: "Left out of the figures", subtitle: "Spam, duplicates and test", key: "left-out", scope: "page", body: waitBox("Loading…"),
     route: { key: "list", value: "leftout" } });
   const got = await call("people/left-out");
   if (!d.el.isConnected) return d;
@@ -197,7 +198,7 @@ export async function openLeftOut() {
 // The Conversions page's lists: cancelled, removed and test conversions, with row and journey.
 const LISTS = { cancelled: "Cancelled and no-show", removed: "Removed by a sync", test: "Marked test" };
 export async function openConversionList(kind) {
-  const d = openDrawer({ title: `Conversions: ${LISTS[kind] || kind}`, key: "conv-list", scope: "page", body: h("p", { class: "empty" }, "Loading…"),
+  const d = openDrawer({ title: `Conversions: ${LISTS[kind] || kind}`, key: "conv-list", scope: "page", body: waitBox("Loading…"),
     route: { key: "list", value: `conv-${kind}` } });
   const got = await call(`people/conversions?kind=${encodeURIComponent(kind)}`);
   if (!d.el.isConnected) return d;

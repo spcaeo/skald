@@ -7,6 +7,7 @@
 import { h } from "../ui.js";
 import { call } from "./ipmanager.js";
 import { status, why } from "./forms.js";
+import { waitWords } from "../ui/loader.js";
 
 export function mailPreview() {
   const msg = status();
@@ -14,7 +15,7 @@ export function mailPreview() {
   const subject = h("p", { class: "mp-subject", hidden: true });
   const show = async (kind, btn) => {
     btns.forEach((b) => { b.disabled = true; b.setAttribute("aria-pressed", String(b === btn)); });
-    msg.textContent = "Building the mail…"; msg.className = "msg";
+    msg.replaceChildren(...waitWords("Building the mail…")); msg.className = "msg";
     const r = await call(`settings/mail-preview?kind=${kind}`);
     btns.forEach((b) => { b.disabled = false; });
     if (!r.ok) { msg.say(why(r, "The preview could not be built.")); frame.hidden = subject.hidden = true; return; }

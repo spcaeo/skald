@@ -7,6 +7,7 @@ import { h, n } from "../ui.js";
 import { shown } from "../labels.js";
 import { countryName } from "./readers.js";
 import { narrow, picksOf, gapWords } from "../narrow.js";
+import { waitBox } from "../ui/loader.js";
 
 /* "visits from the USA, on mobile" */
 export function pickWords(s) {
@@ -16,7 +17,7 @@ export function pickWords(s) {
 /* The tab's body drawn from the filtered figures: build(N, c) -> nodes, once they are here. */
 export function waiting(m, s, r, c, build) {
   const holder = h("div", { class: "tf-wait", "aria-live": "polite" },
-    h("p", { class: "empty", role: "status" }, `Counting the visits ${pickWords(s)}…`));
+    waitBox(`Counting the visits ${pickWords(s)}…`));
   narrow(m, s, r, { b: c.ok ? c.b : null }).then((N) => {
     // Nothing known for the filter (an answer that did not add up, today's visits not yet
     // today's count): said, with why, never as 0 visits.

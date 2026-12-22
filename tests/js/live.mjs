@@ -209,7 +209,7 @@ assert.match(page2.textContent, /Nothing to press: Skald connects by itself/);
 
 // ---- the agent watch's one line on top (agent-words.js headWords)
 const AW = await import(new URL("tabs/agent-words.js", JS));
-assert.deepEqual(AW.headWords(null), ["info", "Checking", "Checking what your agent has done..."]);
+assert.deepEqual(AW.headWords(null), ["info", "Checking", "Checking what your agent has done…"]);
 assert.equal(AW.headWords({ state: "waiting" })[2], "Waiting for your agent to open the line.");
 assert.match(AW.headWords({ state: "keys_taken", opened_at: "t", keys_at: "2026-10-27T21:40:00Z" }, {}, ["search"])[2], /^Your agent is working: it took its keys at 21:40\./);
 const left = AW.headWords({ state: "keys_taken", opened_at: "t", keys_at: "t", reported_at: "t", report: { left_for_user: ["Add the robot address in Search Console", "Bing key"] } }, {}, ["search"]);

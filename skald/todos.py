@@ -9,7 +9,9 @@ threshold (LIMITS, below). Nothing is guessed:
   lost-pages      old page addresses people, search engines or AI still ask for
                   that answer 404 or 410 (lost_pages.py: the day kind not_found)
   server-errors   5xx answers, by address (history's counts, server_error_page,
-                  and each group's 5xx: the breakdowns the audit recounts)
+                  and each group's 5xx: the breakdowns the audit recounts); a short
+                  outage that hit many addresses is one line in `outages` and its
+                  errors are left out of the addresses (SKALD-116, outages.py)
   ai-markdown     the Markdown copies (.md) AI fetchers asked for, of pages that
                   are live, that answered 404 (lost_pages.py)
   sitemap         a sitemap address (a file named *sitemap*.xml) search engines or AI
@@ -28,8 +30,8 @@ The window: lost_pages.WINDOW_DAYS days with figures ending yesterday (the
 journeys: the days of it they are kept for).
 
 Marks (todo_marks.py, accounts.sqlite): "done" moves a to-do to "Done, and did
-it work?", where it is re-checked on every whole day after the day it was marked,
-with the same measure that raised it ("Fixed: 0 not-found answers since 25 Oct",
+it work?", where it is re-checked on every whole day after the day it was marked (a server-errors
+fix that names addresses on its last LIMITS["recheck_days"] of them, SKALD-115), with the same measure that raised it ("Fixed: 0 not-found answers since 25 Oct",
 or "Not yet: ..."); "not now" folds it away until someone puts it back. Without
 accounts nothing can be marked (`marks: false`).
 
@@ -48,7 +50,7 @@ from collections import Counter
 from datetime import date
 from pathlib import Path
 
-from . import lost_pages
+from . import lost_pages, outages as outage_rule
 from .closest_page import closest
 
 # ---- every threshold, in one place (audit_todos.py reads the same) -------------------
@@ -57,6 +59,20 @@ LIMITS = {
     "markdown_min_asks": 5,     # AI asks for the .md copy of live pages
     "sitemap_min_asks": 3,      # crawlers' asks (search + AI) for a sitemap not there
     "errors_min": 5,            # 5xx answers
+    "recheck_days": 7,          # SKALD-115: a fix that names addresses is judged on its last whole days
+    # SKALD-116: a short outage (outages.py) is one line, not every address it hit. A minute is
+    # failing with this many 5xx that are this share of its requests; failing minutes this many
+    # minutes apart are one run; a run is an outage when one minute of it reaches the peak and
+    # the run has this many errors on this many addresses. Set on 12 real days with many 5xx:
+    # every real outage's worst minute had 8 or more, and one crawler on a quiet site asking
+    # for a few broken pages in an empty minute stays listed by address.
+    "outage_minute_errors": 2,
+    "outage_low_share": 0.1,
+    "outage_gap_minutes": 3,
+    "outage_peak_errors": 8,
+    "outage_high_share": 0.5,
+    "outage_min_errors": 20,
+    "outage_min_paths": 10,
     "leave_min_visits": 20,     # visits that started on the page
     "leave_share": 0.8,         # of them, at least this share left after that one page
     "leave_pages": 3,           # at most this many such pages, the most visited first
@@ -178,33 +194,37 @@ def _sitemap(found, cols) -> dict | None:
             "file": "sitemap-asks.csv", "open": {"tab": "site/notfound", "path": "sitemap"}}
 
 
-def errors_of(p, days: list[str]) -> tuple[int, Counter, Counter]:
-    """(5xx answers, by path, by group) over the days, from the history's counts."""
-    by_path, by_group = Counter(), Counter()
-    want = set(days)
-    for d, kind, name, n in p.history.count_rows(p.key, ["server_error_page"] + [f"status_{g}" for g in GROUPS], days):
-        if d not in want:
-            continue
-        if kind == "server_error_page":
-            by_path[name] += int(n)
-        elif name == "5xx":
-            by_group[kind[7:]] += int(n)
-    return sum(by_path.values()), by_path, by_group
+def split_errors(p, days: list[str]) -> dict:
+    """SKALD-116: the days' server errors with each short outage as one line (outages.py)."""
+    return outage_rule.errors_split(p.history, p.key, days, LIMITS, GROUPS)
+
+
+def outage_words(outs: list[dict], errors: int) -> str:
+    """ " 360 of them in 2 short outages, the whole site failing for some minutes." """
+    if not outs:
+        return ""
+    k, inside = len(outs), sum(o["errors"] for o in outs)
+    which = f"{'one short outage' if k == 1 else f'{k} short outages'}, the whole site failing for some minutes"
+    return f" {'All' if inside == errors else _n(inside)} of them were in {which}."
 
 
 def _errors(p, found, cols) -> dict | None:
-    total, by_path, by_group = errors_of(p, found.days)
+    got = split_errors(p, found.days)
+    total, by_path, by_group, outs = got["total"], got["by_path"], got["by_group"], got["outages"]
     if not total:
         return None
     named = [k for k in by_path if k != OTHER]
-    fig = {"errors": total, "paths": len(named), "people": by_group["people"]}
+    fig = {"errors": total, "paths": len(named), "people": by_group["people"],
+           "outages": len(outs), "outage_errors": sum(o["errors"] for o in outs)}
     top = ", ".join(k for k, _ in by_path.most_common(3) if k != OTHER)
     bots_only = not fig["people"]
     return {"id": "server-errors", "kind": "errors", "subject": None,
             "tag": "Bots only" if bots_only else "Broken", "tone": "warn" if bots_only else "bad",
             "title": "Fix the server errors",
             "proof": f"{_n(total)} server error{'s' if total != 1 else ''} (5xx) from {_span(found.first, found.last)}"
-                     f"{', on ' + top if top else ''}. People got {_n(fig['people'])} of them.",
+                     f"{', on ' + top if top else ''}. People got {_n(fig['people'])} of them."
+                     f"{outage_words(outs, total)}",
+            "outages": outs,
             "todo": "Send the list to your developer or host: these addresses failed for whoever asked.",
             "check": "the server errors on the days after you mark it done",
             "figures": fig, "qualifies": total >= LIMITS["errors_min"],
@@ -289,8 +309,6 @@ def recheck(p, found, todo: dict, mark: dict, span: Days) -> dict:
         out["words"] = f"Marked done {_short(since)}. Re-checked once a whole day has passed after it."
         return out
     kind = todo["kind"]
-    words = {"lost": "not-found answer", "markdown": "not-found answer for .md", "sitemap": "not-found answer",
-             "errors": "server error"}
     if kind == "leave":
         pages, _ = landings_of(p, after)
         got = pages.get(todo["subject"]) or {"visits": 0, "one_page": 0, "posted": 0}
@@ -303,36 +321,87 @@ def recheck(p, found, todo: dict, mark: dict, span: Days) -> dict:
         out["words"] = (f"{'Fixed' if out['verdict'] == 'fixed' else 'Not yet'}: {round(share * 100)}% of "
                         f"{_n(got['visits'])} visits left after this page since {_short(since)}.")
         return out
+    # SKALD-115: a fix that names addresses is judged on its last LIMITS["recheck_days"] whole
+    # days after the mark, not on every day since: one ask or one error weeks ago no longer keeps
+    # an address on the list for good. `since_days`: the whole days after the mark the page holds.
+    window = after[-LIMITS["recheck_days"]:]
+    out.update(days=len(window), first=window[0], last=window[-1], since_days=len(after))
+    span_words = (f"in the last {len(window)} days (your fix: {_short(since)})" if len(after) > len(window)
+                  else f"since {_short(since)}")
+    if kind == "errors":
+        return _recheck_errors(p, out, after, window, span_words)
+    tail = " for .md" if kind == "markdown" else ""
+    old = None
     if kind == "lost":
+        # SKALD-116: an address marked ignored is no old page to judge the fix on.
         old = {path for path, g in lost_pages.tally([(d, found_blob(p, d)) for d in span.upto(since)]).items()
-               if lost_pages.kind_of(path) == "page" and g["people"] + g["search"] + g["ai"]}
-        now = lost_pages.tally([(d, found_blob(p, d)) for d in after])
-        by = {path: g["people"] + g["search"] + g["ai"] for path, g in now.items() if path in old}
-        # Only bots ask for these (#23): no person since the mark, and no live page like them
+               if lost_pages.kind_of(path) == "page" and g["people"] + g["search"] + g["ai"]} - set(found.ignored)
+    now = lost_pages.tally([(d, found_blob(p, d)) for d in window])
+    by = _asked(kind, now, old)
+    if kind == "lost":
+        # Only bots ask for these (#23): no person on those days, and no live page like them
         # to send them to (closest_page). They stay not found on purpose and never fail a fix.
         out["bots_only"] = sorted(path for path, v in by.items()
                                   if v and not now[path]["people"] and closest(path, found.live)[0] is None)
-    elif kind in ("markdown", "sitemap"):
-        now = lost_pages.tally([(d, found_blob(p, d)) for d in after])
-        if kind == "markdown":
-            by = {path: g["ai"] for path, g in now.items() if lost_pages.kind_of(path) == "markdown"}
-        else:
-            by = {path: g["search"] + g["ai"] for path, g in now.items() if lost_pages.kind_of(path) == "sitemap"}
-    else:
-        by = dict(errors_of(p, after)[1])
     n = sum(by.values())
-    out["figures"] = {"errors": n} if kind == "errors" else {"asked": n}
-    # The addresses still failing since the mark, most first: what a failed fix's card and
-    # list name (#5, #6). The second count recounts them (audit_todos.still_of).
+    out["figures"] = {"asked": n}
+    # The addresses still failing on those days, most first, each with the last day it was asked
+    # for: what a failed fix's card and list name (#5, #6). The second count recounts them
+    # (audit_todos.still_of, check_window).
+    last: dict[str, str] = {}
+    for d in window:
+        for path, v in _asked(kind, lost_pages.tally([(d, found_blob(p, d))]), old).items():
+            if v:
+                last[path] = d
     still = sorted(((k, v) for k, v in by.items() if v), key=lambda kv: (-kv[1], kv[0]))
-    out["still"], out["still_total"] = [[k, v] for k, v in still[:STILL_MOST]], len(still)
+    out["still"], out["still_total"] = [[k, v, last[k]] for k, v in still[:STILL_MOST]], len(still)
+    ever = {k for k, v in _asked(kind, lost_pages.tally([(d, found_blob(p, d)) for d in after]), old).items() if v}
+    out["earlier"] = len(ever - {k for k, _ in still})
     skip = set(out.get("bots_only") or ())
     left = sum(v for k, v in by.items() if k not in skip)
     out["verdict"] = "not_yet" if left else "fixed"
-    unit = words[kind]
-    out["words"] = (f"Fixed: 0 {unit}s since {_short(since)}." if not n else
-                    f"Fixed: only addresses bots ask for still answer not found since {_short(since)}." if not left else
-                    f"Not yet: {_n(n)} {unit}{'s' if n != 1 else ''} since {_short(since)}.")
+    out["words"] = (f"Fixed: 0 not-found answers{tail} {span_words}." if not n else
+                    f"Fixed: only addresses bots ask for still answer not found {span_words}." if not left else
+                    f"Not yet: {_n(n)} not-found answer{'s' if n != 1 else ''}{tail} {span_words}.")
+    return out
+
+
+def _asked(kind: str, tallied: dict, old: set | None) -> dict[str, int]:
+    """{address: its asks} the kind's re-check counts, from lost_pages.tally: an old page
+    (one of `old`) by people, search engines and AI; a .md copy by AI; a sitemap by search
+    engines and AI."""
+    if kind == "lost":
+        return {path: g["people"] + g["search"] + g["ai"] for path, g in tallied.items() if path in old}
+    if kind == "markdown":
+        return {path: g["ai"] for path, g in tallied.items() if lost_pages.kind_of(path) == "markdown"}
+    return {path: g["search"] + g["ai"] for path, g in tallied.items() if lost_pages.kind_of(path) == "sitemap"}
+
+
+def _recheck_errors(p, out: dict, after: list[str], window: list[str], span: str) -> dict:
+    """SKALD-115: a server-errors fix on its window (recheck): each address still failing, its
+    errors on those days and the last day it had one. `earlier`: the addresses that had errors
+    after the fix but none on those days. `other`: the errors of the folded tail (OTHER),
+    counted, never an address. The second count reads the same days by its own road
+    (audit_todos.check_window)."""
+    # SKALD-116: an address's errors in a short outage are the outage's line, not the address's.
+    got = split_errors(p, window)
+    total, by_path, by_group = got["total"], got["by_path"], got["by_group"]
+    last = {}
+    for d, left in got["by_day"].items():
+        for name, n in left.items():
+            if n > 0 and d > last.get(name, ""):
+                last[name] = d
+    named = {k: v for k, v in by_path.items() if v and k != OTHER}
+    ever = {k for k, v in split_errors(p, after)["by_path"].items() if v and k != OTHER}
+    out["outages"] = got["outages"]
+    still = sorted(named.items(), key=lambda kv: (-kv[1], kv[0]))
+    out["still"], out["still_total"] = [[k, v, last[k]] for k, v in still[:STILL_MOST]], len(still)
+    out["other"], out["earlier"] = int(by_path.get(OTHER, 0)), len(ever - set(named))
+    out["figures"] = {"errors": total, "people": by_group["people"]}
+    out["verdict"] = "not_yet" if total else "fixed"
+    out["words"] = (f"Fixed: 0 server errors {span}." if not total else
+                    f"Not yet: {_n(total)} server error{'s' if total != 1 else ''} {span}."
+                    f"{outage_words(got['outages'], total)}")
     return out
 
 
@@ -442,7 +511,8 @@ def build(p) -> dict:
         todos.append(t)
     todos.sort(key=rank)
     # The second count: a to-do it does not find the same is left out, and named.
-    held = audit_todos.check_todos(p.history.db, p.key, todos, p.live_dir, p.anchor.isoformat())
+    held = audit_todos.check_todos(p.history.db, p.key, todos, p.live_dir, p.anchor.isoformat(), config=p.config,
+                                   until=found.marks_until)
     withheld = [{"id": t["id"], "title": t["title"], "why": held[t["id"]]} for t in todos if t["id"] in held]
     todos = [t for t in todos if t["id"] not in held]
     got, gone = search_todos(p)

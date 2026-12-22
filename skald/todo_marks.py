@@ -4,7 +4,9 @@ Traffic > Pages (2.35).
 A to-do (todos.py) can be marked "done" (Skald re-checks it on the next whole
 days) or "not now" (left out of the list until someone puts it back); an old
 address on Not found's lost pages can be marked "fixed" (its After the fix tab
-then shows what came for it after that day). A to-do is marked "fixed" only by
+then shows what came for it after that day), or "ignored" (SKALD-116: an address that
+will never be a page, a typo or a made-up one: left out of Lost pages and its to-do, listed
+on the Ignored tab). A to-do is marked "fixed" only by
 "Check again" (2.44: kind "checked", mark_checked()), never by hand. Kept per site in accounts.sqlite,
 beside the settings people change (settings_store.py), in a table made here on
 first use:
@@ -13,7 +15,7 @@ first use:
 
 `item` is a to-do's id (lowercase letters, digits and hyphens: "lost-pages",
 "leave-3f9a0c2e") or "path:" and an old address ("path:/blog/old-post/").
-`state` is "done", "notnow", "fixed" or "open"; `day` the site's local day it
+`state` is "done", "notnow", "fixed", "ignored" (a path only) or "open"; `day` the site's local day it
 was marked; `at` the UTC time; `by_user` the account that did it. Nothing is
 ever deleted or rewritten (the owner's rule: pause, never delete): a change is a
 new row, "open" puts an item back, and an item's state is its newest row. So the
@@ -38,11 +40,12 @@ import re
 from datetime import date, datetime, timedelta, timezone
 
 COLUMNS = ("(site TEXT NOT NULL, item TEXT NOT NULL, "
-           "state TEXT NOT NULL CHECK (state IN ('done', 'notnow', 'fixed', 'changed', 'open')), "
+           "state TEXT NOT NULL CHECK (state IN ('done', 'notnow', 'fixed', 'changed', 'open', 'ignored')), "
            "day TEXT NOT NULL, at TEXT NOT NULL, by_user INTEGER, kind TEXT, note TEXT)")
 TABLE = "CREATE TABLE IF NOT EXISTS todo_marks " + COLUMNS
 INDEX = "CREATE INDEX IF NOT EXISTS todo_marks_site ON todo_marks (site, item, at)"
-STATES = ("done", "notnow", "fixed", "changed", "open")
+STATES = ("done", "notnow", "fixed", "changed", "open", "ignored")
+PATH_STATES = ("fixed", "ignored")    # what a path (an old address) is marked; "open" puts it back
 TODO_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 PATH_MOST = 300
 # What changed on a page (the Mark a change dialog's choices), and how a note is kept.
@@ -67,17 +70,35 @@ def valid_item(item) -> bool:
     return bool(TODO_ID.match(item))
 
 
+SQL_OF = "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'todo_marks'"
+
+
 def _ready(db) -> None:
-    got = db.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'todo_marks'").fetchone()
-    if got and "'changed'" not in got[0]:
-        # A table from before page changes (2.35's first builds): the same rows, all kept,
-        # in the table that also takes "changed", its kind and its note.
-        db.execute("ALTER TABLE todo_marks RENAME TO todo_marks_before_changes")
-        db.execute("DROP INDEX IF EXISTS todo_marks_site")
-        db.execute(TABLE)
-        db.execute("INSERT INTO todo_marks (site, item, state, day, at, by_user) SELECT site, item, "
-                   "state, day, at, by_user FROM todo_marks_before_changes ORDER BY rowid")
-        db.execute("DROP TABLE todo_marks_before_changes")
+    got = db.execute(SQL_OF).fetchone()
+    if got and "'ignored'" not in got[0]:
+        # A table from before "ignored" (SKALD-116), or before page changes (2.35's first
+        # builds, no kind or note): the same rows, all kept in their order, in the table that
+        # takes every state. In one transaction under the write lock (the accounts file commits
+        # each statement by itself otherwise): a crash, a reader or a second writer never sees
+        # the marks half moved, and the second writer finds it done.
+        own = not db.in_transaction
+        if own:
+            db.execute("BEGIN IMMEDIATE")
+        try:
+            got = db.execute(SQL_OF).fetchone()
+            if got and "'ignored'" not in got[0]:
+                cols = "site, item, state, day, at, by_user" + (", kind, note" if "'changed'" in got[0] else "")
+                db.execute("ALTER TABLE todo_marks RENAME TO todo_marks_before")
+                db.execute("DROP INDEX IF EXISTS todo_marks_site")
+                db.execute(TABLE)
+                db.execute(f"INSERT INTO todo_marks ({cols}) SELECT {cols} FROM todo_marks_before ORDER BY rowid")
+                db.execute("DROP TABLE todo_marks_before")
+            if own:
+                db.execute("COMMIT")
+        except Exception:
+            if own:
+                db.execute("ROLLBACK")
+            raise
     db.execute(TABLE)
     db.execute(INDEX)
 
@@ -95,14 +116,14 @@ def _stamp(now: datetime | None) -> str:
 
 def mark(db, site: str, item: str, state: str, day: str, user_id=None,
          now: datetime | None = None) -> dict:
-    """Write one change. A path takes "fixed" or "open"; a to-do "done", "notnow" or "open".
-    A page's change has its own: mark_change() and stop_change()."""
+    """Write one change. A path takes "fixed", "ignored" or "open"; a to-do "done", "notnow" or
+    "open". A page's change has its own: mark_change() and stop_change()."""
     if state not in STATES or state == "changed":
-        raise ValueError("state is done, notnow, fixed or open")
+        raise ValueError("state is done, notnow, fixed, ignored or open")
     if not valid_item(item) or item.startswith("page:"):
         raise ValueError("not a to-do or a site path")
-    if item.startswith("path:") != (state in ("fixed",)) and state != "open":
-        raise ValueError("a path is marked fixed; a to-do done or not now")
+    if item.startswith("path:") != (state in PATH_STATES) and state != "open":
+        raise ValueError("a path is marked fixed or ignored; a to-do done or not now")
     _ready(db)
     at = _stamp(now)
     db.execute("INSERT INTO todo_marks (site, item, state, day, at, by_user) VALUES (?, ?, ?, ?, ?, ?)",
@@ -111,13 +132,16 @@ def mark(db, site: str, item: str, state: str, day: str, user_id=None,
     return {"item": item, "state": state, "day": day, "at": at}
 
 
-def current(db, site: str) -> dict[str, dict]:
+def current(db, site: str, until: str | None = None) -> dict[str, dict]:
     """{item: {"state", "day", "at", "first_day"}} of every item whose newest row is not
     "open". `first_day`: the first day of the run of that state the newest row ends (a
-    to-do marked done twice in a row keeps the first day). Page changes are changes()'."""
+    to-do marked done twice in a row keeps the first day). Page changes are changes()'.
+    `until` (SKALD-116): only the rows made at or before that UTC time (_stamp's form), so a
+    build and its second count read the same marks however long the build takes."""
     try:
         rows = db.execute("SELECT item, state, day, at FROM todo_marks WHERE site = ? AND "
-                          "item NOT LIKE 'page:%' ORDER BY item, at, rowid", (site,)).fetchall()
+                          "item NOT LIKE 'page:%' AND at <= ? ORDER BY item, at, rowid",
+                          (site, until or "9999")).fetchall()
     except Exception:                    # noqa: BLE001 - no table yet: nothing marked
         return {}
     out: dict[str, dict] = {}
@@ -128,12 +152,19 @@ def current(db, site: str) -> dict[str, dict]:
     return {k: v for k, v in out.items() if v["state"] != "open"}
 
 
-def read(config, site: str, live_dir=None) -> dict[str, dict] | None:
+def stamp_now() -> str:
+    """Now, in _stamp's form: the moment a build reads the marks up to, and its second count too
+    (a mark made while the build runs is in neither; at worst one stamped this very second and
+    written after the read is seen by the second count only, and the list waits one build)."""
+    return _stamp(None)
+
+
+def read(config, site: str, live_dir=None, until: str | None = None) -> dict[str, dict] | None:
     """current() from the install's accounts.sqlite, opened read-only; None when there is
     no accounts file (basic mode: nothing can be marked). The install's file is the one
     beside the history (`_resolved.history_db`, as the helper finds it), not a second
     site's own folder: that folder keeps the site's live state only (multisite.py)."""
-    return _read(config, site, live_dir, current)
+    return _read(config, site, live_dir, lambda db, s: current(db, s, until))
 
 
 def read_changes(config, site: str, live_dir=None) -> list[dict] | None:

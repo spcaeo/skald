@@ -80,7 +80,8 @@ class OwnAddresses(unittest.TestCase):
         r = got["lost-pages"]["recheck"]
         # The day after the mark: the 3 look-alikes, 3 asks each; no beacon ask counted.
         self.assertEqual(r["figures"], {"asked": 9})
-        self.assertEqual(r["still"], [[path, 3] for path in sorted(LOOK_ALIKES)])
+        # SKALD-115: each address with the last day it was asked for.
+        self.assertEqual(r["still"], [[path, 3, ANCHOR.isoformat()] for path in sorted(LOOK_ALIKES)])
         # Only search engines ask for the look-alikes and no live page is like them: bots only
         # (#23), so they are named but never fail the fix.
         self.assertEqual(r["bots_only"], sorted(LOOK_ALIKES))
@@ -126,7 +127,8 @@ class StatusFromTheLog(unittest.TestCase):
         self.assertIn(sm["state"], ("fixed", "done"))
         self.assertEqual(sm["recheck"]["verdict"], "not_yet")
         self.assertEqual(sm["status"], "failed", "the log decides, not the live check")
-        self.assertEqual((sm["recheck"]["still"], sm["recheck"]["still_total"]), ([["/news_sitemap.xml", 4]], 1))
+        self.assertEqual((sm["recheck"]["still"], sm["recheck"]["still_total"]),
+                         ([["/news_sitemap.xml", 4, ANCHOR.isoformat()]], 1))
         # 1 of 3 sitemaps is still missing: both figures are in the file.
         self.assertEqual((sm["recheck"]["still_total"], sm["figures"]["paths"]), (1, 3))
         # Server errors stopped after the mark: passed; still names nothing.
@@ -155,9 +157,9 @@ class StatusFromTheLog(unittest.TestCase):
         sm["status"] = "passed"                                   # a nudged status
         self.assertIn("the status", held()["sitemap"])
         sm["status"] = "failed"
-        sm["recheck"]["still"] = [["/news_sitemap.xml", 3]]       # a nudged address figure
+        sm["recheck"]["still"] = [["/news_sitemap.xml", 3, ANCHOR.isoformat()]]   # a nudged address figure
         self.assertIn("addresses", held()["sitemap"])
-        sm["recheck"]["still"] = [["/news_sitemap.xml", 4]]
+        sm["recheck"]["still"] = [["/news_sitemap.xml", 4, ANCHOR.isoformat()]]
         sm["recheck"]["still_total"] = 2                          # a nudged count
         self.assertIn("addresses", held()["sitemap"])
 

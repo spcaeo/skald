@@ -204,7 +204,7 @@ export function watchItems(status, seen = {}, jobs = null) {
    button Apply is so below"): [pill kind, pill words, one sentence]. hhmm(iso): the clock. */
 export function headWords(status, seen = {}, jobs = null, hhmm = (x) => String(x || "").slice(11, 16)) {
   const s = status || {};
-  if (!status) return ["info", "Checking", "Checking what your agent has done..."];
+  if (!status) return ["info", "Checking", "Checking what your agent has done…"];
   const stop = stopWords(s);
   if (stop) return ["bad", "Stopped", stop];
   if (!s.opened_at) return ["warn", "Waiting", "Waiting for your agent to open the line."];

@@ -49,6 +49,7 @@ import { siteZone } from "../tz.js";
 import { whoState, whoPart, whoBody, whoCheck } from "./site-wizard-org.js";
 import { livePanel } from "./setup-live.js";
 import { tagCheckBox } from "./conn-tagcheck.js";
+import { waitWords } from "../ui/loader.js";
 
 export const STEPS = 5;           // the server's scale (accounts/site_setup.py STEPS)
 const NAME = /^(?=.{3,100}$)[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?)+$/;
@@ -113,7 +114,7 @@ function stepSite(w, data) {
   const mark = h("span");
   const line = h("p", { class: "sw-found", "aria-live": "polite" }, mark, sum);
   const show = (f, looking = "") => {
-    sum.textContent = looking ? `Looking at ${looking}...` : foundWords(f);
+    sum.replaceChildren(...(looking ? waitWords(`Looking at ${looking}…`) : [foundWords(f)]));
     mark.replaceChildren(looking || !f ? "" : f.reachable ? pill("good", "found") : pill("warn", "not reached"));
     line.hidden = !looking && !f;
   };

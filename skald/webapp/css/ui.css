@@ -189,8 +189,40 @@
 
 /* skeleton.js (SKALD-109): a page's outline while it loads; no colour of its own */
 .ui-skel { display: grid; gap: 10px; }
-.ui-skel-w { margin: 0; }
+.ui-skel-w { margin: 0; display: grid; justify-items: center; padding: var(--sp-2) 0; --f-bg: var(--page); }
+.ui-skel-w > .ui-f { --f-bg: inherit; }
 .ui-skel-bar { display: block; height: 64px; border-radius: 12px; background: var(--sunk); animation: ui-skel 1.4s ease-in-out infinite; }
 .ui-skel-bar.wide { height: 96px; }
 @keyframes ui-skel { 50% { opacity: .55; } }
 @media (prefers-reduced-motion: reduce) { .ui-skel-bar { animation: none; } }
+
+/* loader.js (SKALD-117): the one loading mark, "F": a ring turning around Skald's quill. The
+   quill's outline is the colour behind it (--f-bg), so its three parts stay apart; a small
+   mark (a button, a line) takes the words' colour and has no outline. */
+.ui-f { position: relative; display: inline-block; flex: none; width: 40px; height: 40px; vertical-align: middle; --f-bg: var(--surface); }
+.ui-f.sm { width: 14px; height: 14px; }
+.ui-f-ring { position: absolute; inset: 0; box-sizing: border-box; border-radius: 50%; border: 4px solid var(--rule);
+  border-top-color: var(--g-people); animation: ui-f-spin .8s linear infinite; }
+.ui-f.sm .ui-f-ring { border-width: 2px; border-color: color-mix(in srgb, currentColor 22%, transparent); border-top-color: var(--g-people); }
+.ui-f-q { position: absolute; left: 20%; top: 20%; width: 60%; height: 60%; overflow: visible;
+  fill: var(--ink); stroke: var(--f-bg); stroke-width: 2; stroke-linejoin: round; paint-order: stroke; }
+.ui-f.sm .ui-f-q { fill: currentColor; stroke: none; }
+/* app.css sizes every svg in a .btn and spins it while aria-busy: not this one. */
+.ui-f > svg.ui-f-q { width: 60%; height: 60%; animation: none; }
+.ui-f-q g { transform-box: view-box; transform-origin: 5px 29px; animation: ui-f-rock 1.2s ease-in-out infinite; }
+@keyframes ui-f-spin { to { transform: rotate(360deg); } }
+@keyframes ui-f-rock { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(5deg); } }
+@media (prefers-reduced-motion: reduce) { .ui-f-ring, .ui-f-q g { animation: none; } }
+/* A place that waits: the mark centred; the words are read aloud only (.vh). */
+.ui-wait { display: grid; justify-items: center; gap: var(--sp-2); padding: var(--sp-4) 0; --f-bg: var(--surface); }
+.ui-wait.page, .lazy-wait .ui-wait { padding: 40px 0; --f-bg: var(--page); }
+#boot .ui-wait { padding: 0; --f-bg: var(--page); }   /* .boot has its own 40px */
+.ui-wait .ui-f { --f-bg: inherit; }
+.ui-wait-note { margin: 0; color: var(--ink-3); font-size: var(--t-s); text-align: center; max-width: var(--read); }
+/* A longer step that says what it does: a small mark and the words. */
+.ui-wait-line { display: flex; align-items: center; gap: var(--sp-2); color: var(--ink-2); }
+span.ui-wait-line { display: inline-flex; }
+.ui-wait-line > .ui-f { flex: none; }
+.ui-wait-w { min-width: 0; }
+:not(.ui-wait-line) > .ui-f.sm { margin-right: 6px; }
+.btn > .ui-f.sm { margin-right: 0; }   /* .btn has its own gap */

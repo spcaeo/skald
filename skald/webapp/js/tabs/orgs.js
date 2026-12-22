@@ -19,6 +19,7 @@ import { ROLE } from "../overlays.js";
 import { DEMO } from "../demo.js";
 import { sessions, ME } from "../access.js";
 import { CLASS, classOf, stateOf, cardLine, siteNames, filterSort, SORTS, sortOf, parseKey, ROLE_WORD } from "./org-words.js";
+import { waitBox } from "../ui/loader.js";
 
 export const NOT_YOURS = "That organisation is not available to you.";
 const NONE = "That organisation is not one Skald keeps here.";
@@ -41,7 +42,7 @@ export default function orgs() {
   const p = HASH.read();
   let q = p.get("orgs_q") || "";
   let sort = sortOf(p.get("orgs_sort"));
-  const list = h("div", { class: "org-list", "aria-live": "polite" }, h("p", { class: "empty" }, "Loading the organisations..."));
+  const list = h("div", { class: "org-list", "aria-live": "polite" }, waitBox("Loading the organisations…"));
   const slot = h("span");
   const search = input({ type: "search", name: "orgs_q", value: q, placeholder: "Search by name or site", "aria-label": "Search the organisations" });
   search.value = q;

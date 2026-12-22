@@ -25,7 +25,7 @@ globalThis.fetch = async (path, opts = {}) => {
     const body = JSON.parse(opts.body);
     posted.push([path, body]);
     if (path === "settings/todos") {
-      helper.marks = { ...helper.marks, [body.item]: { state: body.state, day: "2026-10-25", at: "2026-10-25T10:00:00Z", first_day: "2026-10-25" } };
+      for (const item of body.items || [body.item]) helper.marks = { ...helper.marks, [item]: { state: body.state, day: "2026-10-25", at: "2026-10-25T10:00:00Z", first_day: "2026-10-25" } };
       return { ok: true, status: 200, json: async () => ({ ok: true, marks: helper.marks }) };
     }
     return { ok: true, status: 200, json: async () => ({ ok: true, sent_to: "dev@example.com", file: "old-pages.csv" }) };
@@ -213,6 +213,82 @@ for (const id of ["leave", "leave-0a1b2c3d"]) {
   assert.equal(new URLSearchParams(location.hash.split("?")[1] || "").get("tdbots"), "lost-pages", "shown in the address");
   box = T.todoSection(lm, S.read());
   assert.ok(text(cardOf("lost-pages").querySelector(".td-bots")).includes("/wp-/"), "the bot-only addresses, shown");
+  // SKALD-115: a failed server-errors fix is judged on its last 7 days: each address with its
+  // errors and its last error; the addresses with errors only before them, and the folded tail,
+  // in a quiet line each; the card's words say who got them, from the re-check's own figures.
+  const errMark = { state: "done", day: "2026-10-29", first_day: "2026-10-29" };
+  const failedErr = { ...doneTodo, marked: errMark, status: "failed", figures: { errors: 90, paths: 4, people: 12 },
+    recheck: { marked_day: "2026-10-29", days: 7, since_days: 52, first: "2026-12-14", last: "2026-12-20",
+      verdict: "not_yet", figures: { errors: 60, people: 0 }, still: [["/book-demo/", 40, "2026-12-17"], ["/", 18, "2026-12-15"]],
+      still_total: 2, other: 2, earlier: 451 } };
+  const ew = W.cardWords([failedErr], "failed");
+  assert.deepEqual(ew, { title: "Server errors came back after your fix", why: "Only bots got them in the last 7 days; no person did.",
+    act: "Send these addresses to your developer or host." });
+  assert.equal(W.cardWords([{ ...failedErr, recheck: { ...failedErr.recheck, figures: { errors: 60, people: 3 } } }], "failed").why,
+    "People got some of them in the last 7 days.");
+  assert.equal(W.cardWords([{ ...failedErr, recheck: { ...failedErr.recheck, since_days: 5, days: 5 } }], "failed").why,
+    "Only bots got them since your fix; no person did.");
+  assert.equal(W.cardWords([{ ...failedErr, recheck: { ...failedErr.recheck, figures: { errors: 60 } } }], "failed").why,
+    "Your log still finds server errors in the last 7 days.", "a file from before SKALD-115: people not known");
+  assert.equal(W.cardWords([{ ...failedErr, recheck: { ...failedErr.recheck, still: [], still_total: 0 } }], "failed").act,
+    "Ask your developer or host: the errors are spread over many addresses.");
+  go("#overview/insights?todo=server-errors");
+  box = T.todoSection({ x: { todos: { ...todos, withheld: [], todos: [failedErr] } } }, S.read());
+  const ev = cardOf("server-errors");
+  assert.equal(text(ev.querySelector(".td-sub")), "Server errors in the last 7 days (your fix: 29 Oct)");
+  assert.deepEqual(ev.querySelectorAll(".td-list thead th").map((x) => text(x).replace(/[↕↑↓▲▼]/g, "").trim()), ["Address", "Server errors", "Last error"]);
+  const er = ev.querySelectorAll(".td-list tbody tr").map(text);
+  assert.ok(er[0].includes("/book-demo/") && er[0].includes("40") && er[0].includes("17 Dec"), er[0]);
+  assert.ok(er[1].includes("15 Dec"), er[1]);
+  assert.equal(text(ev.querySelector(".td-earlier")), "451 other addresses had server errors after your fix, but none in the last 7 days.");
+  assert.equal(text(ev.querySelector(".td-other")), '2 more errors on addresses folded together ("all others"): not one address to send.');
+  assert.ok(!text(ev).includes("Still failing"), "no longer says still failing");
+  assert.ok(!ev.querySelector(".td-outages"), "no outage: no outage line");
+  // SKALD-116: a short outage is one line above the addresses, in the site's own time; when it
+  // holds every error, the card asks for the host, not for a list of addresses.
+  const TZ = await import(new URL("tz.js", JS));
+  TZ.setZone("site", "America/New_York");
+  const outage = { day: "2026-12-17", from: "04:49", to: "04:56", minutes: 8, errors: 160, paths: 32 };
+  box = T.todoSection({ x: { todos: { ...todos, withheld: [], todos: [{ ...failedErr, recheck: { ...failedErr.recheck, outages: [outage] } }] } } }, S.read());
+  const eo = cardOf("server-errors").querySelector(".td-outages");
+  assert.equal(text(eo.querySelector("li")), "Site down 17 Dec, 04:49–04:56 New York time (8 minutes): 160 server errors on 32 addresses.");
+  assert.equal(text(eo.querySelector(".note")), "These addresses failed because the whole site did, so they are not listed one by one.");
+  const onlyOutage = { ...failedErr, recheck: { ...failedErr.recheck, still: [], still_total: 0, other: 0, earlier: 0, figures: { errors: 161, people: 0 }, outages: [outage, { ...outage, day: "2026-12-18", paths: 1, errors: 1, minutes: 1 }] } };
+  assert.equal(W.cardWords([{ ...onlyOutage, recheck: { ...onlyOutage.recheck, other: 9, figures: { errors: 170, people: 0 } } }], "failed").act,
+    "Ask your developer or host: the errors are spread over many addresses.", "errors left outside the outages, in the folded tail");
+  assert.equal(W.cardWords([onlyOutage], "failed").act, "Ask your host why the whole site stopped answering for some minutes.");
+  box = T.todoSection({ x: { todos: { ...todos, withheld: [], todos: [onlyOutage] } } }, S.read());
+  const two = cardOf("server-errors").querySelectorAll(".td-outages li").map(text);
+  assert.equal(two[1], "Site down 18 Dec, 04:49–04:56 New York time (1 minute): 1 server error on 1 address.");
+  assert.equal(text(cardOf("server-errors").querySelector(".td-outages .note")), "Their addresses failed because the whole site did, so they are not listed one by one.");
+  const openOutage = { ...doneTodo, state: "open", marked: null, recheck: null, status: "open", figures: { errors: 160, paths: 0, people: 2, outages: 1, outage_errors: 160 },
+    outages: [outage], rows: [], rows_total: 0 };
+  assert.equal(W.cardWords([{ ...openOutage, figures: { ...openOutage.figures, errors: 170 } }], "open").title,
+    "Your server fails to answer some pages", "some errors outside the outages, even with no address named");
+  assert.deepEqual(W.cardWords([openOutage], "open"), { title: "Your site went down for some minutes",
+    why: "People who ask for them get an error page.", act: "Ask your host why the whole site stopped answering." });
+  assert.ok(text(T.list(openOutage).querySelector(".td-outages li")).startsWith("Site down 17 Dec, 04:49–04:56"));
+  assert.ok(!T.list({ ...openOutage, kind: "lost" }).querySelector(".td-outages"), "only server errors have outages");
+  TZ.setZone("site", "UTC");
+  go("#overview/insights?todo=server-errors");
+  // The same window for old pages (and .md copies, sitemaps): their last day asked, the earlier ones apart.
+  const lostWin = { ...botsLost, recheck: { ...botsLost.recheck, since_days: 52, days: 7, earlier: 3,
+    still: [["/old-pricing/", 6, "2026-12-19"], ["/wp-/", 2, "2026-12-18"], ["/_astro/", 1, "2026-12-14"]] } };
+  assert.equal(W.cardWords([lostWin], "failed").act, "Redirect /old-pricing/ to /pricing/.", "one real page left: no 'first'");
+  assert.equal(W.cardWords([{ ...lostWin, recheck: { ...lostWin.recheck, bots_only: [] } }], "failed").act,
+    "Redirect /old-pricing/ to /pricing/ first: it is asked for most in the last 7 days.");
+  go("#overview/insights?todo=lost-pages");
+  box = T.todoSection({ x: { todos: { ...todos, withheld: [], todos: [lostWin] } } }, S.read());
+  const lv = cardOf("lost-pages");
+  assert.equal(text(lv.querySelector(".td-sub")), "Still not found in the last 7 days (your fix: 2 Nov)");
+  assert.deepEqual(lv.querySelectorAll(".td-list thead th").map((x) => text(x).replace(/[↕↑↓▲▼]/g, "").trim()), ["Old address", "Send it to", "Last asked"]);
+  assert.ok(text(lv.querySelector(".td-list tbody tr")).includes("19 Dec"));
+  assert.equal(text(lv.querySelector(".td-earlier")), "3 other addresses were still asked for after your fix, but not in the last 7 days.");
+  go("#overview/insights?todo=server-errors");
+  // Fewer days since the mark than the window: since the fix, and no earlier line.
+  box = T.todoSection({ x: { todos: { ...todos, withheld: [], todos: [{ ...failedErr, recheck: { ...failedErr.recheck, since_days: 5, days: 5, earlier: 0, other: 0 } }] } } }, S.read());
+  assert.equal(text(cardOf("server-errors").querySelector(".td-sub")), "Server errors since your fix on 29 Oct");
+  assert.ok(!cardOf("server-errors").querySelector(".td-earlier") && !cardOf("server-errors").querySelector(".td-other"));
   // Nothing open: one line.
   go("#overview/insights");
   box = T.todoSection({ x: { todos: { ...todos, withheld: [], todos: [doneTodo] } } }, S.read());
@@ -477,27 +553,138 @@ document.createElement = realCreate;
 
 // ---- Not found: the lost pages, their three tabs and the server switch
 go("#site/notfound");
+M.MARKS.marks = { ...M.MARKS.marks, "path:/gone/": { state: "fixed", day: "2026-10-24", at: "2026-10-24T09:00:00Z", first_day: "2026-10-24" } };
 let lp = L.lostPages(m, S.read());
-await tick();
+await tick(30);
 assert.ok(text(lp).includes("Old addresses still asked for") && text(lp).includes("People asked"));
 const rowsOf = (el) => el.querySelectorAll("tbody tr");
-assert.equal(rowsOf(lp).length, 2);
-const first = rowsOf(lp)[0];
-assert.ok(first.querySelectorAll("a.ua-open").length >= 2, "old address and closest page: copy + open");
-const lineCells = first.querySelectorAll("code.lp-line");
+// SKALD-116: the lost pages are the standard grid, in pages of 25: no "Show all" under them.
+// (dom-lite draws no grid rows: the grid's own rows and its columns are read, as tool-page.mjs does.)
+const lg = lp.querySelector(".sk-grid");
+assert.ok(lg, "the lost pages are a grid with pages");
+assert.ok(!text(lp).includes("Show all"), "no Show all");
+assert.deepEqual(lg.filtered().map((r) => r.path), ["/old-pricing/", "/gone/"], "most asked for first");
+const { REGISTRY } = await import(new URL("table.js", JS));
+const reg = REGISTRY.filter((x) => x.ns === "lp").at(-1);
+assert.ok(!reg.columns.some((c) => c.label === "Fixed?"), "no Fixed? column");
+const markedCol = reg.columns.find((c) => c.key === "marked");
+assert.ok(markedCol.hide && markedCol.csvAlways, "the marked day: in the CSV only");
+assert.equal(markedCol.csv(lost.lost[1]), "2026-10-24");
+const addr = reg.columns[0];
+assert.equal(text(addr.fmt("/gone/", lost.lost[1])), "/gone/Marked fixed 24 Oct", "a marked address says so under it");
+assert.equal(addr.fmt("/old-pricing/", lost.lost[0]), "/old-pricing/");
+const nginxCol = reg.columns.find((c) => c.key === "nginx");
+const lineCells = nginxCol.fmt(lost.lost[0].nginx, lost.lost[0]).querySelectorAll("code.lp-line");
 assert.equal(text(lineCells[0]), "location = /old-pricing/ { return 301 /pricing/; }");
 assert.equal(text(lineCells[1]), "location = /old-pricing/ { return 410; }", "or gone");
 for (const c of lineCells) assert.ok(c.parentNode.classList.contains("ua-host") && c.parentNode.querySelector("button.ua-copy") && !c.parentNode.querySelector("a.ua-open"), "a line: copy alone");
-// The marks: a row marked fixed says so; another can be marked.
-assert.ok(text(rowsOf(lp)[1]).includes("Marked fixed 24 Oct") || text(lp).includes("Mark fixed"));
-first.querySelectorAll("button").find((b) => text(b) === "Mark fixed").click();
+// One Mark fixed for the rows chosen, before Filter; nothing chosen: it waits.
+const tb = [...lp.querySelectorAll(".dg-toolbar-end button")].map((b) => text(b));
+assert.ok(tb.indexOf("Ignore") >= 0 && tb.indexOf("Ignore") < tb.indexOf("Mark fixed") && tb.indexOf("Mark fixed") < tb.findIndex((t) => t.includes("Filter")), `Ignore, Mark fixed, then Filter: ${tb}`);
+assert.ok(lp.querySelector("button.lp-ignore").disabled, "nothing chosen yet");
+assert.ok(lp.querySelector("button.lp-mark").disabled, "nothing chosen yet");
+// Of the rows chosen, only those not marked yet are marked.
+assert.deepEqual(L.unmarked(lost.lost)(["/old-pricing/", "/gone/"]), ["/old-pricing/"]);
+let redrawn = 0;
+const mk = L.markChosen(() => { redrawn += 1; });
+const mb = mk.el.querySelector("button.lp-mark");
+mk.say([]);
+assert.ok(mb.disabled && text(mb) === "Mark fixed" && mk.el.querySelector(".lp-clear").hidden);
+mk.say(["/old-pricing/", "/another/"]);
+assert.ok(!mb.disabled && text(mb) === "Mark fixed (2)");
+assert.equal(text(mk.el.querySelector(".vh")), "2 addresses chosen, on any page", "said for a screen reader");
+assert.equal(text(mk.el.querySelector(".lp-ignore")), "Ignore (2)", "the same ticks: Ignore too");
+assert.ok(!mk.el.querySelector(".lp-clear").hidden, "Clear, while something is ticked");
+mb.click();
+// At work: the label stays, with the one small loading mark in front of it (SKALD-117).
+assert.ok(mb.querySelector(".ui-f") && mb.getAttribute("aria-busy") === "true" && mb.disabled && text(mb) === "Mark fixed (2)", "a busy button keeps its label, with the mark");
 await tick();
-assert.deepEqual(posted.at(-1), ["settings/todos", { item: "path:/old-pricing/", state: "fixed" }]);
+assert.ok(!mb.querySelector(".ui-f") && !mb.hasAttribute("aria-busy"), "the mark goes with the answer");
+assert.deepEqual(posted.at(-1), ["settings/todos", { items: ["path:/old-pricing/", "path:/another/"], state: "fixed" }], "one request for every row chosen");
+assert.equal(redrawn, 1, "drawn again with the marks");
+// Not saved: said beside the button, which can be pressed again.
+const realFetch = globalThis.fetch;
+globalThis.fetch = async () => ({ ok: false, status: 400, json: async () => ({ ok: false, error: "Up to 200 site addresses, each marked fixed." }) });
+mb.click();
+await tick();
+assert.equal(text(mk.el.querySelector(".lp-said")), "Not saved: Up to 200 site addresses, each marked fixed.");
+assert.ok(!mb.disabled && redrawn === 1);
+globalThis.fetch = realFetch;
+// SKALD-116: Ignore: one request, said once on the next draw; the address leaves Lost pages at
+// once and is on Ignored, where Put back undoes it.
+// A row marked fixed can still be ignored; Mark fixed counts only the ones not marked yet.
+const both = L.markChosen(() => {}, (paths) => paths.filter((x) => x !== "/gone/"));
+both.say(["/gone/", "/x/"]);
+assert.deepEqual([text(both.el.querySelector(".lp-ignore")), text(both.el.querySelector(".lp-mark"))], ["Ignore (2)", "Mark fixed (1)"]);
+const ig = L.markChosen(() => { redrawn += 1; }, (p) => p, { tab: "lost", f: lost });
+ig.say(["/old-pricing/"]);
+ig.el.querySelector("button.lp-ignore").click();
+await tick();
+assert.deepEqual(posted.at(-1), ["settings/todos", { items: ["path:/old-pricing/"], state: "ignored" }]);
+go("#site/notfound");
+lp = L.lostPages(m, S.read());
+await tick(30);
+const lr = () => REGISTRY.filter((x) => x.ns === "lp").at(-1).rows().map((r) => r.path);
+assert.deepEqual(lr(), ["/gone/"], "ignored: off Lost pages at once (/gone/, marked fixed, stays)");
+assert.ok(text(lp.querySelector(".lp-done")).startsWith("1 address ignored: listed on Ignored"), "said once");
+assert.ok(!L.lostPages(m, S.read()).querySelector(".lp-done"), "and only once");
+assert.equal(text(lp.querySelector(".lp-waiting")), "1 address ignored, marked fixed or put back since the last data update: the counts above change with the next one.");
+// Said only on its own tab of its own site's data.
+const other = L.markChosen(() => {}, (p) => p, { tab: "lost", f: { ...lost } });
+other.say(["/gone/"]);
+other.el.querySelector("button.lp-ignore").click();
+await tick();
+assert.ok(!L.lostPages(m, S.read()).querySelector(".lp-done"), "another site's note: never here");
+M.MARKS.marks["path:/gone/"] = { state: "fixed", day: "2026-10-24", at: "2026-10-24T09:00:00Z", first_day: "2026-10-24" };
+go("#site/notfound?nfk=ignored");
+lp = L.lostPages(m, S.read());
+await tick(30);
+const ir = REGISTRY.filter((x) => x.ns === "lpi").at(-1);
+assert.deepEqual(ir.rows().map((r) => [r.path, r.ignored_day, r.people]), [["/old-pricing/", "2026-10-25", 7]]);
+assert.ok(lp.querySelector("button.lp-back").disabled, "Put back waits for a tick");
+const pb = L.bulkBar([{ label: "Put back", state: "open", cls: "lp-back" }], () => {});
+pb.say(["/old-pricing/"]);
+pb.el.querySelector("button.lp-back").click();
+await tick();
+assert.deepEqual(posted.at(-1), ["settings/todos", { items: ["path:/old-pricing/"], state: "open" }]);
+go("#site/notfound");
+lp = L.lostPages(m, S.read());
+await tick(30);
+assert.deepEqual(lr(), ["/old-pricing/", "/gone/"], "put back: on Lost pages again");
+// Ignored in the file (before the helper's marks are read): never on Lost pages.
+const fromFile = { ...lost, lost: [lost.lost[0]], ignored: [{ ...lost.lost[1], marked: null, ignored: "2026-10-20" }] };
+const realOk = M.MARKS.ok;
+M.MARKS.ok = false;
+L.lostPages({ x: { lost_pages: fromFile } }, S.read());
+await tick(30);
+assert.deepEqual(lr(), ["/old-pricing/"], "the file's ignored address stays off");
+M.MARKS.ok = realOk;
+// Marked fixed since the data update: off Lost pages at once; one the data lists with its mark
+// (asked for again after it) stays, marked.
+M.MARKS.marks["path:/old-pricing/"] = { state: "fixed", day: "2026-10-25", at: "2026-10-25T10:00:00Z", first_day: "2026-10-25" };
+go("#site/notfound");
+lp = L.lostPages(m, S.read());
+await tick(30);
+assert.deepEqual(lr(), ["/gone/"], "/old-pricing/, fixed since the data: off; /gone/, fixed in the data and asked again: on");
+assert.ok(text(lp.querySelector(".lp-waiting")).startsWith("1 address ignored, marked fixed or put back"));
+const fixedDone = L.markChosen(() => {}, (p) => p, { tab: "lost", f: lost });
+fixedDone.say(["/x/"]);
+fixedDone.el.querySelector("button.lp-mark").click();
+await tick();
+assert.ok(text(L.lostPages(m, S.read()).querySelector(".lp-done")).startsWith("1 address marked fixed: off Lost pages, on After the fix."));
+// As the earlier Mark fixed left it, for After the fix below.
+M.MARKS.marks["path:/old-pricing/"] = { state: "fixed", day: "2026-10-25", at: "2026-10-25T10:00:00Z", first_day: "2026-10-25" };
+// A viewer (cannot mark): no checkboxes' button.
+const realCan = M.MARKS.can_mark;
+M.MARKS.can_mark = false;
+assert.ok(!L.lostPages(m, S.read()).querySelector("button.lp-mark"), "no Mark fixed without the right to mark");
+M.MARKS.can_mark = realCan;
 // Apache.
 lp.querySelectorAll("button").find((b) => text(b) === "Apache").click();
 assert.equal(new URLSearchParams(location.hash.split("?")[1]).get("nfsrv"), "apache");
 lp = L.lostPages(m, S.read());
-assert.equal(text(rowsOf(lp)[0].querySelector("code.lp-line")), "Redirect 301 /old-pricing/ /pricing/");
+const apacheCol = REGISTRY.filter((x) => x.ns === "lp").at(-1).columns.find((c) => c.key === "apache");
+assert.equal(text(apacheCol.fmt(lost.lost[0].apache, lost.lost[0]).querySelector("code.lp-line")), "Redirect 301 /old-pricing/ /pricing/");
 assert.ok(L.redirectMap(lost.lost, "apache").includes("Redirect gone /gone/   # no live page close to it"));
 assert.ok(L.redirectMap(lost.lost, "nginx").includes("location = /old-pricing/ { return 301 /pricing/; }"));
 // AI asks for Markdown.

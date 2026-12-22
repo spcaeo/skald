@@ -130,6 +130,11 @@ class Totals:
     # Ours' 5xx left out of server_errors. Days stored before 2.45.4 left out
     # none, so a period mixing them still adds up: by path = every 5xx - this.
     ours_errors_left_out: int = 0
+    # SKALD-116: the same 5xx by minute of the day, in the site's time: {("HH:MM", path): n},
+    # and every request (every group but ours) in each minute, so outages.py can tell a short
+    # outage (most requests failing for some minutes) from pages that fail on their own.
+    error_minutes: Counter = field(default_factory=Counter)
+    minute_hits: Counter = field(default_factory=Counter)
     # The breakdowns above (statuses, readers by country and the rest) were
     # counted: true for figures built from a log. False for a Totals put
     # together by hand, and for a period that includes days collected before
@@ -322,6 +327,11 @@ class Tally:
             totals.ours_errors_left_out += 1
         elif status == "5xx":
             totals.server_errors[hit.path[:PATH_CHARS]] += 1
+        if verdict.group is not Group.OURS:
+            minute = dim.minute(hit.when, self.tz)
+            totals.minute_hits[minute] += 1
+            if status == "5xx":
+                totals.error_minutes[(minute, hit.path[:PATH_CHARS])] += 1
         if verdict.group is Group.PEOPLE:
             if status == "404":
                 stats.not_found[hit.path[:PATH_CHARS]] += 1

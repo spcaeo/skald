@@ -32,6 +32,7 @@ import { agentOf, watchItems, stopWords, headWords, reportLines, keysWords, expi
 import { lineFor, cancelButton } from "./agent-setup.js";
 import { recsBox, searchBox, siteCall } from "./agent-recs.js";
 import { pill } from "../ui/pill.js";
+import { waitBox } from "../ui/loader.js";
 
 export { siteCall };
 
@@ -132,7 +133,7 @@ export function watchPanel(st, { onDone = null, cancel = true, heard = null, aga
       test, done, logs ? troubleTable() : null];
   }
   const lookTag = async () => {
-    tagOut.replaceChildren(h("p", { class: "empty" }, "Looking at your home page..."));
+    tagOut.replaceChildren(waitBox("Looking at your home page…"));
     const v = tagVerdict(await Promise.resolve(tagOf(site)).catch(() => null));
     seen.tag = v.kind === "ok" ? true : v.kind === "bad" ? false : null;      // null: it could not tell
     draw();

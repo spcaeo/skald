@@ -27,7 +27,10 @@
 // opts.pageSize (SKALD-111): the rows a page shows when the address names none (one of 10,
 // 25, 50, 100, 200; the grid's own default is 25). The address keeps a size only when it is
 // not this one, so a link stays clean; choosing 25 again is kept as 25.
-// opts.tools: more buttons of the caller's own, at the right end of the toolbar row.
+// opts.tools: more buttons of the caller's own, at the right end of the toolbar row;
+// opts.toolsStart: the caller's buttons before Filter (SKALD-116: Lost pages' Mark fixed).
+// opts.selectable (SKALD-116): a checkbox on each row and one for the page; opts.onSelect(ids)
+// hears the rowId()s chosen whenever they change (a new page or search clears them).
 // opts.columnFilters: false leaves out the Filter button and the column filters (the tab's
 // own options row filters the rows instead).
 // Columns take table.js's shape: {key, label, num?, type?, fmt?(v,row), csv?(row), sort?(row), drill?, sortable?,
@@ -271,7 +274,8 @@ export function grid(opts) {
     shownSort,
     nextSort: cycle,
     headExtra,
-    toolbarEnd: [ftog, pick, dl, ...(opts.tools || [])],
+    toolbarEnd: [...(opts.toolsStart || []), ftog, pick, dl, ...(opts.tools || [])],
+    selectable: !!opts.selectable,
     filters: filters.map((f) => ({ id: f.key, label: f.label, type: "enum", options: optionsOf(f) })),
     segments: segCounts,
     getRowId: rowId || ((r) => rows.indexOf(r)),
@@ -288,9 +292,20 @@ export function grid(opts) {
       wrap.classList.toggle("sk-few", all.length <= PAGE_SIZES[0]);
       const start = (query.page - 1) * query.pageSize;
       onPage = everyRow() ? all : all.slice(start, start + query.pageSize);
+      if (opts.onSelect) queueMicrotask(tellChosen);
       return { rows: onPage, total: all.length };
     },
   });
+  // SKALD-116: the rows chosen, to the caller, after each checkbox, Clear and new page.
+  function tellChosen() { if (api) opts.onSelect(api.selection); }
+  // Heard as they go down (capture): the grid draws itself again in its own handler, and its
+  // Clear is gone from the selection line by the time the click would come back up. Told on the
+  // next task, never a microtask: after a real click a microtask runs between listeners, before
+  // the grid's own handler has changed its selection (one tick late).
+  if (opts.onSelect) {
+    host.addEventListener("change", (e) => { if (e.target.closest?.(".dg-checkbox")) setTimeout(tellChosen); }, true);
+    host.addEventListener("click", (e) => { if (e.target.closest?.(".dg-selection button")) setTimeout(tellChosen); }, true);
+  }
   // The column filters' chips sit under the toolbar, beside the grid's own (its filter menus').
   host.insertBefore(chips, host.querySelector(".dg-chips"));
 

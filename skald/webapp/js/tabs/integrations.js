@@ -35,6 +35,7 @@ function aiKeys() {
 }
 import { searchBox } from "./search-connect.js";
 import { withUrl, copyIf } from "../urlactions.js";
+import { waitBox } from "../ui/loader.js";
 
 const EVENT_WORDS = {
   "conversion.started": "an action started (a form or booking opened)",
@@ -182,7 +183,7 @@ export function integrationsPart(part = "all") {
   if (part === "aikeys") return [title, aiKeys()];
   if (!sessions()) return [title, h("div", { class: "state" }, h("div", null, "Integrations are set up here with accounts. On this server, use skald hooks secret, skald doctor and docs/INTEGRATIONS.md."))];
   if (isViewer()) return [title, h("div", { class: "state" }, h("div", null, `${VIEWER} Integrations are for admins.`))];
-  const body = h("div", null, h("p", { class: "empty" }, "Loading the integrations..."));
+  const body = h("div", null, waitBox("Loading the integrations…"));
   const msg = status();
   const shown = h("div");
   let last = null;               // the last answer drawn (a choice redraws it, with no call)

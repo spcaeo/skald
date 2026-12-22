@@ -27,6 +27,7 @@ import { withCopy, withUrl } from "../urlactions.js";
 import { call } from "./ipmanager.js";
 import { MARKS, loadMarks } from "./todo-marks.js";
 import { copyButton } from "./todos.js";
+import { waitWords } from "../ui/loader.js";
 
 export const KINDS = [["content", "Content update"], ["title", "New title"], ["backlink", "New backlink"], ["redirect", "Redirect"], ["other", "Other"]];
 export const kindWords = (k) => (KINDS.find(([x]) => x === k) || [null, "Changed"])[1];
@@ -235,7 +236,7 @@ export function markDialog(m, s) {
   save.addEventListener("click", async () => {
     if (!DAY_RE.test(date.value) || date.value > today) { said.textContent = "Pick the day it changed: today or before."; return; }
     save.disabled = true;
-    said.textContent = "Saving…";
+    said.replaceChildren(...waitWords("Saving…"));
     const r = await markChange(s.page, date.value, kind, note.value);
     save.disabled = false;
     if (!r.ok) { said.replaceChildren(withCopy(r.error || "Not saved.", r.error || "Not saved.")); said.classList.add("bad"); return; }

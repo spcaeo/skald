@@ -17,6 +17,7 @@ import { DEMO } from "../demo.js";
 import { apiWords, mcpWords } from "./conn-words.js";
 import { wizard, codeBlock, answerBox, helpLink, steps } from "./conn-ui.js";
 import { read as readState } from "../state.js";
+import { waitBox } from "../ui/loader.js";
 
 const readAsst = () => { try { return readState().asst || ""; } catch { return ""; } };
 
@@ -87,7 +88,7 @@ export function apiDialog(site, data = {}, { onClose = null, route = null, start
   const origin = String(data.api_base || "").replace(/\/traffic-api\/v1\/?$/, "") || location.origin;
   const st = { site, token: "" };
   const base = `${origin}/traffic-api/v1/${site}/`;
-  const files = h("div", { class: "api-files" }, h("p", { class: "empty" }, "Loading the list..."));
+  const files = h("div", { class: "api-files" }, waitBox("Loading the list…"));
   const loadFiles = () => call("api/v1/").then((r) => {
     if (!r.ok || !Array.isArray(r.files)) { files.replaceChildren(h("p", { class: "empty" }, r.missing ? "The API is not switched on for this page yet." : r.error)); return; }
     files.replaceChildren(...r.files.map((name) => h("span", { class: "api-f" }, name)));

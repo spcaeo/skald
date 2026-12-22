@@ -21,6 +21,7 @@ import { code3, countryName } from "../countries.js";
 import { purposeOf } from "./conn-words.js";
 import * as D from "./allsites-data.js";
 import { worldMap, drawable } from "./rt-map.js";
+import { waitBox } from "../ui/loader.js";
 
 export const PARTS = [["countries", "Countries"], ["tokens", "Tokens & assistants"], ["setup", "Set-up"]];
 const PER = 20;                      // By country: countries a page (SKALD-112)
@@ -40,7 +41,7 @@ const KEPT = new Map();               // path -> {at, got}
 const KEEP_MS = 60000;
 export const forget = () => KEPT.clear();
 function loading(part, ctx, draw) {
-  const box = h("div", { class: "ovw", "data-part": part, "aria-busy": "true" }, note("Loading…"));
+  const box = h("div", { class: "ovw", "data-part": part, "aria-busy": "true" }, waitBox("Loading…"));
   const q = part === "countries" ? `?range=${encodeURIComponent(ctx.st.ovr || "7d")}` : "";
   const path = `orgs/allsites/${part}${q}`;
   // After a change (a Revoke) the tab is read again from the server and drawn in place.

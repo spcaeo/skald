@@ -19,6 +19,8 @@ import { editPart, openEdit } from "./set-edit.js";
 import { call } from "./ipmanager.js";
 import { sessions } from "../access.js";
 import { DEMO } from "../demo.js";
+import { waitBox } from "../ui/loader.js";
+const LOADING_WHO = "Loading who may change these…";
 
 export const ROUTE = "settings/site/alerts";
 
@@ -100,7 +102,7 @@ export function alertsSettings(m) {
       ? strip("On", `${ofAll} ${on === 1 ? "is" : "are"} checked with every live run, ${mail.on ? "and mailed to the site's confirmed recipients" : "and shown on Site › Alerts, not mailed"}.`, null, { kind: "good" })
       : strip("Off", `Alerts are off, so nothing is checked. ${on ? `${rulesWord(on)} will run when ${master.may ? "you turn them on" : "they are turned on"}.` : "No rule is switched on either."}${!master.may && all ? ` ${master.locked ? "They are switched off in the server's config file: your server admin can switch them on." : master.why}` : ""}`, null, { kind: "off" });
     const none = all && ![master, mail, ...rules.map((x) => x.s)].some((s) => s.may);
-    const why = !all ? (DEMO.on ? IN_DEMO : sessions() ? (st.loaded ? "" : "Loading who may change these…") : BASIC)
+    const why = !all ? (DEMO.on ? IN_DEMO : sessions() ? (st.loaded ? "" : LOADING_WHO) : BASIC)
       : none && master.why && master.on ? master.why : "";
     const top = rowsCard("Checking and mail", [line(MASTER, master, "All alerts", MASTER_ABOUT), line(MAIL, mail, "Mail alerts", MAIL_ABOUT)]);
     const areas = [...AREAS.map(([a]) => a), "Other"].map((a) => {
@@ -120,7 +122,7 @@ export function alertsSettings(m) {
       return d;
     }).filter(Boolean);
     // The primary goes in once; the frame then lifts it beside the title (out of root).
-    root.replaceChildren(...[go && !go.parentNode ? go : null, state, why ? h("p", { class: "note" }, why) : null, top,
+    root.replaceChildren(...[go && !go.parentNode ? go : null, state, why === LOADING_WHO ? waitBox(why) : why ? h("p", { class: "note" }, why) : null, top,
       rules.length ? h("section", { class: "ui-card set-rows al-areas" }, h("div", { class: "ui-card-h" }, h("h2", null, "The rules")), ...areas)
         : h("p", { class: "empty" }, "No alert types are listed."),
       st.said ? h("p", { class: "note al-said", role: "status", "aria-live": "polite" }, st.said) : null].filter(Boolean));

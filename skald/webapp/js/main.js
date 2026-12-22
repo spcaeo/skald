@@ -54,6 +54,7 @@ import { fromState, treeWords } from "./rules.js";
 import { afterMark } from "./tabs/leadref.js";
 import { setRedraw } from "./ui/live.js";
 import { crumbLine, crumbUpdate, restore as restoreScroll, start as startCrumbs } from "./crumbs.js";
+import { waitBox } from "./ui/loader.js";
 
 const app = document.getElementById("app");
 const panel = document.getElementById("panel");
@@ -498,8 +499,7 @@ async function render(s, { keepScroll = false, changed = false } = {}) {
   const want = s.missing ? [] : tabFiles(s.tab, s);
   if (!has(model, want, s)) {
     const why = has(model, want) ? " The visits of this period are fetched the first time they are shown." : " Its page lists are fetched the first time it opens.";
-    panel.replaceChildren(h("div", { class: "state lazy-wait", role: "status", "aria-busy": "true" },
-      h("div", null, h("strong", null, `Loading ${S.nameOf(s.tab)}…`), why)));
+    panel.replaceChildren(h("div", { class: "lazy-wait" }, waitBox(`Loading ${S.nameOf(s.tab)}…`, { note: why.trim() })));
     while (!has(model, want, s)) {
       await need(model, want, s);
       if (current !== s) return;
@@ -537,8 +537,7 @@ async function render(s, { keepScroll = false, changed = false } = {}) {
   // that waits on its own, lazy.js later, does not hold the rest).
   if (model.missed?.size) {
     const wanted = [...model.missed];
-    panel.replaceChildren(h("div", { class: "state lazy-wait", role: "status", "aria-busy": "true" },
-      h("div", null, h("strong", null, `Loading ${name}…`))));
+    panel.replaceChildren(h("div", { class: "lazy-wait" }, waitBox(`Loading ${name}…`)));
     try { await need(model, wanted); } catch { /* drawn with what came */ }
     if (current !== s) return;
     current = prev;            // the draw again is still a move from `prev` (its scroll, its entrance)

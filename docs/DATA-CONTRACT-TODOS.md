@@ -33,10 +33,21 @@ second count does not bear out is shown as `done`) and
 "waiting"/"fixed"/"not_yet","words","still","still_total"}`, the same measure over the whole
 days after the day it was marked; `still` (#5, #6; not for `leave`): `[[path, asks or errors],
 ...]`, the addresses still failing on those days, most first, at most 100 (`todos.STILL_MOST`),
-and `still_total` how many there are; for `lost`, `bots_only` (#23): the still-failing addresses only bots ask for, no person on those days and no live page like them (`closest_page.closest`), sorted; they never fail the fix: `verdict` is `not_yet` only while another still-failing address is asked for). `status` (#5, #6) is what the Insights card says:
+and `still_total` how many there are. SKALD-115: for every kind but `leave` the re-check counts only
+the last `LIMITS["recheck_days"]` (7) whole days with figures after the mark (`first`..`last`, `days`;
+withheld or missing days are skipped, so they can span more calendar days; `since_days`: every whole
+day with figures since the mark that the page holds, at most `data_files.DAYS`), so an address that
+answers again, or is no longer asked for, leaves the list after them. Each `still` entry is
+`[path, asks or errors, last day]`: the last of those days it was asked for (old pages: people,
+search engines and AI; `.md`: AI; sitemaps: search engines and AI) or had a 5xx. `earlier`: how many
+addresses failed after the mark but not on those days. For `errors`, `figures` is
+`{"errors", "people"}` (people: the 5xx people got on those days), and `still` never names the
+folded tail (`(all others)`), whose errors are `other`. For `lost`, `bots_only` (#23): the still-failing addresses only bots ask for, no person on those days and no live page like them (`closest_page.closest`), sorted; they never fail the fix: `verdict` is `not_yet` only while another still-failing address is asked for). `status` (#5, #6) is what the Insights card says:
 `open`, `notnow`, `checking` (marked, no whole day after yet), `failed` (the re-check still
 finds the problem: `not_yet`, even when a live check made the state `fixed`) or `passed`
-(`todos.status_of`). The second count recounts `still`, `still_total`, `bots_only` (`audit_todos.bots_only_of`, its own SQL and live pages; it shares the `closest_page.closest` rule) and the status from its
+(`todos.status_of`). The second count recounts `still`, `still_total`; for every kind but `leave` the window (its own SQL
+over the verified days after the mark, from the page's first day at the earliest), each address's last day,
+`earlier` and for `errors` `other` (`audit_todos.check_window`, `last_asked_days`, `last_error_days`); `bots_only` (`audit_todos.bots_only_of`, its own SQL and live pages; it shares the `closest_page.closest` rule) and the status from its
 own figures (`audit_todos.still_of`, `own_status`); a to-do it disagrees with is withheld. 2.41 adds `agent` (bool: an AI agent can fix this kind, `todos.AGENT_KINDS`:
 all five) and `first_seen` (the first day this to-do was on the list, open; null for one
 withheld or not open; a to-do that left the list and came back is new again).
@@ -65,13 +76,34 @@ it out. A to-do new to `seen` queues the outgoing webhook `todo.new` (no code, n
 Where each comes from: `lost` and `markdown` and `sitemap` from the day kind
 `not_found` (as lost_pages.json below); `errors` from the counts
 `server_error_page` (path, with its `(all others)` fold; since 2.45.4 every group but
-`ours`, which is never traffic; days stored before 2.45.4 still hold ours' 5xx in the list) and `status_<group>` `5xx`. With `people` 0 the to-do
+`ours`, which is never traffic; days stored before 2.45.4 still hold ours' 5xx in the list) and `status_<group>` `5xx`.
+SKALD-116: a short outage (the whole site failing for some minutes: `outages.py`, from the counts
+`server_error_minute` and `server_error_minute_hits`; thresholds `LIMITS["outage_*"]`) is one line in
+`outages` `[{"day","from","to","minutes","errors","paths"}]` (`from`/`to` "HH:MM" in the site's time,
+earliest first), on the to-do and on its `recheck`. Times are the site's own as the day was stored: on
+the night the clocks go back the repeated hour's minutes count together, and an outage over midnight is
+two, one on each day (each judged on its own). The rows of a period read leave the minute kinds out
+(store.MINUTE_KINDS), and the day audit checks they add up to the day's 5xx. Its errors stay in `errors` and in the verdict, but
+not in the addresses: `rows`, `paths`, `still`, each address's last day and `earlier` count only the
+errors outside the outages (an outage address folded into the day's `(all others)` comes off the tail).
+The to-do's `figures` add `outages` (how many) and `outage_errors`. A day stored before SKALD-116 has no
+minute rows: its errors stay listed by address. The second count (`audit_todos.outages_of`) finds the same
+outages by its own SQL and scan, and a to-do whose outages it does not find the same is withheld. With `people` 0 the to-do
 is tagged `Bots only` with tone `warn`, not `Broken`; `leave` from the stored journeys (landing, pages, posted), over the
 days of the window they are kept for.
 
 ## lost_pages.json
 
 Site > Not found's lost pages (`lost_pages.py`), over the same 30-day window.
+SKALD-116: an address whose newest mark is `ignored` (todo_marks: `path:` items take `fixed`,
+`ignored` or `open`; settings/todos also takes `{"items": [...], "state"}`, up to 200, all or none)
+is left out of `lost`, `totals` and the lost-pages to-do and its re-check, and listed apart in
+`ignored` (the same row shape plus `ignored`, the day it was marked; null when withheld). The
+second count reads the marks by its own SQL (`audit_todos.ignored_of`) and checks the same split.
+An address whose newest mark is `fixed` is left out of `lost`, `totals` and the lost-pages to-do too
+(After the fix, `fixed`, lists it) unless people, a search engine or AI got a 404 there on a day
+after the mark's day (`tally`'s `asked_last`, the second count's `asks` `asked`): then it is listed,
+with `marked`. Both roads read the marks up to the same moment (`until`, `todo_marks.stamp_now`).
 From the day kind `not_found` (404 and 410 by path, status, who asked, probe)
 and the day kind `pages` (pages served). Who asked: `people`, `search`
 (search engines), `ai` (`ai_asked` and `ai_training`); bots, probes and our own

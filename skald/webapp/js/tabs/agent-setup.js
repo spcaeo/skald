@@ -27,6 +27,7 @@ import { runPanel } from "./conn-send.js";
 import { withUrl, copyText, TIMING } from "../urlactions.js";
 import { arrivedBox } from "../ui/live.js";
 import { AGENTS, HAND, HAND_WORDS, SAFE, SAFE_TITLE, CANCELLED_WORDS, OLD_CANCELLED, agentOf, codeOf, masked, timeLeft, expired } from "./agent-words.js";
+import { busyButton, waitLine } from "../ui/loader.js";
 
 // The lines made in this page, by site and jobs: sites/agentlink's answer. Never stored
 // anywhere else. jobs (2.39): the set-up dialogs' (agent-first.js), in the contract's order;
@@ -157,7 +158,7 @@ export function linePanel(st, w, { onMade = null, below = false } = {}) {
   const ask = async () => {
     again.disabled = true;
     const r = await makeLine(site, jobs);
-    again.disabled = false;
+    busyButton(again, false);
     if (!r.ok || !r.line) {
       slot.replaceChildren(answerBox("bad", why(r, "The line was not made."), h("p", null, jobs ? "Press Try again, or go Back and choose Me." : "Press Try again, or go Back and choose Me.")));
       again.textContent = "Try again";
@@ -169,7 +170,7 @@ export function linePanel(st, w, { onMade = null, below = false } = {}) {
     if (onMade) onMade(r);
     if (slot.isConnected !== false) w.redraw();       // still on this step: drawn with the line
   };
-  const fresh = () => { forgetLine(site, jobs); again.textContent = "Making a new line..."; ask(); };
+  const fresh = () => { forgetLine(site, jobs); busyButton(again, true); ask(); };
   again.addEventListener("click", fresh);
   const intro = h("p", null, `${a.where} Skald's steps tell it what to do for ${site}.`);
   // Cancelled (here, or a line from before a reload): it is gone; a new one on request.
@@ -190,13 +191,13 @@ export function linePanel(st, w, { onMade = null, below = false } = {}) {
     if (!st.autoLine) {
       const make = h("button", { type: "button", class: "btn primary" }, "Make the line");
       // A failed request shows Try again in its place.
-      make.addEventListener("click", async () => { make.disabled = true; make.textContent = "Making the line..."; st.autoLine = true; await ask(); make.hidden = true; });
+      make.addEventListener("click", async () => { busyButton(make, true); st.autoLine = true; await ask(); make.hidden = true; });
       again.hidden = true;
       return [intro, h("p", null, "Press Make the line when you are ready to send it. A new line ends any older line for this site whose keys were not taken yet."),
         slot, h("div", { class: "acts" }, make, again)];
     }
     again.hidden = true;
-    slot.replaceChildren(h("p", { class: "empty" }, "Making the line..."));
+    slot.replaceChildren(waitLine("Making the line…"));
     ask();
     return [intro, slot, h("div", { class: "acts" }, again)];
   }

@@ -17,6 +17,7 @@ import { blist, panel, fileName } from "./common.js";
 import { time as tzTime } from "../tz.js";
 import { verification, badge } from "./botverify.js";
 import { sumCosts, detailOf, bytesWords, OTHER } from "./costsum.js";
+import { waitBox } from "../ui/loader.js";
 
 const GROUP_WORDS = { answer_engines: "AI", search_engines: "Search", bots: "Bot" };
 const ms = (v) => (v == null ? "-" : v < 10 ? `${v.toFixed(1)} ms` : `${n(v)} ms`);
@@ -27,7 +28,7 @@ function load(m, s, holder, draw) {
     holder.replaceChildren(h("p", { class: "empty" }, "What each crawler costs is not written beside this page yet. It is counted from the next collected day on."));
     return;
   }
-  holder.replaceChildren(h("p", { class: "empty" }, "Loading what each crawler costs…"));
+  holder.replaceChildren(waitBox("Loading what each crawler costs…"));
   getJSON(`${base(s.view)}crawler_cost.json`).then((f) => {
     if (!f) holder.replaceChildren(h("p", { class: "empty" }, "What each crawler costs is not written beside this page yet."));
     else if (f.state === "error") holder.replaceChildren(h("div", { class: "state warn" }, h("div", null, `crawler_cost.json could not be built on the last redraw: ${f.error || "no reason given"}.`)));

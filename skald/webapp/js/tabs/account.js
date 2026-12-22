@@ -15,6 +15,7 @@ import { head1, copyable, field, input, status, when, why, passwordProblem, POLI
 import { copyIf } from "../urlactions.js";
 import { primary, statusRow } from "./set-ui.js";
 import { editPart, editRow, openEdit } from "./set-edit.js";
+import { waitBox } from "../ui/loader.js";
 
 const pw = (auto) => input({ type: "password", autocomplete: auto, required: true, maxlength: "1024" });
 const BASIC = "Your account comes with accounts. This server uses one shared login, set on the server; see Settings › People.";
@@ -236,7 +237,7 @@ export default function account(m) {
   }
   M = m || M;
   lifted = null;
-  box = h("div", { class: "acct" }, h("p", { class: "empty" }, "Loading your account..."));
+  box = h("div", { class: "acct" }, waitBox("Loading your account…"));
   load();
   return [title, box];
 }

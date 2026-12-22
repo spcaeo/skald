@@ -9,6 +9,7 @@ import { h } from "../ui.js";
 import { call, csrfHeaders } from "./ipmanager.js";
 import { field, input, status, why } from "./forms.js";
 import { DEMO, DEMO_SAYS } from "../demo.js";
+import { waitWords } from "../ui/loader.js";
 
 export const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const today = () => new Date().toISOString().slice(0, 10);
@@ -42,7 +43,7 @@ export function previewBox() {
 // POST settings/report-pdf and save the file it answers.
 export async function downloadPdf(body, msg) {
   if (DEMO.on) { msg.say(DEMO_SAYS); return; }
-  msg.textContent = "Making the PDF…"; msg.className = "msg";
+  msg.replaceChildren(...waitWords("Making the PDF…")); msg.className = "msg";
   let res;
   try {
     res = await fetch("settings/report-pdf", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json", ...csrfHeaders() }, body: JSON.stringify(body) });
@@ -103,7 +104,7 @@ export function reportForm(r, report, done) {
   const pdf = h("button", { type: "button", class: "btn" }, "Download PDF");
   const cancel = h("button", { type: "button", class: "btn" }, "Cancel");
   look.addEventListener("click", async () => {
-    look.disabled = true; msg.textContent = "Building the report…"; msg.className = "msg";
+    look.disabled = true; msg.replaceChildren(...waitWords("Building the report…")); msg.className = "msg";
     const got = await call("settings/report-preview", body());
     look.disabled = false;
     if (!got.ok) { msg.say(why(got, "The preview could not be built.")); return; }

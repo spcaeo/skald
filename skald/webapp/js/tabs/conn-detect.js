@@ -17,6 +17,7 @@ import { h } from "../ui.js";
 import { call } from "./ipmanager.js";
 import { why } from "./forms.js";
 import { methodOf, wayId } from "./conn-words.js";
+import { waitWords } from "../ui/loader.js";
 
 export const DETECT_WAIT_MS = 700;
 
@@ -109,7 +110,7 @@ export function detectCard(st, { address, name = null, auto = false, onFound = n
     asked = where;
     const mine = ++running;
     said.className = "msg";
-    said.textContent = `Looking at ${where}...`;
+    said.replaceChildren(...waitWords(`Looking at ${where}…`));
     again.disabled = true;
     const r = await call("sites/detect", name ? { address: where, name } : { address: where });
     if (mine !== running) return null;       // a newer check started

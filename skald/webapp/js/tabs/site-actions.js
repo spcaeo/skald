@@ -14,6 +14,7 @@ import { input, why } from "./forms.js";
 import { withCopy } from "../urlactions.js";
 import * as W from "./site-act-words.js";
 import { icon } from "./set-ui.js";
+import { waitWords } from "../ui/loader.js";
 
 // The page's reload, set by sitesadmin.js, so a dialog a link opened redraws the list too.
 let reloadPage = () => {};
@@ -82,7 +83,7 @@ export function openAct(act, site, { onDone = reloadPage } = {}) {
     if (typed) ask.confirm = typed.value.trim();
     if (tick) ask.understood = true;
     go.disabled = true; cancel.disabled = true;
-    said.textContent = act === "clear" || act === "delete" ? "Writing the archive, then deleting…" : "Saving…";
+    said.replaceChildren(...waitWords(act === "clear" || act === "delete" ? "Writing the archive, then deleting…" : "Saving…"));
     const r = await call(W.API[act], ask);
     cancel.disabled = false;
     if (!r.ok) { go.disabled = false; said.replaceChildren(why(r)); said.classList.add("bad"); return; }

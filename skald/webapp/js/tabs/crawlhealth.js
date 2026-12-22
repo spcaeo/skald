@@ -17,6 +17,7 @@ import { time as tzTime, ago } from "../tz.js";
 import * as S from "../state.js";
 import { tiles } from "./tiles.js";
 import { bytesWords } from "./costsum.js";
+import { waitBox } from "../ui/loader.js";
 
 const KIND = { search: "Search", ai_training: "AI crawler", ai_asked: "AI user fetcher" };
 const INK = { search: color("search_engines"), ai_training: color("answer_engines"), ai_asked: color("answer_engines") };
@@ -34,7 +35,7 @@ const byWords = (by, top = 3) => {
 const head = () => [h("div", { class: "head" }, h("h1", null, "Crawl health")), h("p", { class: "sub ai-lede" }, LEDE)];
 
 export default function crawlHealth(m, s) {
-  const holder = h("div", { class: "ch-tab" }, h("p", { class: "empty" }, "Loading crawl health…"));
+  const holder = h("div", { class: "ch-tab" }, waitBox("Loading crawl health…"));
   if (Array.isArray(m.files) && !m.files.includes("crawl_health") && !m.files.includes("crawl_health.json")) {
     holder.replaceChildren(stateNote("Crawl health is not written beside this page yet. It is counted from the next collected day on."));
   } else {

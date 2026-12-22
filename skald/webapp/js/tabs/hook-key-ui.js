@@ -29,7 +29,7 @@ export const PLACE = (t) => `<the ${keyWord(t)}>`;
 
 /* The live line on top: whether a real one has come, by itself; the next action under it. */
 export function liveTop(site, t, opts = {}) {
-  return arrivedBox(site, `hook:${t.tool}`, { label: "Check for a real one", next: true, intro: `Checking ${t.name}...`, ...opts });
+  return arrivedBox(site, `hook:${t.tool}`, { label: "Check for a real one", next: true, intro: `Checking ${t.name}…`, ...opts });
 }
 
 /* The key's state: what is saved (when, by whom, how) with Replace; a key just made, shown once;

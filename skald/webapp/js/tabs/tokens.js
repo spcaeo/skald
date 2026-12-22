@@ -26,6 +26,7 @@ import { DEMO } from "../demo.js";
 import { primary, statusRow } from "./set-ui.js";
 import { editPart, openEdit } from "./set-edit.js";
 import { arrivedBox } from "../ui/live.js";
+import { waitBox } from "../ui/loader.js";
 
 const SCOPES = [
   ["read", "Reading figures", "every figure these pages show, as JSON"],
@@ -135,7 +136,7 @@ editPart("token-new", { title: "New token", body: (m) => (DEMO.on ? "In the demo
 
 export default function tokens(m, { reloadHook = null, only = "", title = "Your tokens" } = {}) {
   if (isViewer()) return h("section", { class: "s" }, h("h2", null, title), h("p", { class: "note" }, `${VIEWER} Tokens are for admins.`));
-  const list = h("div", { class: "set-list" }, h("p", { class: "empty" }, "Loading the tokens..."));
+  const list = h("div", { class: "set-list" }, waitBox("Loading the tokens…"));
   const msg = status();
   const reload = () => call("tokens").then(draw);
   if (reloadHook) reloadHook(reload);

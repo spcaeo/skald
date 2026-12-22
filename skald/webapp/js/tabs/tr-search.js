@@ -36,6 +36,7 @@ import { pill } from "../ui/pill.js";
 import { call } from "./ipmanager.js";
 import { searchState, searchAhead, searchBusy } from "../live-words.js";
 import { rowFor, datesLine, updateMarks, checkWords, redateWords } from "../page-dates.js";
+import { spinF, waitBox } from "../ui/loader.js";
 
 const PERIODS = [["7", "7 days"], ["28", "28 days"], ["90", "3 months"], ["480", "16 months"]];
 const ENGINES = [["google", "Google"], ["bing", "Bing"]];
@@ -116,8 +117,8 @@ function statusBlock(part, e) {
     h("strong", null, `The ${toolOf(e)} sync is failing${st.error_since ? ` since ${tzTime(st.error_since, { date: true })}` : ""}. `), st.error,
     " The figures already synced stay here. ", h("a", { href: SETTINGS }, "Settings › Leads & tools › Search Console & Bing"))));
   const b = st.backfill;
-  if (b && (b.state === "running" || b.state === "queued")) out.push(h("div", { class: "state" }, h("div", null,
-    h("strong", null, "Syncing the history. "), b.of ? `${n(b.done || 0)} of ${n(b.of)} weeks done.` : "Starting...", " Figures appear as each week arrives.")));
+  if (b && (b.state === "running" || b.state === "queued")) out.push(h("div", { class: "state" }, h("div", { class: "ui-wait-line" }, spinF("sm"), h("span", null,
+    h("strong", null, "Syncing the history. "), b.of ? `${n(b.done || 0)} of ${n(b.of)} weeks done.` : "Starting…", " Figures appear as each week arrives."))));
   if (b && b.state === "failed") out.push(h("div", { class: "state warn" }, h("div", null, h("strong", null, "The history sync stopped. "), b.error || "")));
   const a = st.audit;
   if (a && a.ok === false) out.push(h("div", { class: "state warn", role: "alert" }, h("div", null,
@@ -282,7 +283,7 @@ function rowDrawer(kind, row, part, period, s, file) {
   const chartBox = h("div");
   if (chart) chartBox.append(h("h3", null, "Average position over time"), chart, chartNote(tracked, period.positions.size));
   body.push(chartBox);
-  const more = google && (kind === "page" || kind === "query") ? h("div", { class: "se-more" }, h("p", { class: "muted", role: "status" }, "Loading the drill-down…")) : null;
+  const more = google && (kind === "page" || kind === "query") ? h("div", { class: "se-more" }, waitBox("Loading the drill-down…")) : null;
   if (more) body.push(more);
   if (kind === "page") body.push(h("p", null, h("a", { href: S.hashFor({ ...s, tab: "traffic/pages", page: path, dd: "", sq: "" }) }, `Open ${path}: its story since it was published`)));
   // The page's dates and its updates on the chart, once page_index.json is here.

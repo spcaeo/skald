@@ -13,6 +13,7 @@ import { call } from "./ipmanager.js";
 import { ME } from "../access.js";
 import { head1, status, why } from "./forms.js";
 import { primary, statusRow } from "./set-ui.js";
+import { waitBox } from "../ui/loader.js";
 
 const STATUS = { trialing: "trial", active: "active", past_due: "payment overdue", canceled: "cancelled", none: "no plan chosen" };
 const LIMIT_NAME = { sites: "Sites", requests_month: "Requests this month", members: "Members", retention_days_max: "Detail kept (days)" };
@@ -91,7 +92,7 @@ export default function billing() {
   const title = head1("Billing", ME.org ? `${ME.org}'s plan, usage and payment.` : "The plan, usage and payment.");
   if (!ME.saas) return [title, h("div", { class: "state" }, h("div", null, "This server does not sell plans."))];
   if (!canSee()) return [title, h("div", { class: "state" }, h("div", null, "Only an owner of the organisation can see and change billing."))];
-  const box = h("div", { class: "acct" }, h("p", { class: "empty" }, "Loading the plan..."));
+  const box = h("div", { class: "acct" }, waitBox("Loading the plan…"));
   const msg = status();
   const back = new URLSearchParams(location.hash.split("?")[1] || "").get("checkout");
   if (back === "done") msg.say("Thank you. Stripe confirms the payment in a moment; this page shows it after a reload.", true);

@@ -51,6 +51,7 @@
 
 ## What's new
 
+- **2.67.0: a fix is judged on its last 7 days, so addresses that work again leave "Fixes that failed"; a short outage is one line with its time, not every address it hit; Lost pages marks many addresses fixed at once and can Ignore the ones that will never be pages; one loading mark instead of loading texts** ([changelog](CHANGELOG.md#2670-2026-12-22)).
 - **2.66.0: each of your tools (Microsoft Clarity, Google Analytics) on a page of its own, with pages, search and rows from other addresses kept apart; Overview's "From your tools" card comes with the page; a world map on All sites › Countries, with By country in pages and a search; tables no longer squeezed on smaller windows, and the hammering list names each address once** ([changelog](CHANGELOG.md#2660-2026-12-21)).
 - **2.65.0: one overview of every site (All sites and Settings › Organisation › Overview: countries, tokens and set-up across your sites); a site's AI assistants page lists only its own tokens; the All sites page follows your theme and has Sign out; long addresses no longer cover the figures, and every Settings page has one width** ([changelog](CHANGELOG.md#2650-2026-12-17)).
 - **2.64.0: dashboards open faster (each day's visits in their own file, loaded together); one form seen by the script tag and by your server is one lead, and marketing forms are listed, never counted; set-up asks for a real lead; Leads & tools says why a tool stopped; the morning run waits for a busy history file** ([changelog](CHANGELOG.md#2640-2026-12-15)).

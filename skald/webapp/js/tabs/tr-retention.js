@@ -31,6 +31,7 @@ import { mayFind } from "./person.js";
 import { openVisitor } from "./visitor.js";
 import { time as tzTime } from "../tz.js";
 import { steps as readSteps, stepWords, FEW } from "./ret-reading.js";
+import { waitBox } from "../ui/loader.js";
 
 const SPLITS = [["", "Everyone"], ["source", "First source type"], ["country", "Country"], ["device", "Device"], ["landing", "Landing page"]];
 const GRAINS = [["week", "Weeks"], ["day", "Days"]];
@@ -266,7 +267,7 @@ async function openCell(g, c, k, part, dim, value, metric, road) {
   const figure = k === 0 ? part.size : (part.cells?.[String(k)] || [0, 0])[metric === "deep" ? 1 : 0];
   // In the address as cohort=<first day>.<step> (the grain, count and split are rg, rm, rs, rv).
   const d = openDrawer({ title: what, subtitle: `First ${unit(g)} ${cohortName(g, c)}${seg}: ${n(figure)} visitor${figure === 1 ? "" : "s"}`, key: "cohort", scope: "page",
-    body: h("p", { class: "empty" }, "Looking in the kept visits…"), route: { key: "cohort", value: `${c.start}.${k}` } });
+    body: waitBox("Looking in the kept visits…"), route: { key: "cohort", value: `${c.start}.${k}` } });
   const url = askUrl(g, c, k, dim, value, metric);
   if (road !== "address") { d.body.replaceChildren(h("p", { class: "note" }, "The 30-day code names nobody: only kept visits (Settings › Privacy, keep IP addresses) can list the visitors behind a cell.")); return d; }
   if (!(mayFind() || (DEMO.on && demoFile(url)))) {

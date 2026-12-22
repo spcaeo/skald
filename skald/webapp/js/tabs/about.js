@@ -10,6 +10,7 @@ import { MARK } from "../mark.js";
 import { BUILD, REPO, toolName, toolTagline } from "../build.js";
 import { compare } from "./compare.js";
 import { line, blockList } from "../mdview.js";
+import { waitBox } from "../ui/loader.js";
 
 let DATA = null;
 // Where addresses appear and what is kept: the footer's Privacy (i), and a section here.
@@ -119,7 +120,7 @@ export default function about(m, s) {
   const root = h("div", { class: "about" });
   if (DATA) root.append(...page(s).flat(Infinity).filter(Boolean));
   else {
-    root.append(h("p", { class: "boot" }, "Loading…"));
+    root.append(waitBox("Loading…", { className: "page" }));
     import("../about-data.js").then((mod) => { DATA = mod.default; if (root.isConnected) root.replaceChildren(...page(s).flat(Infinity).filter(Boolean)); })
       .catch((e) => root.replaceChildren(h("p", { class: "state bad" }, `The About page could not be loaded: ${e.message || e}`)));
   }

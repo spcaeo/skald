@@ -26,6 +26,7 @@ import { countryWords, countryName } from "./readers.js";
 import { legend, scale, hatchDef } from "../charts.js";
 import { rowFor, datesLine, updateMarks, markerSvg, checkWords, markWords, redateWords } from "../page-dates.js";
 import { pageParts } from "./tr-search-drill.js";
+import { waitBox } from "../ui/loader.js";
 
 const SETTINGS = "#settings/site/leads?tool=search";
 const BAR = "var(--g-search_engines)";
@@ -225,7 +226,7 @@ function countries(got, filter) {
    days and to: the period bar's length and last day (SKALD-77); filter: the shared filter. */
 export function pageSearch(m, path, { days = 28, to = null, width = 640, filter = null } = {}) {
   if (!path || !path.startsWith("/")) return null;
-  const box = h("section", { class: "s dd-search" }, h("h3", null, "Google Search"), h("p", { class: "muted", role: "status" }, "Loading Search Console's figures…"));
+  const box = h("section", { class: "s dd-search" }, h("h3", null, "Google Search"), waitBox("Loading Search Console's figures…"));
   const wanted = Math.max(1, Math.min(480, days || 28));
   const ask = `api/page-search?path=${encodeURIComponent(path)}&days=${wanted}${to ? `&to=${encodeURIComponent(to)}` : ""}`;
   Promise.all([getJSON(ask).catch(() => null), need(m, ["page_index"]).catch(() => null)]).then(([got]) => {

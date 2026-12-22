@@ -18,6 +18,7 @@ import { DEMO, DEMO_SAYS } from "../demo.js";
 import { copyIf } from "../urlactions.js";
 import { editPart, openEdit } from "./set-edit.js";
 import { primary, rowsCard, statusRow, help, strip, quietLine, pill } from "./set-ui.js";
+import { waitBox, waitWords } from "../ui/loader.js";
 
 const BASIC = "Client reports come with accounts (access.mode: sessions).";
 const fmtDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
@@ -55,7 +56,7 @@ function item(rep, r, ctx) {
   const btn = (words, fn, cls = "btn") => { const b = h("button", { type: "button", class: cls }, words); b.addEventListener("click", () => fn(b)); return b; };
   const acts = h("div", { class: "mp-row" },
     btn("Preview", async (b) => {
-      b.disabled = true; msg.textContent = "Building the report…"; msg.className = "msg";
+      b.disabled = true; msg.replaceChildren(...waitWords("Building the report…")); msg.className = "msg";
       const got = await call("settings/report-preview", { id: rep.id });
       b.disabled = false;
       if (!got.ok) { msg.say(why(got, "The preview could not be built.")); return; }
@@ -199,7 +200,7 @@ export default function reports(m) {
   if (!mayReport()) return [head1("Reports", lede), h("div", { class: "state" }, h("div", null, why0()))];
   rs.site = m.site;
   const go = primary("New report", () => openEdit("report-new", m), { iconName: "plus" });
-  const box = h("div", { class: "set-cards" }, h("p", { class: "empty" }, "Loading the reports…"));
+  const box = h("div", { class: "set-cards" }, waitBox("Loading the reports…"));
   rs.reload = () => call("settings/reports").then(draw);
   function draw(r) {
     if (!r.ok) { box.replaceChildren(h("div", { class: "state" }, h("div", null, why(r, "The reports could not be loaded.")))); return; }

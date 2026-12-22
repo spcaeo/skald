@@ -16,6 +16,7 @@ import { isViewer, VIEWER } from "../access.js";
 import { getJSON, base } from "../data.js";
 import { download } from "../table.js";
 import { copyIf } from "../urlactions.js";
+import { waitBox } from "../ui/loader.js";
 // The policy applies to every site of the install: with accounts only an install admin saves it.
 const lockWhy = () => (isViewer() ? VIEWER : INSTALL_ONLY);
 
@@ -44,7 +45,7 @@ function copyBox(text) {
 // Suggested llms.txt: the site's pages people and AI assistants read most (90 recorded days).
 // What the file says, never a guess.
 export function llmsBox(m) {
-  const box = h("div", { class: "bp-sugg ai-llms", "aria-live": "polite" }, h("p", { class: "note ai-llms-say" }, "Loading the suggested llms.txt…"));
+  const box = h("div", { class: "bp-sugg ai-llms", "aria-live": "polite" }, waitBox("Loading the suggested llms.txt…"));
   getJSON(base(m.view) + "llms_txt.json").then((r) => box.replaceChildren(...llmsParts(r)), () => box.replaceChildren(...llmsParts({ state: "error", error: "it could not be loaded" })));
   return box;
 }
@@ -68,7 +69,7 @@ export function editor(m) {
   const api = m.x.bots?.api?.bot_policy;
   DRAFT = null;
   if (!api) return [h("div", { class: "state" }, h("div", null, "AI crawler settings are not set up on this server yet. Once they are, each AI company's crawlers can be allowed or blocked here; until then every crawler is allowed."))];
-  const body = h("div", { class: "bp" }, h("p", { class: "empty" }, "Loading the settings…"));
+  const body = h("div", { class: "bp" }, waitBox("Loading the settings…"));
   const viewer = isViewer() || installOnly();
   const counts = refused(m);
   let poll = null;

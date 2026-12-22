@@ -21,6 +21,7 @@ import { arrivedBox } from "../ui/live.js";
 import { RESUME_TRIES } from "../live-words.js";
 import { pill } from "../ui/pill.js";
 import { help } from "../ui/help.js";
+import { waitBox, waitLine, waitWords } from "../ui/loader.js";
 
 const BACKFILL = [[0, "No history: from today on"], [3, "The last 3 months"], [16, "All 16 months Search Console keeps"]];
 const NAMES = { google: "Google Search Console", bing: "Bing Webmaster Tools" };
@@ -56,7 +57,7 @@ export function syncState(st, hl) {
 export function searchBox(site) {
   const box = h("section", { class: "s se-connect" }, h("h2", null, "Search: Google Search Console and Bing"),
     h("p", { class: "sub" }, "Queries, impressions, clicks and position come only from the search engines. Connect them once and Skald syncs their figures every 6 hours, shown under Traffic › Search beside its own."),
-    h("p", { class: "empty" }, "Loading..."));
+    waitBox("Loading…"));
   const msg = status();
   let timer = null;
   const picked = { google: "", bing: "" };
@@ -238,7 +239,7 @@ export function searchBox(site) {
     const connectBtn = h("button", { type: "button", class: "btn primary", disabled: !(tested[e] && tested[e] === picked[e]) || !!r.locked }, "Connect");
     find.addEventListener("click", async () => {
       find.disabled = true;
-      list.replaceChildren(h("p", { class: "muted" }, "Asking..."));
+      list.replaceChildren(waitLine("Asking…"));
       const x = await call("integrations/search/properties", { site, engine: e });
       find.disabled = false;
       if (!x.ok) { list.replaceChildren(h("p", { class: "msg err" }, why(x))); return; }
@@ -258,7 +259,7 @@ export function searchBox(site) {
     testBtn.addEventListener("click", async () => {
       testBtn.disabled = true;
       testSays.className = "msg";
-      testSays.textContent = "Testing: reading the last days...";
+      testSays.replaceChildren(...waitWords("Testing: reading the last days…"));
       const x = await call("integrations/search/test", { site, engine: e, source: picked[e] });
       testBtn.disabled = false;
       if (!x.ok) { testSays.className = "msg err"; testSays.textContent = why(x); return; }

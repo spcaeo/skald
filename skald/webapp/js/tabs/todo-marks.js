@@ -64,6 +64,13 @@ export async function markItem(item, state) {
   return r;
 }
 
+/* SKALD-116: many site addresses marked fixed in one request (Not found's Lost pages). */
+export async function markMany(items, state = "fixed") {
+  const r = await call("settings/todos", { items, state });
+  if (r.ok && r.marks) MARKS.marks = r.marks;
+  return r;
+}
+
 /* Who a to-do can be sent to, or the reason it cannot be sent: {ok, team, why}. */
 export function sendable() {
   if (!MARKS.ok) return { ok: false, team: [], why: MARKS.why };

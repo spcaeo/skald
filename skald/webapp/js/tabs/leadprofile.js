@@ -12,6 +12,7 @@ import { h } from "../ui.js";
 import { call } from "./ipmanager.js";
 import { mayFind, profileParts } from "./person.js";
 import { fold } from "../ui/fold.js";
+import { waitBox } from "../ui/loader.js";
 
 const asked = new Map();
 export function askPerson(ref) {
@@ -28,7 +29,7 @@ export function askPerson(ref) {
    Kept on d.profile so a redraw of the drawer (Show all) keeps it (visitor.js draw). */
 export async function leadProfile(d, x) {
   if (!d?.body || !x?.ref || !mayFind()) return null;
-  const inner = h("div", { class: "lp-prof" }, h("p", { class: "empty" }, "Looking in everything kept…"));
+  const inner = h("div", { class: "lp-prof" }, waitBox("Looking in everything kept…"));
   const box = fold("Their profile", [inner], { open: true, cls: "vz-more" });
   d.profile = box;
   d.body.append(box);

@@ -22,6 +22,10 @@
 .td-tick { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; }
 .td-tick svg { width: 100%; height: 100%; }
 .td-list { margin-top: 6px; overflow-x: auto; }
+/* SKALD-116: a short outage, one line each, above the address list. */
+.td-outages ul { margin: 6px 0 4px; padding-left: 18px; }
+.td-outages li { margin: 2px 0; }
+.td-outages .note { margin: 0 0 8px; }
 .td-h3 { margin: var(--sp-5) 0 2px; font-size: 15px; }
 .td-done { --tone: var(--good); }
 .td-verdict { font-size: 11.5px; font-weight: 640; border-radius: 999px; padding: 1px 8px; white-space: nowrap; background: var(--sunk); color: var(--ink-2); }
@@ -110,3 +114,10 @@
   .fx-tiles { grid-template-columns: minmax(0, 1fr); }
   .td-top .td-fixall { margin-left: 0; }
 }
+/* SKALD-116: Lost pages' one Mark fixed (before Filter) for the rows chosen; a marked address
+   says so under it. */
+.lp-markbar { display: inline-flex; align-items: center; gap: 8px; }
+.lp-said { font-size: 12.5px; color: var(--bad); }
+.lp-said:empty { display: none; }
+.lp-addr .lp-fixed { display: block; margin-top: 2px; font-family: var(--sans); font-size: 12px; font-weight: 600; color: var(--good); }
+.lp-box .dg-selection { display: none; }   /* the count is on Mark fixed: no line that moves the rows */

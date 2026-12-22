@@ -9,6 +9,7 @@ import { h } from "../ui.js";
 import { openDrawer } from "../drawer.js";
 import { loadMarks, sendable, sendTodo } from "./todo-marks.js";
 import { withCopy } from "../urlactions.js";
+import { waitWords } from "../ui/loader.js";
 
 export const GONE = "That to-do is not on the list now, or it is not available to you.";
 
@@ -45,7 +46,7 @@ export function sendDialog(t, team) {
   sendBtn.addEventListener("click", async () => {
     if (!pick.value) { said.textContent = "Pick who it goes to first."; return; }
     sendBtn.disabled = true;
-    said.textContent = "Sending…";
+    said.replaceChildren(...waitWords("Sending…"));
     const r = await sendTodo(t.id, pick.value);
     sendBtn.disabled = false;
     said.replaceChildren(r.ok ? `Sent to ${r.sent_to}, with ${r.file || "the CSV"} attached.` : withCopy(r.error || "Not sent.", r.error || "Not sent."));

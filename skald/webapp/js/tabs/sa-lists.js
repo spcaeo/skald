@@ -20,6 +20,7 @@ import { actionName, toolName, STAGE, labelTag } from "./leadfigs.js";
 import { codeOf } from "../routekeys.js";
 import { withUrl, copyFact, copyIf } from "../urlactions.js";
 import { afterMark, refCell } from "./leadref.js";
+import { waitBox } from "../ui/loader.js";
 
 export const LEAD_SHOW = [["spam", "Spam"], ["duplicate", "Duplicates"], ["test", "Test"]];
 export const CONV_SHOW = [["cancelled", "Cancelled or no-show"], ["removed", "Removed"], ["test", "Test"]];
@@ -46,7 +47,7 @@ const key = (v, words = v) => (v == null || v === "" ? "-" : v === "(removed)" ?
 
 // The section that holds a list: a heading, its words, and the grid once the answer is in.
 function holder(title, words) {
-  const body = h("div", { class: "sa-list-body" }, h("p", { class: "empty" }, "Loading…"));
+  const body = h("div", { class: "sa-list-body" }, waitBox("Loading…"));
   const sec = h("section", { class: "s sa-list" }, h("h2", null, title), h("p", { class: "sub" }, words), body);
   return [sec, body];
 }

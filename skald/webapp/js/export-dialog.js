@@ -30,6 +30,7 @@ import { rangeWords } from "./tabs/common.js";
 import { withFlag } from "./tabs/readers.js";
 import { ME, sessions } from "./access.js";
 import { DEMO } from "./demo.js";
+import { waitWords } from "./ui/loader.js";
 
 export const KINDS = ["pdf", "csv", "monthly", "tools"];
 const ALIAS = { client: "monthly", report: "pdf", zip: "csv", json: "tools", api: "tools" };
@@ -232,7 +233,7 @@ async function monthlyPath(ctx) {
   const preview = previewBox();
   const look = h("button", { type: "button", class: "btn" }, "Preview");
   look.addEventListener("click", async () => {
-    look.disabled = true; msg.textContent = "Building the report…"; msg.className = "msg";
+    look.disabled = true; msg.replaceChildren(...waitWords("Building the report…")); msg.className = "msg";
     const got = await call("settings/report-preview", body());
     look.disabled = false;
     if (!got.ok) { msg.say(why(got, "The preview could not be built.")); return; }

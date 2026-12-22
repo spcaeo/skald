@@ -15,6 +15,7 @@ import { call } from "./ipmanager.js";
 import { mayFind } from "./person.js";
 import { emptyState, choice } from "./sa-options.js";
 import { secTab, at } from "./sec-common.js";
+import { waitBox } from "../ui/loader.js";
 
 const NAME = { security_exposure: "Possible exposure", scan_wave: "New scan wave", stack_advisory: "Advisory matches your stack" };
 const SEC = (a) => a.cause in NAME;
@@ -32,7 +33,7 @@ const summaryWords = (t) => (t === "off"
   : `The daily summary is one mail a day at ${t || "01:00"} for all your sites (security items, to-dos and set-up problems), and none when nothing is open.`);
 
 export function mine() {
-  const box = h("div", { class: "card sec-mine" }, h("h2", null, "Your security alerts"), h("p", { class: "empty" }, "Loading…"));
+  const box = h("div", { class: "card sec-mine" }, h("h2", null, "Your security alerts"), waitBox("Loading…"));
   if (DEMO.on) { box.replaceChildren(h("h2", null, "Your security alerts"), h("p", { class: "note" }, DEMO_SAYS)); return box; }
   if (!sessions()) { box.replaceChildren(h("h2", null, "Your security alerts"), h("p", { class: "note" }, "Each person's own security mail needs sign-in with accounts (access.mode: sessions). The site's alert mail above still works.")); return box; }
   const said = h("p", { class: "note", role: "status", "aria-live": "polite" });

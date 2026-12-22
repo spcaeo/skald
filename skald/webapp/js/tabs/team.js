@@ -14,6 +14,7 @@ import { copyIf } from "../urlactions.js";
 import { tip } from "./settings-frame.js";
 import { sitePicker, REPLACED } from "./org-members.js";
 import { accessWords, seenWords } from "./org-words.js";
+import { waitBox } from "../ui/loader.js";
 
 const NO_MAIL = "Mail is not set up; send this link yourself.";
 
@@ -45,7 +46,7 @@ export default function team() {
     return [title, h("div", { class: "state" }, h("div", null, "Team comes with accounts. This server uses one shared login; users are listed under ",
       h("a", { href: "#settings/org/people" }, "Settings › People"), "."))];
   }
-  const box = h("div", { class: "acct" }, h("p", { class: "empty" }, "Loading the team..."));
+  const box = h("div", { class: "acct" }, waitBox("Loading the team…"));
   const msg = status();
   const linkSlot = h("div");
   const reload = () => call("team").then(draw);

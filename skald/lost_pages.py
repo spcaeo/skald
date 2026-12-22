@@ -11,6 +11,12 @@ Site > Not found's three tabs, and the to-dos that rest on them (todos.py):
   AI asks for     the .md and .mdx addresses AI fetchers asked for and got 404:
   Markdown        those whose page is live (Skald could serve a Markdown copy
                   there), and the rest (copies of old pages)
+  (Fixed)         SKALD-116: an address marked "fixed" leaves Lost pages, its totals and the
+                  lost-pages to-do (After the fix lists it), and comes back with its mark only
+                  once people, a search engine or AI got a 404 there on a day after the mark
+  (Ignored)       SKALD-116: an address marked "ignored" (todo_marks.py: one that will
+                  never be a page, a typo or a made-up one) is left out of Lost pages, its
+                  totals and the lost-pages to-do, and listed apart in `ignored`
   After the fix   the addresses someone marked fixed (todo_marks.py), with what
                   came for them on the whole days after that day: 404 answers
                   by who asked, and page views served (2xx or 304). A redirect,
@@ -139,9 +145,10 @@ def sitemap_paths(p) -> tuple[list[str] | None, str | None]:
 
 def tally(rows_by_day: list[tuple[str, list]]) -> dict[str, dict]:
     """{path: figures} over the days' 404 rows, probes left out: n, people, search, ai,
-    ai_asked, ai_training, bots, ours, first_day, last_day, statuses, sources, gone_day.
-    A 410 is answered on purpose (2.38.0): it counts no ask, only `statuses` and
-    `gone_day`, the last day it was given; first_day and last_day are the 404s'."""
+    ai_asked, ai_training, bots, ours, first_day, last_day, statuses, sources, gone_day,
+    asked_last. A 410 is answered on purpose (2.38.0): it counts no ask, only `statuses` and
+    `gone_day`, the last day it was given; first_day and last_day are the 404s'. asked_last
+    (SKALD-116): the last day people, a search engine or AI got a 404 there."""
     out: dict[str, dict] = {}
     for d, rows in rows_by_day:
         for r in rows or []:
@@ -153,7 +160,7 @@ def tally(rows_by_day: list[tuple[str, list]]) -> dict[str, dict]:
                 got = out[path] = {"n": 0, "people": 0, "search": 0, "ai": 0, "ai_asked": 0,
                                    "ai_training": 0, "bots": 0, "ours": 0, "first_day": None,
                                    "last_day": "", "statuses": Counter(), "sources": Counter(),
-                                   "gone_day": ""}
+                                   "gone_day": "", "asked_last": ""}
             n = int(r["n"])
             if str(r.get("status")) == GONE:
                 got["statuses"][GONE] += n
@@ -169,6 +176,7 @@ def tally(rows_by_day: list[tuple[str, list]]) -> dict[str, dict]:
             got["statuses"][str(r.get("status"))] += n
             if who:
                 got["sources"][str(r.get("source") or "(none)")] += n
+                got["asked_last"] = max(got["asked_last"], d)
             got["first_day"] = d if got["first_day"] is None else min(got["first_day"], d)
             got["last_day"] = max(got["last_day"], d)
     return out
@@ -195,6 +203,20 @@ class Found:
         self.live = Live(set(self.served) | set(self.sitemap or ()))
         # For the second count, which reads the same sitemap files its own way.
         self.live_dir, self.anchor = p.live_dir, p.anchor.isoformat()
+        # SKALD-116: the addresses marked "ignored" ({path: the day}); none without accounts.
+        from . import todo_marks
+        self.marks_until = todo_marks.stamp_now()    # the second count reads up to the same moment
+        self.marks = todo_marks.read(p.config, p.key.split("::", 1)[0], p.live_dir, self.marks_until)
+        self.ignored = {k[5:]: v["day"] for k, v in (self.marks or {}).items()
+                        if k.startswith("path:") and v["state"] == "ignored"}
+        # Marked fixed ({path: the day}): off Lost pages (on After the fix) unless people, a
+        # search engine or AI got a 404 there on a day after the mark (SKALD-116).
+        self.fixed = {k[5:]: v["day"] for k, v in (self.marks or {}).items()
+                      if k.startswith("path:") and v["state"] == "fixed"}
+
+    def quiet_fix(self, path: str, got: dict) -> bool:
+        """Marked fixed, and no 404 asked for there on a day after the mark."""
+        return path in self.fixed and not got["asked_last"] > self.fixed[path]
 
     def is_live(self, path: str, got: dict) -> bool:
         """In the sitemap, or served as a page on or after the last day it failed."""
@@ -205,12 +227,13 @@ class Found:
     def asked(self, got: dict) -> int:
         return got["people"] + got["search"] + got["ai"]
 
-    def lost(self) -> list[dict]:
-        """The lost pages, most asked first (people, then everyone who matters)."""
+    def lost(self, ignored: bool = False) -> list[dict]:
+        """The lost pages, most asked first (people, then everyone who matters); `ignored`:
+        instead, the lost pages marked ignored (SKALD-116), each with the day it was."""
         out = []
         for path, got in self.paths.items():
             if kind_of(path) != "page" or not self.asked(got) or self.is_live(path, got) \
-                    or handled(got):
+                    or handled(got) or (path in self.ignored) != ignored or self.quiet_fix(path, got):
                 continue
             target, how, why = closest(path, self.live)
             out.append({"path": path, "people": got["people"], "search": got["search"],
@@ -220,7 +243,8 @@ class Found:
                         "sources": dict(got["sources"].most_common(TOP_SOURCES)),
                         "target": target, "match": how, "why": why, **rules(path, target),
                         # Answering gone instead, when a redirect is suggested: the reader picks.
-                        "gone": rules(path, None) if target else None})
+                        "gone": rules(path, None) if target else None,
+                        **({"ignored": self.ignored[path]} if ignored else {})})
         out.sort(key=lambda r: (-(r["people"] + r["search"] + r["ai"]), -r["people"], r["path"]))
         return out
 
@@ -299,10 +323,9 @@ def totals(lost: list[dict], md: dict) -> dict:
 
 def build(p) -> dict:
     """lost_pages.json's body (DATA-CONTRACT.md)."""
-    from . import audit_todos, todo_marks
+    from . import audit_todos
     found = Found(p)
-    site = p.key.split("::", 1)[0]
-    marks = todo_marks.read(p.config, site, p.live_dir)
+    marks = found.marks
     lost, md = found.lost(), found.markdown()
     fixed_paths = {k[5:]: v for k, v in (marks or {}).items() if k.startswith("path:") and v["state"] == "fixed"}
     for r in lost:
@@ -313,9 +336,10 @@ def build(p) -> dict:
                      "sitemap_day": found.sitemap_day, "served": len(found.served),
                      "pages": len(found.live)},
             "marks": marks is not None, "totals": totals(lost, md), "lost": lost,
-            "markdown": md, "fixed": after_fix(p, marks), "withheld": []}
+            "markdown": md, "fixed": after_fix(p, marks), "ignored": found.lost(ignored=True), "withheld": []}
     # The second count: anything it does not find the same is withheld, and said so.
-    why = audit_todos.check_lost(p.history.db, p.key, found.first, found.last, body, found)
+    why = audit_todos.check_lost(p.history.db, p.key, found.first, found.last, body, found, config=p.config,
+                                 until=found.marks_until)
     if why:
-        body.update({"withheld": why, "totals": None, "lost": None, "markdown": None})
+        body.update({"withheld": why, "totals": None, "lost": None, "markdown": None, "ignored": None})
     return body

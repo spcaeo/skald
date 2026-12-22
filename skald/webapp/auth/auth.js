@@ -74,11 +74,22 @@ function say(text, ok = false) {
   msg.textContent = text || "";
   msg.className = `msg${text ? (ok ? " ok" : " err") : ""}`;
 }
+// A button at work (SKALD-117): its label stays, the loading mark (the dashboard's loader.js,
+// drawn here by hand) goes in front of it; `words` ("Signing in…") are read aloud only.
+const MARK = '<span class="ui-f-ring"></span><svg class="ui-f-q" viewBox="3 3 26 28" aria-hidden="true" focusable="false"><g>'
+  + '<path d="M9.5 6.5 13.5 4.5v21l-4 2z"/><path d="M12 21C13.5 15 18.5 8.5 26 4.5c-1.5 7-6.5 13.5-12.5 17.5z"/>'
+  + '<path d="M11.4 19.6l3 2.8L5 29z"/></g></svg>';
 function busy(on, words) {
   const b = $("submit");
   if (!b) return;
-  if (on) { b.dataset.words = b.textContent; b.textContent = words; b.disabled = true; b.setAttribute("aria-busy", "true"); }
-  else { b.textContent = b.dataset.words || b.textContent; b.disabled = false; b.removeAttribute("aria-busy"); }
+  b.querySelectorAll(":scope > .ui-f, :scope > .vh").forEach((x) => x.remove());
+  if (on) {
+    const f = document.createElement("span");
+    f.className = "ui-f sm"; f.setAttribute("aria-hidden", "true"); f.innerHTML = MARK;
+    const told = document.createElement("span");
+    told.className = "vh"; told.textContent = String(words || "").replace(/\.\.\.$/, "…");
+    b.prepend(f); b.append(told); b.disabled = true; b.setAttribute("aria-busy", "true");
+  } else { b.disabled = false; b.removeAttribute("aria-busy"); }
 }
 const looksLikeEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 function passwordProblem(pw, again) {

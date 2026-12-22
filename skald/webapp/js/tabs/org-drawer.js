@@ -17,6 +17,7 @@ import { tabStrip } from "../tabstrip.js";
 import { reload as reloadPage, NOT_YOURS } from "./orgs.js";
 import { members, invites } from "./org-members.js";
 import { CLASS, classOf, stateOf, tabsFor, tabOf, figure, planWord, ARCHIVE, RESTORE, sitesWord, membersWord } from "./org-words.js";
+import { waitBox } from "../ui/loader.js";
 
 /* GET orgs/show; the answer, or the plain line for a link this reader may not open. */
 export async function loadOrg(id) {
@@ -256,7 +257,7 @@ function keys(st) {
 // ---- Audit ---------------------------------------------------------------------------------
 
 function audit(st) {
-  const box = h("div", null, h("p", { class: "empty" }, "Loading the audit log..."));
+  const box = h("div", null, waitBox("Loading the audit log…"));
   call(`orgs/auditlog?org=${encodeURIComponent(st.id)}&limit=200`).then((r) => {
     if (!r.ok) { box.replaceChildren(h("p", { class: "empty" }, why(r, "The audit log could not be loaded."))); return; }
     const list = r.entries || [];

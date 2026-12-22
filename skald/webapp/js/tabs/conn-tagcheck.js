@@ -8,6 +8,7 @@
 import { h } from "../ui.js";
 import { call } from "./ipmanager.js";
 import { answerBox } from "./conn-ui.js";
+import { waitBox } from "../ui/loader.js";
 
 /* sites/tagcheck's answer in the Test's terms: {kind: ok|wait|bad, head, fix}.
    No DOM, so tests/js/setup.mjs checks it directly. */
@@ -20,7 +21,7 @@ export function tagVerdict(r) {
 }
 
 export function tagCheckBox(site, { check = (s) => call("sites/tagcheck", { site: s }) } = {}) {
-  const box = h("div", { class: "cn-tagcheck", "aria-live": "polite" }, h("p", { class: "empty" }, "Looking at your home page..."));
+  const box = h("div", { class: "cn-tagcheck", "aria-live": "polite" }, waitBox("Looking at your home page…"));
   Promise.resolve(check(site)).catch(() => null).then((r) => {
     const v = tagVerdict(r);
     box.replaceChildren(h("p", { class: "note" }, "What Skald found on your home page:"),

@@ -43,6 +43,7 @@ import { pill } from "../ui/pill.js";
 import { help } from "../ui/help.js";
 import { fold } from "../ui/fold.js";
 import * as S from "../state.js";
+import { waitBox } from "../ui/loader.js";
 
 export const SHORT = 2;       // visits drawn before "Show all (N)"
 export const ALL_KEY = "vall";
@@ -488,7 +489,7 @@ export async function openVisitor(key) {
 
 async function openByQuery(q) {
   // In the address as a token only this browser reads back (who=~...: routemask.js), never the search.
-  const d = openDrawer({ title: q || "Find a person", subtitle: "Looking…", key: "person", scope: "app", body: h("p", { class: "empty" }, "Looking in everything kept…"),
+  const d = openDrawer({ title: q || "Find a person", subtitle: " ", key: "person", scope: "app", body: waitBox("Looking in everything kept…"),
     route: q ? { key: "who", value: q } : null });
   const got = await call(`people?q=${encodeURIComponent(q)}`);
   if (!d.el.isConnected) return d;

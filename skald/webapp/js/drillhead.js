@@ -22,6 +22,7 @@ import { narrow, picksOf, sharedTab } from "./narrow.js";
 import { compareOf } from "./mode-compare.js";
 import { pickWords } from "./tabs/tr-narrowed.js";
 import * as S from "./state.js";
+import { waitBox } from "./ui/loader.js";
 
 const OTHER = "(all others)";
 const SECTION = { traffic: "Traffic", ai: "AI & bots" };
@@ -110,7 +111,7 @@ export function sourceWords(f) {
 export function headline(m, s, dim, value, notCounted, picks = picksHere(s)) {
   const got = rowFigure(m, s, dim, value, picks);
   if (!got) return null;
-  const box = h("section", { class: "s dd-head", "aria-live": "polite" }, h("p", { class: "muted", role: "status" }, "Counting…"));
+  const box = h("section", { class: "s dd-head", "aria-live": "polite" }, waitBox("Counting…"));
   got.then((f) => {
     if (f.state === "uncounted") { box.replaceChildren(notCounted()); return; }
     const say = (words) => box.replaceChildren(h("p", { class: "empty" }, words));

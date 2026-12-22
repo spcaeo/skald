@@ -17,6 +17,7 @@ import { call } from "./ipmanager.js";
 import { DEMO } from "../demo.js";
 import { said } from "./ov-tools.js";
 import { withUrl } from "../urlactions.js";
+import { waitBox } from "../ui/loader.js";
 
 export const PAGE_PATH = "integrations/yourtools/page";
 const DAYS = 14;
@@ -102,7 +103,7 @@ export function leftOut(got, site) {
 /* The section, drawn when its answer comes; null in the demo or without a path. */
 export function pageClarity(m, path) {
   if (DEMO.on || !path || !path.startsWith("/")) return null;
-  const box = h("section", { class: "s dd-clarity" }, h("h3", null, "Microsoft Clarity"), h("p", { class: "muted", role: "status" }, "Loading Clarity's figures…"));
+  const box = h("section", { class: "s dd-clarity" }, h("h3", null, "Microsoft Clarity"), waitBox("Loading Clarity's figures…"));
   call(`${PAGE_PATH}?tool=clarity&path=${encodeURIComponent(path)}&days=${DAYS}`).then((got) => {
     if (!got || !got.ok || !got.connected) { box.remove(); return; }
     const head = [h("h3", null, "Microsoft Clarity"), h("p", { class: "sub" }, `${got.counted_from}. Clarity's own figures for this page, from its script in visitors' browsers; each day is the 24 hours before Skald asked (UTC). Never added to Skald's figures.`)];
